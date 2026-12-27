@@ -345,11 +345,11 @@ export function draw(pet, action, i, n) {
         if (v === "#") points.push([x + k, y + j]);
       }),
     );
-    for (const [a, b] of points) dot(a, b + 1, "w");
+    for (const [a, b] of points) dot(a, b + 1, sleep ? "52436f" : "w");
     for (const pt of points) dot(...pt, color);
   }
   if (think) glyph(7, 14, ["#", "#.#", "#.#.#"][Math.floor(i / 2) % 3], "645378");
-  if (sleep) glyph(11 - (i % 6), 22 - (i % 6), "####/..#./.#../####", "736388");
+  if (sleep) glyph(11 - (i % 6), 17 - (i % 6), "####/..#./.#../####", "fff2ba");
   if (happy || excited) glyph(6, 12 + round(beat * 2), ".#.#./#####/#####/.###./..#..", "e65364");
   if (look && arc > 0.22) glyph(8, 11 - round(arc * 2), ".##./#..#/..#./.#../..../.#..", "7755a1");
   return pixels;

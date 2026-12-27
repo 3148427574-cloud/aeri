@@ -1,40 +1,32 @@
 import { useProfileStore } from "../../stores/useProfileStore";
-import { usePetStore } from "../../stores/usePetStore";
+import Companion from "./Companion";
 import { useSettingsStore } from "../../stores/useSettingsStore";
-import { useAvatar } from "../pet/avatars";
 import { Group, Row, Slider, Toggle } from "./Controls";
-import s from "./Studio.module.css";
 
 export default function Behavior() {
-  const { frequency, roam, bubbleSeconds, sensitivity, showName, update } = useSettingsStore();
+  const { frequency, roam, doubleTap, bubbleSeconds, sensitivity, showName, update } = useSettingsStore();
   const { petName } = useProfileStore();
-  const emotion = usePetStore((p) => p.emotion);
-  const image = useAvatar();
   return (
     <>
-      <div className={s.banner}>
-        <img src={image} alt={petName} />
-        {(
-          [
-            ["快乐", emotion.joy],
-            ["活力", emotion.energy],
-            ["好感", emotion.affection],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label}>
-            <small>{label}</small>
-            <strong>{Math.round(value * 100)}%</strong>
-          </div>
-        ))}
-      </div>
+      <Companion />
       <Group title="桌面互动">
         <Toggle
+          title="双击摸摸"
+          hint={
+            doubleTap
+              ? "单击聊天，双击摸摸，拖动移动桌宠，右键打开设置"
+              : "单击立即聊天，也可以点击桌宠下方的爱心"
+          }
+          value={doubleTap}
+          change={(doubleTap) => update({ doubleTap })}
+        />
+        <Toggle
           title="自主漫游"
-          hint="散步和蹦跳时，让桌宠在屏幕上移动"
+          hint="散步时在桌面走动，指针靠近时停下"
           value={roam}
           change={(roam) => update({ roam })}
         />
-        <Row title="自主动作频率">
+        <Row title="自主动作频率" hint="关闭后仍可手动互动">
           <select
             aria-label="自主动作频率"
             value={frequency}

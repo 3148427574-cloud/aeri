@@ -13,6 +13,7 @@ const DECAY: Record<keyof EmotionState, DecayConfig> = {
 /** 事件对情绪向量的修正量 */
 const EVENT_MODIFIERS: Record<EmotionEvent["type"], Partial<EmotionState>> = {
   user_interaction: { joy: 0.15, affection: 0.02, boredom: -0.3 },
+  play:             { joy: 0.12, energy: -0.08, affection: 0.03, curiosity: 0.1, boredom: -0.4 },
   chat_positive:    { joy: 0.1 },
   chat_negative:    { sadness: 0.08 },
   weather_sunny:    { joy: 0.05, energy: 0.05 },

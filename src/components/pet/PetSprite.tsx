@@ -89,11 +89,11 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
 }
 
 // The picker owns a local clock and never moves the desktop window.
-export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone: () => void }) {
+export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone?: () => void }) {
   const [frame, setFrame] = useState(0);
   const reduce = useReducedMotion();
   useLayoutEffect(() => {
-    if (reduce && action === "idle") return;
+    if (reduce && (!onDone || action === "idle")) return;
     let elapsed = 0;
     let last = performance.now();
     const { limit, duration } = sequence(pet, action);
@@ -102,7 +102,7 @@ export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone: (
       const now = performance.now();
       elapsed += Math.min(200, now - last);
       last = now;
-      if (elapsed >= end) {
+      if (onDone && elapsed >= end) {
         clearInterval(timer);
         onDone();
       } else if (!reduce) setFrame(sample(pet, action, elapsed).frame);

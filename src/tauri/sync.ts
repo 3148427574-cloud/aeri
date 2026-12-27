@@ -7,6 +7,7 @@ import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
+import { syncCompanion } from "./companion";
 import { listenMotion, sendMotion } from "./motion";
 import { desktop, role, setOnTop } from "./windows";
 
@@ -56,6 +57,7 @@ export function syncWindows() {
     }
     if (water !== prev.water) useWaterStore.getState().setConfig(water);
   });
+  const stopCompanion = syncCompanion();
   const stopMotion =
     role === "main"
       ? listenMotion()
@@ -111,6 +113,7 @@ export function syncWindows() {
     window.removeEventListener("storage", rehydrate);
     unsubscribe();
     stopMotion?.();
+    stopCompanion?.();
     clearInterval(timer);
     for (const listener of listeners) void listener.then((f) => f());
   };

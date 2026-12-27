@@ -121,10 +121,10 @@ export function paintPuppy(
       .split("/")
       .flatMap((row, b) => Array.from(row, (c, a) => ({ a, b, c })))
       .filter((d) => d.c === "#");
-    for (const { a, b } of dots) block("#fffdf6", u + 12 * a - 4, v + 12 * b - 4, 20, 20);
+    for (const { a, b } of dots) block(sleeping ? "#52436f" : "#fffdf6", u + 12 * a - 4, v + 12 * b - 4, 20, 20);
     for (const { a, b } of dots) block(color, u + 12 * a, v + 12 * b, 12, 12);
   }
-  if (sleeping) mark(54 - 5 * (frame % 6), 72 - 9 * (frame % 6), "####/..#./.#../####", "#796b9d");
+  if (sleeping) mark(54 - 5 * (frame % 6), 72 - 9 * (frame % 6), "####/..#./.#../####", "#fff2ba");
   if (action === "thinking") mark(70, 54, ["#", "#.#", "#.#.#"][Math.floor(frame / 2) % 3], "#675488");
   if (action === "curious_look") mark(55, 40, ".##./#..#/..#./.#../..../.#..", "#775c88");
   if (action === "happy" || action === "excited")

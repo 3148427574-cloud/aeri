@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { useProfileStore } from "../../stores/useProfileStore";
+import { usePetStore } from "../../stores/usePetStore";
+import { CLIPS, petId } from "../../systems/animation/animations";
+import { canInteract, type Gesture } from "../../systems/companion/interaction";
+import { requestInteraction } from "../../tauri/companion";
+import CompanionIcon from "../pet/CompanionIcon";
+import { PreviewSprite } from "../pet/PetSprite";
+import s from "./Studio.module.css";
+
+const labels = { pat: "摸摸", play: "逗玩", sleep: "哄睡", wake: "叫醒" };
+const meters = [
+  ["joy", "快乐", "#ed8392"],
+  ["energy", "活力", "#efa547"],
+  ["affection", "好感", "#9478ed"],
+] as const;
+
+export default function Companion() {
+  const { petAvatar, customPet, petName } = useProfileStore();
+  const action = usePetStore((p) => p.currentClipName);
+  const state = usePetStore((p) => p.currentState);
+  const emotion = usePetStore((p) => p.emotion);
+  const count = usePetStore((p) => p.interactionId);
+  const [error, setError] = useState(false);
+  const sleeping = state === "SLEEPING";
+  const busy = !canInteract(state);
+  const status =
+    state === "DRAGGED"
+      ? "移动中"
+      : action === "idle"
+        ? emotion.energy < 0.25
+          ? "想睡了"
+          : "陪伴中"
+        : CLIPS[action].label;
+  const buttons: Gesture[] = ["pat", "play", sleeping ? "wake" : "sleep"];
+  async function touch(gesture: Gesture) {
+    setError(false);
+    try {
+      await requestInteraction(gesture);
+    } catch {
+      setError(true);
+    }
+  }
+  return (
+    <section className={s.companion} aria-label="和桌宠互动">
+      <div className={s.garden}>
+        <button
+          className={s.friend}
+          onClick={() => touch(sleeping ? "wake" : "pat")}
+          aria-label={(sleeping ? "叫醒" : "摸摸") + petName}
+          disabled={busy}
+          title={sleeping ? "叫醒" : "摸摸"}
+        >
+          {petAvatar === "custom" && customPet ? (
+            <img src={customPet} alt={petName} draggable={false} />
+          ) : (
+            <PreviewSprite
+              key={petAvatar + action + count}
+              pet={petId(petAvatar)}
+              action={action}
+              name={petName}
+            />
+          )}
+        </button>
+      </div>
+      <div className={s.companionInfo}>
+        <div className={s.petTitle}>
+          <h2>{petName}</h2>
+          <span role="status">{status}</span>
+        </div>
+        <div className={s.meters}>
+          {meters.map(([key, label, color]) => {
+            const value = Math.round(emotion[key] * 100);
+            return (
+              <div key={key}>
+                <div>
+                  <span>{label}</span>
+                  <b>{value}%</b>
+                </div>
+                <div
+                  role="meter"
+                  aria-label={label}
+                  aria-valuenow={value}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <i style={{ width: value + "%", backgroundColor: color }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className={s.reactions}>
+          {buttons.map((gesture) => (
+            <button
+              key={gesture}
+              disabled={busy || (sleeping && gesture !== "wake")}
+              onClick={() => touch(gesture)}
+            >
+              <CompanionIcon gesture={gesture} />
+              {labels[gesture]}
+            </button>
+          ))}
+        </div>
+        {error && <small role="alert">没有连接到桌宠，请重新打开 Aeri。</small>}
+      </div>
+    </section>
+  );
+}

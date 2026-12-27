@@ -22,6 +22,7 @@ const defaults = {
   ...appearance,
   onTop: true,
   roam: true,
+  doubleTap: true,
   frequency: "normal" as "often" | "normal" | "rare" | "off",
   sensitivity: 1,
   showName: false,

@@ -14,6 +14,7 @@ export interface EmotionState {
 /** 情绪事件联合类型 */
 export type EmotionEvent =
   | { type: "user_interaction" }
+  | { type: "play" }
   | { type: "chat_positive" }
   | { type: "chat_negative" }
   | { type: "weather_sunny" }

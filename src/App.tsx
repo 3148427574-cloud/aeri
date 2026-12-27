@@ -5,6 +5,7 @@ import { useHardwareStore } from "./stores/useHardwareStore";
 import { useWaterStore } from "./stores/useWaterStore";
 import { useChatStore } from "./stores/useChatStore";
 import { accents, useSettingsStore } from "./stores/useSettingsStore";
+import { canInteract } from "./systems/companion/interaction";
 import { tickBehavior } from "./systems/behavior/idle";
 import { useProfileStore } from "./stores/useProfileStore";
 import { petId } from "./systems/animation/animations";
@@ -38,6 +39,7 @@ export default function App() {
 function PetMainWindowView() {
   const showInput = useChatStore((s) => s.showInput);
   const size = useSettingsStore((s) => s.size);
+  const busy = usePetStore((s) => !canInteract(s.currentState));
   const clipName = usePetStore((s) => s.currentClipName);
   const headroom =
     clipName === "bounce"
@@ -46,6 +48,7 @@ function PetMainWindowView() {
         ? 0.19
         : 0.06;
   const startup = useRef(false);
+  const hovering = useRef(false);
 
   useEffect(() => {
     if (desktop && !startup.current) {
@@ -76,7 +79,7 @@ function PetMainWindowView() {
         if (reduced.matches || pet.currentState !== "IDLE") continue;
         const { roam, frequency, size } = useSettingsStore.getState();
         const { currentClipName: clip, facingDirection: direction } = pet;
-        if (desktop && roam && !moving && clip === "walk") {
+        if (desktop && roam && !moving && !hovering.current && clip === "walk") {
           const id = petId(useProfileStore.getState().petAvatar);
           const speed = { puppy: 2.6, cat: 2, bunny: 2.8, panda: 1.4, chick: 3 }[id];
           const dx = Math.max(1, Math.round((speed * size) / 100));
@@ -109,12 +112,29 @@ function PetMainWindowView() {
         <div className="bubble-area" style={{ paddingBottom: Math.max(8, size * headroom) }}>
           <SpeechBubble />
         </div>
-        <div className="pet-interactive-cluster">
+        <div
+          className="pet-interactive-cluster"
+          onPointerEnter={() => {
+            hovering.current = true;
+          }}
+          onPointerLeave={() => {
+            hovering.current = false;
+          }}
+        >
           <div className="pet-area" style={{ width: size * 0.72 + 16, height: size * 0.72 + 16 }}>
             <PetCanvas />
             <DragLayer />
           </div>
           <div className={"toolbar" + (showInput ? " is-active" : "")}>
+            <button
+              className="toolbar-btn"
+              disabled={busy}
+              title={busy ? "等一下再摸摸" : "摸摸"}
+              aria-label="摸摸"
+              onClick={() => usePetStore.getState().interact("pat")}
+            >
+              <Icon name="heart" size={17} />
+            </button>
             <ChatInput />
             <button className="toolbar-btn" title="打开设置" onClick={() => openSettings()}>
               <Icon name="gear" size={17} />

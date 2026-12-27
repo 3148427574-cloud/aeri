@@ -1,7 +1,8 @@
+import type { Action } from "../animation/animations";
 import type { EmotionState } from "../emotion/types";
 
 interface ActionWeights {
-  animation: string;
+  animation: Action;
   weights: Partial<Record<keyof EmotionState, number>>;
 }
 
@@ -26,16 +27,23 @@ function nextInterval() {
 }
 
 /** Sample the whole mood distribution so quieter reactions get a turn too. */
-export function pickBehavior(emotion: EmotionState): string {
+export function pickBehavior(emotion: EmotionState, roll = Math.random()): string {
   const weights = ACTION_WEIGHTS.map(({ animation, weights }) => {
     if (animation === lastAction) return 0;
+    if ((animation === "shiver" || animation === "ear_droop") && emotion.sadness < 0.15) return 0;
+    if (emotion.energy < 0.25) {
+      if (animation === "sleep") return 3;
+      if (animation === "stretch") return 1;
+      if (["bounce", "excited", "walk"].includes(animation)) return 0;
+    }
+    if (animation === "sleep" && emotion.energy > 0.65) return 0;
     const score = Object.entries(weights).reduce(
       (n, [key, weight]) => n + emotion[key as keyof EmotionState] * weight,
       0.18,
     );
     return Math.max(0.04, score);
   });
-  let ticket = Math.random() * weights.reduce((sum, w) => sum + w, 0);
+  let ticket = roll * weights.reduce((sum, w) => sum + w, 0);
   const index = weights.findIndex((weight) => (ticket -= weight) < 0);
   lastAction = ACTION_WEIGHTS[Math.max(0, index)].animation;
   return lastAction;
