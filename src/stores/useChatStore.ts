@@ -1,3 +1,6 @@
+import { useProfileStore } from "./useProfileStore";
+import { remember } from "./useGrowthStore";
+import { companion } from "../systems/companion/growth";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { streamChat, type ChatMessage } from "../systems/ai/chat";
@@ -33,7 +36,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
         {
           id: "msg_init_01",
           role: "assistant",
-          content: "主人你好呀！我是 Aeri，随时准备陪你聊天汪~ (｡･ω･｡)",
+          content: "主人你好呀！我是 Aeri，随时准备陪你聊天~ (｡･ω･｡)",
           timestamp: Date.now() - 3600000,
         },
       ],
@@ -42,6 +45,8 @@ export const useChatStore = create<ChatState & ChatActions>()(
       showInput: false,
       sendMessage: async (text: string) => {
         const { messages } = get();
+        const avatar = useProfileStore.getState().petAvatar;
+        const pet = companion(avatar);
         const { config, city } = useConnectionStore.getState();
         const trimmed = text.trim();
         if (!trimmed || get().isStreaming) return;
@@ -51,6 +56,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
 
         const userMsg: ChatMessage = {
           id: `msg_${Date.now()}_u`,
+          avatar,
           role: "user",
           content: trimmed,
           timestamp: Date.now(),
@@ -67,17 +73,18 @@ export const useChatStore = create<ChatState & ChatActions>()(
           let reply = "";
           for await (const chunk of streamChat(
             config,
-            useSettingsStore.getState().history ? messages : [],
+            useSettingsStore.getState().history ? messages.filter((m) => m.avatar === avatar) : [],
             trimmed,
             city || undefined,
           )) {
             reply += chunk;
-            set({ currentReply: reply });
+            if (useProfileStore.getState().petAvatar === avatar) set({ currentReply: reply });
           }
 
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: "assistant",
+            avatar,
             content: reply,
             timestamp: Date.now(),
           };
@@ -86,11 +93,14 @@ export const useChatStore = create<ChatState & ChatActions>()(
             messages: [...get().messages, assistantMsg],
           });
 
+          if (pet && reply.trim()) remember(pet, "chat");
+
           // 甜妹音语音合成朗读
-          useAudioStore.getState().speak(reply);
+          if (useProfileStore.getState().petAvatar === avatar) useAudioStore.getState().speak(reply);
 
           // AI 回复完成 → 积极聊天事件
-          usePetStore.getState().emitEmotionEvent({ type: "chat_positive" });
+          if (useProfileStore.getState().petAvatar === avatar && reply.trim())
+            usePetStore.getState().emitEmotionEvent({ type: "chat_positive" });
 
           // 异步记忆萃取 (后台运行，不阻塞用户UI体验)
           const memoryStore = useMemoryStore.getState();
@@ -103,6 +113,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
                     category: item.category,
                     content: item.content,
                     importance: item.importance,
+                    avatar,
                     source: "auto",
                   });
                 }
@@ -112,12 +123,13 @@ export const useChatStore = create<ChatState & ChatActions>()(
         } catch (err) {
           const errMsg = `(出错了: ${String(err)})`;
           set({
-            currentReply: errMsg,
+            currentReply: useProfileStore.getState().petAvatar === avatar ? errMsg : "",
             messages: [
               ...get().messages,
               {
                 id: `msg_${Date.now()}_err`,
                 role: "assistant",
+                avatar,
                 content: errMsg,
                 timestamp: Date.now(),
               },
@@ -139,13 +151,15 @@ export const useChatStore = create<ChatState & ChatActions>()(
 
       clearMessages: () => {
         useAudioStore.getState().stop();
-        set({ messages: [], currentReply: "" });
+        const avatar = useProfileStore.getState().petAvatar;
+        set({ messages: get().messages.filter((m) => m.avatar && m.avatar !== avatar), currentReply: "" });
       },
 
       addAssistantMessage: (text: string) => {
         const assistantMsg: ChatMessage = {
           id: `msg_${Date.now()}_a`,
           role: "assistant",
+          avatar: useProfileStore.getState().petAvatar,
           content: text,
           timestamp: Date.now(),
         };
@@ -171,7 +185,8 @@ export const useChatStore = create<ChatState & ChatActions>()(
         const incoming =
           !initialLoad &&
           last?.role === "assistant" &&
-          last.id !== current.messages[current.messages.length - 1]?.id;
+          (!last.avatar || last.avatar === useProfileStore.getState().petAvatar) &&
+          !current.messages.some((m) => m.id === last.id);
         return {
           ...current,
           messages,

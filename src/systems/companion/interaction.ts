@@ -1,3 +1,4 @@
+import { personality, type Growth } from "./growth.ts";
 import type { Action, Pet } from "../animation/animations";
 import type { Motion } from "../animation/controller";
 import type { EmotionEvent, EmotionState } from "../emotion/types";
@@ -28,6 +29,7 @@ export function reaction(
   { currentState }: Motion,
   mood: EmotionState,
   roll: number,
+  growth?: Growth,
 ): Reaction | null {
   if (!canInteract(currentState)) return null;
   const asleep = currentState === "SLEEPING";
@@ -40,6 +42,10 @@ export function reaction(
     if (mood.energy < 0.25) return { clip: "stretch" };
     const clip = roll < 0.55 ? "bounce" : "excited";
     return { clip, event: { type: "play" } };
+  }
+  if (growth && growth.points >= 6 && roll < 0.55) {
+    const learned: Action[] = ["wag_tail", "excited", "happy"];
+    return { clip: learned[personality(pet, growth).lead], event: { type: "user_interaction" } };
   }
   const clip = roll < 0.5 ? favorites[pet] : roll < 0.8 ? "happy" : mood.joy > 0.65 ? "excited" : "wag_tail";
   return { clip, event: { type: "user_interaction" } };

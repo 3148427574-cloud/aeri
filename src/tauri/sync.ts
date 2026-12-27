@@ -4,7 +4,8 @@ import { useChatStore } from "../stores/useChatStore";
 import { useHardwareStore } from "../stores/useHardwareStore";
 import { useMemoryStore } from "../stores/useMemoryStore";
 import { useProfileStore } from "../stores/useProfileStore";
-import { usePetStore } from "../stores/usePetStore";
+import { syncGrowth } from "../stores/useGrowthStore";
+import { listenPetSwitch, usePetStore } from "../stores/usePetStore";
 import { useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
 import { syncCompanion } from "./companion";
@@ -25,6 +26,7 @@ function snapshot() {
       cupPresent,
       wasDrinking,
     },
+    avatar: useProfileStore.getState().petAvatar,
     emotion: usePetStore.getState().emotion,
   };
 }
@@ -44,6 +46,7 @@ export function syncWindows() {
     useAudioStore,
   ];
   const rehydrate = (e: StorageEvent) => {
+    syncGrowth(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();
   };
@@ -56,6 +59,11 @@ export function syncWindows() {
       useWaterStore.getState().dismissReminder();
     }
     if (water !== prev.water) useWaterStore.getState().setConfig(water);
+  });
+  const stopSwitch = listenPetSwitch();
+  const stopReply = useProfileStore.subscribe((profile, prev) => {
+    if (profile.petAvatar !== prev.petAvatar && useChatStore.getState().currentReply)
+      useChatStore.getState().clearReply();
   });
   const stopCompanion = syncCompanion();
   const stopMotion =
@@ -95,7 +103,8 @@ export function syncWindows() {
           });
         }
         useWaterStore.setState(payload.water);
-        usePetStore.setState({ emotion: payload.emotion });
+        if (payload.avatar === useProfileStore.getState().petAvatar)
+          usePetStore.setState({ emotion: payload.emotion });
       }),
     );
     listeners.push(
@@ -114,6 +123,8 @@ export function syncWindows() {
     unsubscribe();
     stopMotion?.();
     stopCompanion?.();
+    stopSwitch();
+    stopReply();
     clearInterval(timer);
     for (const listener of listeners) void listener.then((f) => f());
   };

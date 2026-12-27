@@ -1,4 +1,5 @@
-import type { Action } from "../animation/animations";
+import { habitWeight, type Growth } from "../companion/growth.ts";
+import type { Action, Pet } from "../animation/animations";
 import type { EmotionState } from "../emotion/types";
 
 interface ActionWeights {
@@ -20,6 +21,7 @@ const ACTION_WEIGHTS: ActionWeights[] = [
   { animation: "stretch", weights: { energy: -0.3, boredom: 0.2 } },
 ];
 
+type Habits = { pet: Pet; growth: Growth };
 let lastAction = "";
 let interval = nextInterval();
 function nextInterval() {
@@ -27,7 +29,7 @@ function nextInterval() {
 }
 
 /** Sample the whole mood distribution so quieter reactions get a turn too. */
-export function pickBehavior(emotion: EmotionState, roll = Math.random()): string {
+export function pickBehavior(emotion: EmotionState, roll = Math.random(), habits?: Habits): string {
   const weights = ACTION_WEIGHTS.map(({ animation, weights }) => {
     if (animation === lastAction) return 0;
     if ((animation === "shiver" || animation === "ear_droop") && emotion.sadness < 0.15) return 0;
@@ -41,7 +43,7 @@ export function pickBehavior(emotion: EmotionState, roll = Math.random()): strin
       (n, [key, weight]) => n + emotion[key as keyof EmotionState] * weight,
       0.18,
     );
-    return Math.max(0.04, score);
+    return Math.max(0.04, score) * (habits ? habitWeight(habits.pet, habits.growth, animation) : 1);
   });
   let ticket = roll * weights.reduce((sum, w) => sum + w, 0);
   const index = weights.findIndex((weight) => (ticket -= weight) < 0);
@@ -49,8 +51,8 @@ export function pickBehavior(emotion: EmotionState, roll = Math.random()): strin
   return lastAction;
 }
 
-export function tickBehavior(idleMs: number, emotion: EmotionState): string | null {
+export function tickBehavior(idleMs: number, emotion: EmotionState, habits?: Habits): string | null {
   if (idleMs < interval) return null;
   interval = nextInterval();
-  return pickBehavior(emotion);
+  return pickBehavior(emotion, Math.random(), habits);
 }

@@ -10,6 +10,7 @@ export type MemoryCategory =
   | "interaction"; // 与 Aeri 的特别互动经历 (如: "今天连续按时喝水5次被夸奖")
 
 export interface MemoryItem {
+  avatar?: string; // Manual and pre-growth memories are shared.
   id: string;
   category: MemoryCategory;
   content: string;

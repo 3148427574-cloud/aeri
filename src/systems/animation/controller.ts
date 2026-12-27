@@ -9,6 +9,7 @@ export interface Motion {
   animationElapsed: number;
   idleTimer: number;
   commanded: boolean;
+  tuckedIn: boolean;
 }
 
 export function start(
@@ -23,6 +24,7 @@ export function start(
     animationElapsed: 0,
     idleTimer: 0,
     commanded,
+    tuckedIn: false,
   };
 }
 

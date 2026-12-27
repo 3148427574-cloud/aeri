@@ -1,14 +1,19 @@
 import { useProfileStore } from "../../stores/useProfileStore";
+import Growth from "./Growth";
+import { useMemoryStore } from "../../stores/useMemoryStore";
 import Companion from "./Companion";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { Group, Row, Slider, Toggle } from "./Controls";
 
 export default function Behavior() {
-  const { frequency, roam, doubleTap, bubbleSeconds, sensitivity, showName, update } = useSettingsStore();
+  const memory = useMemoryStore((s) => s.enabled);
+  const { growthInChat, frequency, roam, doubleTap, bubbleSeconds, sensitivity, showName, update } =
+    useSettingsStore();
   const { petName } = useProfileStore();
   return (
     <>
       <Companion />
+      <Growth />
       <Group title="桌面互动">
         <Toggle
           title="双击摸摸"
@@ -38,6 +43,15 @@ export default function Behavior() {
             <option value="off">关闭</option>
           </select>
         </Row>
+        <Toggle
+          title="聊天时体现性格"
+          hint={
+            memory ? "向模型提供当前伙伴的性格与相处阶段，手账内容留在本机" : "先在记忆管理中开启「使用记忆」"
+          }
+          value={growthInChat && memory}
+          disabled={!memory}
+          change={(growthInChat) => update({ growthInChat })}
+        />
         <Slider
           title="情绪敏感度"
           min={0.5}

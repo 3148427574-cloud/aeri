@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "sprites": "node tools/pixel/build.mjs",
-    "test:motion": "node --test tools/pixel/test.mjs tools/pixel/interaction.test.mjs"
+    "test:motion": "node --test tools/pixel/test.mjs tools/pixel/interaction.test.mjs tools/pixel/growth.test.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

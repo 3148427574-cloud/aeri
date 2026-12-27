@@ -1,3 +1,5 @@
+import { growthOf, remember } from "./useGrowthStore";
+import { companion, restoredMood } from "../systems/companion/growth";
 import { useSettingsStore } from "./useSettingsStore";
 import { create } from "zustand";
 import { useProfileStore } from "./useProfileStore";
@@ -12,7 +14,7 @@ import {
   type PetState,
 } from "../systems/animation/controller";
 import type { EmotionState, EmotionEvent } from "../systems/emotion/types";
-import { decayEmotion, applyEmotionEvent, createDefaultEmotion } from "../systems/emotion/engine";
+import { decayEmotion, applyEmotionEvent } from "../systems/emotion/engine";
 
 interface PetStore extends Motion {
   position: { x: number; y: number };
@@ -38,10 +40,18 @@ interface PetActions {
   emitEmotionEvent: (event: EmotionEvent) => void;
 }
 
+function activePet() {
+  return companion(useProfileStore.getState().petAvatar);
+}
+function moodFor(id: string) {
+  const pet = companion(id);
+  return restoredMood(pet && growthOf(pet));
+}
+
 export const usePetStore = create<PetStore & PetActions>((set, get) => ({
   position: { x: 0, y: 0 },
   ...start(),
-  emotion: createDefaultEmotion(),
+  emotion: moodFor(useProfileStore.getState().petAvatar),
   facingDirection: 1,
   interactionId: 0,
 
@@ -57,26 +67,33 @@ export const usePetStore = create<PetStore & PetActions>((set, get) => ({
         ? applyEmotionEvent(emotion, { type: "sleep" }, useSettingsStore.getState().sensitivity)
         : emotion,
     });
+    const pet = activePet();
+    if (rested && state.tuckedIn && pet) remember(pet, "sleep", get().emotion);
   },
 
   interact: (gesture) => {
     const state = get();
+    const pet = activePet();
     const result = reaction(
       gesture,
       petId(useProfileStore.getState().petAvatar),
       state,
       state.emotion,
       Math.random(),
+      pet && growthOf(pet),
     );
     if (!result) return;
     // Unlike a chat command, touch reactions yield as soon as a conversation starts.
     set({
       ...start(result.clip, result.clip === "sleep" ? "SLEEPING" : "IDLE"),
+      tuckedIn: result.clip === "sleep",
       interactionId: state.interactionId + 1,
       emotion: result.event
         ? applyEmotionEvent(state.emotion, result.event, useSettingsStore.getState().sensitivity)
         : state.emotion,
     });
+    if (pet && state.currentState === "SLEEPING") remember(pet, "wake", get().emotion);
+    else if (pet && result.event) remember(pet, gesture, get().emotion);
   },
 
   playAnimation: (name, automatic) => set(play(get(), name, automatic)),
@@ -91,3 +108,10 @@ export const usePetStore = create<PetStore & PetActions>((set, get) => ({
     set({ emotion: applyEmotionEvent(emotion, event, useSettingsStore.getState().sensitivity) });
   },
 }));
+
+export function listenPetSwitch() {
+  return useProfileStore.subscribe(({ petAvatar }, prev) => {
+    if (petAvatar !== prev.petAvatar)
+      usePetStore.setState({ ...start(), emotion: moodFor(petAvatar), facingDirection: 1 });
+  });
+}

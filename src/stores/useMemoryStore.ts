@@ -9,6 +9,7 @@ interface MemoryStoreState extends MemoryConfig {
 
 interface MemoryStoreActions {
   addMemory: (item: {
+    avatar?: string;
     category: MemoryCategory;
     content: string;
     importance?: number;
@@ -21,7 +22,7 @@ interface MemoryStoreActions {
   deleteMemory: (id: string) => void;
   clearAllMemories: () => void;
   setConfig: (cfg: Partial<MemoryConfig>) => void;
-  getRelevantMemories: (query: string) => MemoryItem[];
+  getRelevantMemories: (query: string, avatar: string) => MemoryItem[];
   recordAccess: (ids: string[]) => void;
 }
 
@@ -33,13 +34,13 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
       maxInjectCount: 4,
       memories: [],
 
-      addMemory: ({ category, content, importance = 3, source = "manual" }) => {
+      addMemory: ({ avatar, category, content, importance = 3, source = "manual" }) => {
         const cleanContent = content.trim();
         if (!cleanContent) return;
 
         // 去重：如果已有非常接近的记忆内容，直接更新重要度和时间戳
         const existing = get().memories.find(
-          (m) => m.content.toLowerCase() === cleanContent.toLowerCase(),
+          (m) => m.avatar === avatar && m.content.toLowerCase() === cleanContent.toLowerCase(),
         );
 
         if (existing) {
@@ -51,6 +52,7 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
 
         const newMem: MemoryItem = {
           id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          avatar,
           category,
           content: cleanContent,
           importance: Math.min(5, Math.max(1, importance)),
@@ -66,9 +68,7 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
 
       updateMemory: (id, updates) => {
         set((s) => ({
-          memories: s.memories.map((m) =>
-            m.id === id ? { ...m, ...updates, updatedAt: Date.now() } : m,
-          ),
+          memories: s.memories.map((m) => (m.id === id ? { ...m, ...updates, updatedAt: Date.now() } : m)),
         }));
       },
 
@@ -86,10 +86,14 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
         set((s) => ({ ...s, ...cfg }));
       },
 
-      getRelevantMemories: (query: string) => {
+      getRelevantMemories: (query: string, avatar: string) => {
         const { enabled, memories, maxInjectCount } = get();
         if (!enabled || memories.length === 0) return [];
-        return retrieveRelevantMemories(query, memories, maxInjectCount);
+        return retrieveRelevantMemories(
+          query,
+          memories.filter((m) => !m.avatar || m.avatar === avatar),
+          maxInjectCount,
+        );
       },
 
       recordAccess: (ids: string[]) => {
@@ -97,9 +101,7 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
         const now = Date.now();
         set((s) => ({
           memories: s.memories.map((m) =>
-            ids.includes(m.id)
-              ? { ...m, lastAccessedAt: now, accessCount: m.accessCount + 1 }
-              : m,
+            ids.includes(m.id) ? { ...m, lastAccessedAt: now, accessCount: m.accessCount + 1 } : m,
           ),
         }));
       },

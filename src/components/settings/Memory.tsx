@@ -1,3 +1,4 @@
+import { companion, species } from "../../systems/companion/growth";
 import ConfirmButton from "../ConfirmButton";
 import { useState } from "react";
 import { useMemoryStore } from "../../stores/useMemoryStore";
@@ -141,7 +142,8 @@ export default function Memory() {
             <div>
               <small>
                 {CATEGORY_LABELS[m.category]?.name} · 重要度 {m.importance} ·{" "}
-                {m.source === "manual" ? "手动添加" : "自动归纳"}
+                {m.source === "manual" ? "手动添加" : "自动归纳"} ·{" "}
+                {m.avatar ? (species[companion(m.avatar)!] ?? "自定义") : "共享"}
               </small>
               {m.content}
             </div>

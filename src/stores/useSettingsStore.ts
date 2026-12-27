@@ -23,6 +23,7 @@ const defaults = {
   onTop: true,
   roam: true,
   doubleTap: true,
+  growthInChat:false,
   frequency: "normal" as "often" | "normal" | "rare" | "off",
   sensitivity: 1,
   showName: false,

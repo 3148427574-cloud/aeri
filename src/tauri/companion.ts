@@ -1,12 +1,19 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { isGesture, type Gesture } from "../systems/companion/interaction";
 import { desktop, role } from "./windows";
 
-// The desktop owns the clock. Mirror only the four fields needed by the studio.
+// The desktop owns the clock. Mirror only the fields needed by the studio.
 function status() {
   const { emotion, currentState, currentClipName, interactionId } = usePetStore.getState();
-  return { emotion, currentState, currentClipName, interactionId };
+  return {
+    avatar: useProfileStore.getState().petAvatar,
+    emotion,
+    currentState,
+    currentClipName,
+    interactionId,
+  };
 }
 type Status = ReturnType<typeof status>;
 let browser: BroadcastChannel | undefined;
@@ -15,9 +22,10 @@ const standalone = () => performance.now() - lastDesktopUpdate > 2500;
 
 export async function requestInteraction(gesture: Gesture) {
   if (role === "main") return usePetStore.getState().interact(gesture);
-  if (desktop) return emitTo("main", "pet-touch", gesture);
-  browser?.postMessage(gesture);
+  const touch = { gesture, avatar: useProfileStore.getState().petAvatar };
+  if (desktop) return emitTo("main", "pet-touch", touch);
   if (standalone()) usePetStore.getState().interact(gesture);
+  else browser?.postMessage(touch);
 }
 
 export function syncCompanion() {
@@ -35,8 +43,10 @@ export function syncCompanion() {
       else channel?.postMessage(status());
     }
     function receive(value: unknown) {
-      if (isGesture(value)) usePetStore.getState().interact(value);
-      else if (value === "sync") publish();
+      if (value === "sync") return publish();
+      if (!value || typeof value !== "object" || !("gesture" in value) || !("avatar" in value)) return;
+      if (isGesture(value.gesture) && value.avatar === useProfileStore.getState().petAvatar)
+        usePetStore.getState().interact(value.gesture);
     }
     if (desktop) off = listen("pet-touch", ({ payload }) => receive(payload));
     else if (channel) channel.onmessage = ({ data }) => receive(data);
@@ -52,7 +62,8 @@ export function syncCompanion() {
     if (channel) timer = window.setInterval(publish, 1000);
     publish();
   } else {
-    function receive({ emotion, currentState, currentClipName, interactionId }: Status) {
+    function receive({ avatar, emotion, currentState, currentClipName, interactionId }: Status) {
+      if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
     }

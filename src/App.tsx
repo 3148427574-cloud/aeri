@@ -6,6 +6,8 @@ import { useWaterStore } from "./stores/useWaterStore";
 import { useChatStore } from "./stores/useChatStore";
 import { accents, useSettingsStore } from "./stores/useSettingsStore";
 import { canInteract } from "./systems/companion/interaction";
+import { growthOf } from "./stores/useGrowthStore";
+import { companion } from "./systems/companion/growth";
 import { tickBehavior } from "./systems/behavior/idle";
 import { useProfileStore } from "./stores/useProfileStore";
 import { petId } from "./systems/animation/animations";
@@ -59,9 +61,6 @@ function PetMainWindowView() {
       }
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const off = useProfileStore.subscribe((profile, prev) => {
-      if (profile.petAvatar !== prev.petAvatar) usePetStore.getState().playAnimation("idle");
-    });
     let last = performance.now();
     let accumulator = 0;
     let moving = false;
@@ -94,14 +93,18 @@ function PetMainWindowView() {
         if (clip !== "idle" || frequency === "off" || chat.showInput || chat.currentReply || chat.isStreaming)
           continue;
         const rate = { often: 1.8, normal: 1, rare: 0.3 }[frequency];
-        const action = tickBehavior(pet.idleTimer * rate, pet.emotion);
+        const id = companion(useProfileStore.getState().petAvatar);
+        const action = tickBehavior(
+          pet.idleTimer * rate,
+          pet.emotion,
+          id && { pet: id, growth: growthOf(id) },
+        );
         if (action) pet.playAnimation(action, true);
       }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => {
-      off();
       cancelAnimationFrame(frame);
     };
   }, []);

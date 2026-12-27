@@ -1,5 +1,5 @@
 import ConfirmButton from "../ConfirmButton";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { useChatStore } from "../../stores/useChatStore";
@@ -25,8 +25,19 @@ function timeLabel(timestamp: number) {
 }
 
 export default function StandaloneChatWindow({ compact = false }: { compact?: boolean }) {
-  const { messages, isStreaming, currentReply, sendMessage, clearMessages, closeChat } = useChatStore();
-  const { userName, userAvatar, petName } = useProfileStore();
+  const {
+    messages: allMessages,
+    isStreaming,
+    currentReply,
+    sendMessage,
+    clearMessages,
+    closeChat,
+  } = useChatStore();
+  const { userName, userAvatar, petName, petAvatar } = useProfileStore();
+  const messages = useMemo(
+    () => allMessages.filter((m) => !m.avatar || m.avatar === petAvatar),
+    [allMessages, petAvatar],
+  );
   const { ttsEnabled, toggleTts, outputChannel, toggleOutputChannel, speak } = useAudioStore();
   const { connected, isConnecting, connect, disconnect, errorMessage } = useHardwareStore();
   const { config } = useConnectionStore();
@@ -75,7 +86,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
         <ConfirmButton
           title="清空聊天记录"
           disabled={!messages.length || isStreaming}
-          question="清空所有聊天记录？长期记忆将保留。"
+          question="清空当前伙伴的聊天和旧版共享记录？其他伙伴的专属聊天与长期记忆将保留。"
           confirm="清空"
           onConfirm={clearMessages}
         >

@@ -1,0 +1,252 @@
+.book .head,
+.head > div,
+.name,
+.hint,
+.counts,
+.book .latest,
+.summary {
+  display: flex;
+  align-items: center;
+}
+.head,
+.hint,
+.counts {
+  justify-content: space-between;
+}
+.head {
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.head h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.head > div {
+  gap: 6px;
+}
+.head button {
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: var(--pale);
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+}
+.head button[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--wash);
+}
+.head button:hover {
+  background: var(--wash);
+  transform: translateY(-2px);
+}
+.head img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.head button:first-child img {
+  image-rendering: auto;
+  width: 24px;
+  height: 24px;
+}
+.paper {
+  --paper: #fffcf5;
+  --seam: #ece3d5;
+  --coffee: #7b5941;
+  border-radius: 17px;
+  border: 1px solid var(--seam);
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--seam) 57%, transparent);
+}
+:root[data-night="true"] .paper {
+  --paper: #292d43;
+  --seam: #41455c;
+  --coffee: #ffda9e;
+}
+.summary {
+  padding: 18px 23px 16px;
+  gap: 18px;
+  background: radial-gradient(var(--seam) 0.66px, transparent 0.8px) 0 0/12px 12px;
+}
+.detail {
+  flex: 1;
+  min-width: 0;
+}
+.name {
+  gap: 9px;
+  flex-wrap: wrap;
+  font-size: 16px;
+}
+.name b,
+.name span {
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 7px;
+}
+.name b {
+  background: #ffe5af;
+  color: #784119;
+}
+.name span {
+  background: var(--wash);
+  color: var(--deep);
+  font-weight: 550;
+}
+.progress,
+.traits div div {
+  height: 7px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--seam);
+  margin: 11px 0 6px;
+}
+.progress span,
+.traits i {
+  display: block;
+  height: 100%;
+  background: #efa853;
+  border-radius: inherit;
+  transition: width 0.4s;
+}
+.hint,
+.book p,
+.counts,
+.book ol {
+  font-size: 13px;
+  color: var(--soft);
+}
+.hint {
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--coffee);
+}
+.book .latest {
+  gap: 8px;
+  padding: 13px 22px;
+  width: 100%;
+  border-top: 1px dashed var(--seam);
+  font-size: 13px;
+  text-align: left;
+}
+.latest:hover {
+  background: color-mix(in srgb, var(--seam) 30%, transparent);
+}
+.latest span {
+  flex: 1;
+}
+.latest strong,
+.latest svg {
+  color: var(--coffee);
+  font-weight: 600;
+}
+.latest strong {
+  white-space: nowrap;
+}
+.latest[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+.entries {
+  border-top: 1px dashed var(--seam);
+  padding: 20px 24px;
+}
+.traits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  font-size: 13px;
+}
+.traits strong {
+  float: right;
+}
+.traits i {
+  background: #ed8392;
+}
+.traits > div:nth-child(2) i {
+  background: #efa547;
+}
+.traits > div:last-child i {
+  background: #9478ed;
+}
+.book p {
+  line-height: 1.8;
+  margin: 10px 0;
+}
+.paper > p {
+  padding: 0 22px;
+}
+.counts {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.counts b {
+  color: var(--ink);
+}
+.entries h3 {
+  font-size: 14px;
+  margin: 20px 0 6px;
+}
+.book ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 186px;
+  overflow: auto;
+}
+.book li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--seam);
+}
+.book time {
+  color: var(--coffee);
+  margin-right: 12px;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 530px) {
+  .summary {
+    padding: 14px 12px;
+    gap: 9px;
+  }
+  .summary > svg {
+    width: 39px;
+    height: 48px;
+  }
+  .head > div {
+    gap: 4px;
+  }
+  .head button {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .head img {
+    width: 23px;
+    height: 23px;
+  }
+  .name {
+    gap: 5px;
+    font-size: 14px;
+  }
+  .name b,
+  .name span {
+    padding: 2px 5px;
+  }
+  .hint,
+  .book .latest {
+    font-size: 12px;
+  }
+  .book .latest {
+    gap: 5px;
+    padding: 11px 12px;
+  }
+  .entries {
+    padding: 14px;
+  }
+}

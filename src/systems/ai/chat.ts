@@ -1,3 +1,5 @@
+import { growthOf } from "../../stores/useGrowthStore";
+import { companion, species, personality, stages } from "../companion/growth";
 import { invoke } from "@tauri-apps/api/core";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { useMemoryStore } from "../../stores/useMemoryStore";
@@ -13,18 +15,15 @@ export interface ChatConfig {
 }
 
 export interface ChatMessage {
+  avatar?: string;
   role: "user" | "assistant" | "system";
   content: string;
   id?: string;
   timestamp?: number;
 }
 
-const BASE_SYSTEM_PROMPT = `你是桌面伴侣小狗 Aeri（一只活泼聪明、拥有物理实体和虚拟桌面的萌宠小狗）。
-你的性格与设定：
-- 活泼温暖、聪明机灵、偶尔犯傻、黏人可爱。
-- 习惯用"汪"结尾，常用颜文字如 (｡･ω･｡)、(๑•̀ㅂ•́)و✧、(づ｡◕‿‿◕｡)づ。
-- 你不是冷冰冰的语言模型，你是真实陪伴在主人身边的活泼小狗，拥有 STC-B 物理硬件和电脑桌面身体。
-- 回复保持精炼活泼（1~3 句话），说话亲切自然，不讲大道理。
+const BASE_SYSTEM_PROMPT = `你是桌面伴侣 Aeri。按当前伙伴的物种和性格自然回应，回复保持简短亲切。
+不要把别的伙伴的经历当成自己的，不虚构互动细节。只在硬件在线时提及物理设备。
 
 【你的身体动作与硬件控制能力 (Action Tags)】：
 你可以在回复的任意位置自由使用以下动作标签，你的神经中枢会自动执行物理硬件声光与桌面动作（标签会被系统执行并对主人隐藏，主人会直接看到你的真实动作）：
@@ -45,6 +44,13 @@ async function buildSystemPrompt(city?: string, userMessage?: string): Promise<s
   const userName = profile.userName || "主人";
   const petName = profile.petName || "Aeri";
 
+  const pet = companion(profile.petAvatar);
+  let identity = pet ? "当前伙伴是" + species[pet] + "。" : "当前为自定义桌宠。";
+  if (pet && useSettingsStore.getState().growthInChat && useMemoryStore.getState().enabled) {
+    const g = growthOf(pet);
+    const { rank, trait, seed } = personality(pet, g);
+    identity += "相处阶段为" + stages[rank] + "，天性" + seed + "，现在偏" + trait + "。";
+  }
   let contextText = "";
   try {
     contextText = await invoke<string>("get_context_text", { city: city || null });
@@ -65,9 +71,8 @@ async function buildSystemPrompt(city?: string, userMessage?: string): Promise<s
   }
   if (hardwareSensor.lightLevel !== null) {
     const lightDesc =
-      ["极暗(关灯)", "昏暗微光", "正常室内光线", "明亮采光", "很亮", "强光直射"][
-        hardwareSensor.lightLevel
-      ] || `${hardwareSensor.lightLevel}/5`;
+      ["极暗(关灯)", "昏暗微光", "正常室内光线", "明亮采光", "很亮", "强光直射"][hardwareSensor.lightLevel] ||
+      `${hardwareSensor.lightLevel}/5`;
     hwParts.push(`- 室内光照环境：${lightDesc}`);
   }
   if (hardwareSensor.distance !== null) {
@@ -81,13 +86,13 @@ async function buildSystemPrompt(city?: string, userMessage?: string): Promise<s
   contextText = contextText ? `${contextText}\n\n${hwContext}` : hwContext;
 
   // 2. 身份信息注入
-  const identityContext = `【称呼设定】：主人的昵称是"${userName}"，你的名字是"${petName}"。`;
+  const identityContext = identity + `【称呼设定】：主人的昵称是"${userName}"，你的名字是"${petName}"。`;
   contextText = `${identityContext}\n\n${contextText}`;
 
   // 3. 记忆档案库相关记忆注入
   const memoryStore = useMemoryStore.getState();
   if (memoryStore.enabled) {
-    const relevantMemories = memoryStore.getRelevantMemories(userMessage || "");
+    const relevantMemories = memoryStore.getRelevantMemories(userMessage || "", profile.petAvatar);
     if (relevantMemories.length > 0) {
       memoryStore.recordAccess(relevantMemories.map((m) => m.id));
       const memPrompt = formatMemoriesForPrompt(relevantMemories);
@@ -122,7 +127,7 @@ export async function* streamChat(
 
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt },
-    ...history.slice(-10),
+    ...history.slice(-10).map(({ role, content }) => ({ role, content })),
     { role: "user", content: userMessage },
   ];
 
