@@ -7,6 +7,7 @@ import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
+import { listenMotion, sendMotion } from "./motion";
 import { desktop, role, setOnTop } from "./windows";
 
 // The pet window owns the sensor listeners, timers and physical reactions.
@@ -55,6 +56,18 @@ export function syncWindows() {
     }
     if (water !== prev.water) useWaterStore.getState().setConfig(water);
   });
+  const stopMotion =
+    role === "main"
+      ? listenMotion()
+      : role === "chat"
+        ? useChatStore.subscribe((state, prev) => {
+            if (state.isStreaming !== prev.isStreaming) {
+              sendMotion(
+                state.isStreaming ? "stream-start" : state.currentReply ? "stream-end" : "stream-empty",
+              );
+            }
+          })
+        : undefined;
   const listeners: Promise<() => void>[] = [];
   let timer: number | undefined;
   if (desktop && role === "main") {
@@ -62,9 +75,6 @@ export function syncWindows() {
     listeners.push(listen("record-drink", () => useWaterStore.getState().manualDrink()));
     listeners.push(
       listen("aeri-pet-sync", () => usePetStore.getState().emitEmotionEvent({ type: "user_interaction" })),
-    );
-    listeners.push(
-      listen<string>("pet-motion", (event) => usePetStore.getState().playAnimation(event.payload)),
     );
     timer = window.setInterval(() => {
       const state = snapshot();
@@ -100,6 +110,7 @@ export function syncWindows() {
   return () => {
     window.removeEventListener("storage", rehydrate);
     unsubscribe();
+    stopMotion?.();
     clearInterval(timer);
     for (const listener of listeners) void listener.then((f) => f());
   };

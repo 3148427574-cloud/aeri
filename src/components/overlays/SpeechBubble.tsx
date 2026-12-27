@@ -6,7 +6,13 @@ import { usePetStore } from "../../stores/usePetStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { LedMode } from "../../systems/hardware/types";
 
+function endSpeech() {
+  const pet = usePetStore.getState();
+  if (pet.currentState === "TALKING" || pet.currentState === "THINKING") pet.changeState("IDLE");
+}
+
 export default function SpeechBubble() {
+  const compact = useSettingsStore((s) => s.size >= 135);
   const seconds = useSettingsStore((s) => s.bubbleSeconds);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const currentReply = useChatStore((s) => s.currentReply);
@@ -18,6 +24,7 @@ export default function SpeechBubble() {
   const [isFading, setIsFading] = useState(false);
   const isHoveredRef = useRef(false);
   const timerRef = useRef<number | null>(null);
+  const fadeRef = useRef<number | undefined>(undefined);
 
   // 1. 状态与硬件灯效联动
   useEffect(() => {
@@ -25,7 +32,8 @@ export default function SpeechBubble() {
       changeState("THINKING");
       useHardwareStore.getState().setLedMode(LedMode.THINKING).catch(() => {});
     } else if (!isStreaming && prevStreamingRef.current) {
-      changeState(currentReply ? "TALKING" : "IDLE");
+      if (currentReply) changeState("TALKING");
+      else endSpeech();
       useHardwareStore
         .getState()
         .setLedMode(currentReply ? LedMode.TALKING : LedMode.IDLE)
@@ -40,6 +48,7 @@ export default function SpeechBubble() {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    clearTimeout(fadeRef.current);
     setIsFading(false);
 
     if (!currentReply || isStreaming) return;
@@ -54,9 +63,9 @@ export default function SpeechBubble() {
         return;
       }
       setIsFading(true);
-      setTimeout(() => {
+      fadeRef.current = window.setTimeout(() => {
         clearReply();
-        changeState("IDLE");
+        endSpeech();
         setIsFading(false);
       }, 250);
     };
@@ -64,11 +73,12 @@ export default function SpeechBubble() {
     timerRef.current = window.setTimeout(triggerDismiss, duration);
 
     return () => {
+      clearTimeout(fadeRef.current);
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [currentReply, isStreaming, seconds, clearReply, changeState]);
+  }, [currentReply, isStreaming, seconds, clearReply]);
 
   // 如果没有回复内容，则不显示
   if (!currentReply) return null;
@@ -76,15 +86,15 @@ export default function SpeechBubble() {
   const handleClick = () => {
     if (isStreaming) return;
     invoke("toggle_chat_window").catch(() => openChat());
-    changeState("IDLE");
+    endSpeech();
   };
 
   const handleDismiss = (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsFading(true);
-    setTimeout(() => {
+    fadeRef.current = window.setTimeout(() => {
       clearReply();
-      changeState("IDLE");
+      endSpeech();
       setIsFading(false);
     }, 200);
   };
@@ -109,9 +119,9 @@ export default function SpeechBubble() {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         setIsFading(true);
-        setTimeout(() => {
+        fadeRef.current = window.setTimeout(() => {
           clearReply();
-          changeState("IDLE");
+          endSpeech();
           setIsFading(false);
         }, 250);
       }, 4000);
@@ -130,7 +140,7 @@ export default function SpeechBubble() {
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        padding: "9px 12px 8px",
+        padding: compact ? "6px 28px 6px 10px" : "9px 12px 8px",
         borderRadius: "14px",
         background: "var(--bubble)",
         backdropFilter: "blur(20px)",
@@ -173,6 +183,7 @@ export default function SpeechBubble() {
       {!isStreaming && (
         <div
           style={{
+            ...(compact ? { position: "absolute", right: 8, top: 5 } : {}),
             fontSize: 9,
             color: "#a4b0be",
             marginTop: 4,
@@ -181,7 +192,7 @@ export default function SpeechBubble() {
             justifyContent: "space-between",
           }}
         >
-          <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
+          <span style={{ display: compact ? "none" : "flex", alignItems: "center", gap: 3 }}>
             <span>点击打开对话窗</span>
             <span>💬</span>
           </span>

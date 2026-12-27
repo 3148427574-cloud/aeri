@@ -1,8 +1,10 @@
 import ConfirmButton from "../ConfirmButton";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { accents, appearance, useSettingsStore } from "../../stores/useSettingsStore";
 import { avatars, useAvatar } from "../pet/avatars";
+import { PreviewSprite } from "../pet/PetSprite";
+import { actions, CLIPS, petId, type Action } from "../../systems/animation/animations";
 import { Group, Row, Slider, Upload } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
@@ -52,6 +54,9 @@ export default function Appearance() {
   const { petAvatar, customPet, updateProfile, petName } = useProfileStore();
   const [jump, setJump] = useState(0);
   const image = useAvatar();
+  const custom = petAvatar === "custom" && !!customPet;
+  const [action, setAction] = useState<Action>("idle");
+  const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
 
   function cycle(step: number) {
@@ -68,7 +73,21 @@ export default function Appearance() {
       <div className={s.scene} data-night={night}>
         <span className={s.live}>
           <i />
-          实时预览
+          {custom ? (
+            "实时预览"
+          ) : (
+            <select
+              aria-label="预览动作"
+              value={action}
+              onChange={(event) => setAction(event.target.value as Action)}
+            >
+              {actions.map((id) => (
+                <option key={id} value={id}>
+                  预览 · {CLIPS[id].label}
+                </option>
+              ))}
+            </select>
+          )}
         </span>
         <button
           className={s.day}
@@ -85,7 +104,11 @@ export default function Appearance() {
         </button>
         <button
           className={s.pet}
-          onClick={() => setJump((v) => v + 1)}
+          onClick={() => {
+            if (!custom) setAction("bounce");
+            setJump((v) => v + 1);
+          }}
+          title="点击跳跃"
           aria-label={"摸摸" + petName}
           style={{
             height: size * 0.44 + "%",
@@ -93,19 +116,31 @@ export default function Appearance() {
             opacity: opacity / 100,
           }}
         >
-          <div key={petAvatar + jump}>
-            <svg className={s.heart} viewBox="0 0 13 12" aria-hidden="true">
-              <path
-                fill="#d64567"
-                d="M2 1h3v1h1v1h1V2h1V1h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5v-1H4V9H3V8H2V7H1V6H0V3h1V2h1Z"
+          <div key={petAvatar + jump} data-custom={custom}>
+            {(custom || action === "idle") && (
+              <svg className={s.heart} viewBox="0 0 13 12" aria-hidden="true">
+                <path
+                  fill="#d64567"
+                  d="M2 1h3v1h1v1h1V2h1V1h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5v-1H4V9H3V8H2V7H1V6H0V3h1V2h1Z"
+                />
+                <path
+                  fill="#ff6681"
+                  d="M2 1h3v1h1v1h1V2h1V1h3v1h1v3h-1v1h-1v1H9v1H8v1H7v1H5V9H4V8H3V7H2V6H1V2h1Z"
+                />
+                <path fill="#ffced2" d="M2 2h2v1H3v1H2z" />
+              </svg>
+            )}
+            {custom ? (
+              <img src={image} alt={petName} draggable={false} data-custom />
+            ) : (
+              <PreviewSprite
+                key={action}
+                pet={petId(petAvatar)}
+                action={action}
+                name={petName}
+                onDone={finish}
               />
-              <path
-                fill="#ff6681"
-                d="M2 1h3v1h1v1h1V2h1V1h3v1h1v3h-1v1h-1v1H9v1H8v1H7v1H5V9H4V8H3V7H2V6H1V2h1Z"
-              />
-              <path fill="#ffced2" d="M2 2h2v1H3v1H2z" />
-            </svg>
-            <img src={image} alt={petName} draggable={false} data-custom={petAvatar === "custom"} />
+            )}
           </div>
         </button>
       </div>

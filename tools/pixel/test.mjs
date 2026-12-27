@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { PNG } from "pngjs";
+import { pets, actions, cell, sample, sequence } from "../../src/systems/animation/animations.ts";
+import { start, play, advance, transition } from "../../src/systems/animation/controller.ts";
+
+for (const pet of pets) {
+  const sheet = PNG.sync.read(readFileSync("src/assets/motion/" + pet + ".png"));
+  test(pet + " — every frame is visible, distinct from empty space and plays at its scheduled time", () => {
+    assert.equal(sheet.height, cell * actions.length);
+    for (const [row, action] of actions.entries()) {
+      const { frames, duration, limit } = sequence(pet, action);
+      const distinct = new Set(),
+        ground = [];
+      let elapsed = 0;
+      for (const [index, time] of frames.entries()) {
+        assert.equal(sample(pet, action, elapsed).frame, index);
+        assert.equal(sample(pet, action, elapsed + time - 1).frame, index);
+        const tile = new PNG({ width: cell, height: cell });
+        PNG.bitblt(sheet, tile, cell * index, cell * row, cell, cell, 0, 0);
+        let bottom = 0;
+        for (let i = 3; i < tile.data.length; i += 4) {
+          if (!tile.data[i]) continue;
+          const y = Math.floor(i / 4 / cell),
+            x = Math.floor(i / 4) % cell;
+          assert.ok(y > 0 && y <= 44 && x > 0 && x < cell - 1, [action, index, x, y].join(" "));
+          bottom = y;
+        }
+        assert.ok(bottom > 0);
+        ground.push(bottom);
+        distinct.add(tile.data.toString("base64"));
+        elapsed += time;
+      }
+      assert.ok(distinct.size >= 4, action + " should animate");
+      assert.equal(sample(pet, action, duration).frame, 0);
+      if (action === "bounce") {
+        assert.equal(ground[0], 44);
+        assert.equal(ground.at(-1), 44);
+        assert.ok(Math.min(...ground) < 39);
+      }
+      if (action !== "idle") {
+        const state = { ...start(), ...play(start(), action) };
+        assert.equal(sample(pet, action, limit - 1).finished, false);
+        assert.deepEqual(advance(state, pet, limit), start());
+      }
+    }
+  });
+}
+
+test("drag interrupts a jump immediately and blocks outside actions", () => {
+  const jump = { ...start("bounce"), currentFrameIndex: 4, animationElapsed: 320 };
+  const dragged = { ...jump, ...transition(jump, "DRAGGED") };
+  assert.deepEqual(dragged, start("idle", "DRAGGED"));
+  assert.deepEqual(play(dragged, "excited"), {});
+  assert.deepEqual(transition(dragged, "THINKING"), {});
+  assert.deepEqual(transition(dragged, "IDLE"), start());
+  assert.deepEqual(play(jump, "unknown"), {});
+});
+
+test("explicit commands survive stream notifications, automatic actions yield to chat", () => {
+  const sleep = { ...start(), ...play(start(), "sleep") };
+  assert.deepEqual(transition(sleep, "TALKING"), {});
+  assert.deepEqual(advance(sleep, "cat", 10000), start());
+  const think = { ...start(), ...transition(start("walk"), "THINKING") };
+  assert.equal(think.currentClipName, "thinking");
+  assert.deepEqual(play(think, "happy", true), {});
+  assert.deepEqual(transition(think, "TALKING"), start("talking", "TALKING"));
+  assert.deepEqual(advance(think, "bunny", 60000), start());
+});

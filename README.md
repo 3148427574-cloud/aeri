@@ -2,6 +2,12 @@
 
 在像素草地上选一只伙伴，把它带到桌面。Aeri 使用 Tauri 2、React 19、TypeScript、Zustand 和 Rust，支持流式聊天、长期记忆、语音朗读、喝水提醒和可选的 STC-B 开发板。
 
+![五只伙伴在草地上散步、跳跃、思考和睡觉](docs/pets.gif)
+
+在「外观装扮」里点草地左上角的「预览 · 待机」，可以试播每只伙伴的 13 个动作。点击伙伴让它跳一下，左右切换可对比同一个动作。试播只在设置窗口内进行。
+
+小边牧走路时交替抬爪，橘子猫在空中弓起背，雪团兔蹦跳时耳朵会跟着摆动。小熊猫思考时会挠耳朵，小黄鸡会拍翅膀。试着在对话中输入「走两步」「跳一下」「伸个懒腰」或「晚安」。自定义照片沿用简单的整体动效。
+
 ![白天的外观装扮窗口，选中小边牧](docs/appearance.png)
 
 ## 第一次使用
@@ -46,6 +52,14 @@ npm run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run tauri build -- --bundles app  # macOS
 ```
+
+## 调整像素动画
+
+五只伙伴共用 48 × 48 像素的帧格，脚底基线在第 44 行（从 0 开始）。每个动作占图集一行。动作包含待机、走路、跳跃、睡觉、思考、说话、开心、撒娇、兴奋、好奇、委屈、发抖和伸懒腰。系统开启「减弱动态效果」时，桌宠停止自动漫游并以静止姿势表示状态。
+
+- 在 `tools/pixel/heads.mjs` 和 `tools/pixel/draw.mjs` 里调整脸部、关节和姿势。边牧走跳沿用 `src/assets/sprites/` 的原始序列。
+- 在 `src/systems/animation/animations.ts` 中调整帧时长、循环和各形象的速度。桌宠和设置预览共用 `PetSprite`。
+- 仓库已包含生成好的 `src/assets/motion/`。修改绘制代码或帧数后，用 Node.js 22.18+ 或 24+ 运行 `npm run sprites` 和 `npm run test:motion`，将图集与源码一起提交。普通构建无需重新生成。
 
 ## 实现入口
 

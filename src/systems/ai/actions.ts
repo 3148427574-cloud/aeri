@@ -1,7 +1,5 @@
-import { emitTo } from "@tauri-apps/api/event";
-import { desktop, role } from "../../tauri/windows";
+import { sendMotion } from "../../tauri/motion";
 import { useHardwareStore } from "../../stores/useHardwareStore";
-import { usePetStore } from "../../stores/usePetStore";
 import { LedMode, BeepPattern } from "../hardware/types";
 
 export type AeriActionType =
@@ -31,24 +29,19 @@ export function executeAeriAction(action: AeriActionType) {
   lastActionTimes[action] = now;
 
   const hw = useHardwareStore.getState();
-  const animate = (clip: string) => {
-    if (desktop && role === "chat") void emitTo("main", "pet-motion", clip);
-    else usePetStore.getState().playAnimation(clip);
-  };
-
   switch (action) {
     case "BARK":
       // 蜂鸣器狗叫两声 + 屏幕欢快动作
       hw.playBeepPattern(BeepPattern.BARK).catch(() => {});
       hw.setLedMode(LedMode.HAPPY).catch(() => {});
-      animate("happy");
+      sendMotion("happy");
       break;
 
     case "SING":
       // 蜂鸣器播放欢乐旋律 + 兴奋动作
       hw.playBeepPattern(BeepPattern.HAPPY).catch(() => {});
       hw.setLedMode(LedMode.HAPPY).catch(() => {});
-      animate("excited");
+      sendMotion("excited");
       break;
 
     case "LIGHT_FLOW":
@@ -63,33 +56,33 @@ export function executeAeriAction(action: AeriActionType) {
 
     case "BOUNCE":
       // 屏幕抛物线跳跃
-      animate("bounce");
+      sendMotion("bounce");
       break;
 
     case "WALK":
       // 屏幕漫步走动
-      animate("walk");
+      sendMotion("walk");
       break;
 
     case "WAG_TAIL":
       // 摇尾巴撒娇
-      animate("wag_tail");
+      sendMotion("wag_tail");
       break;
 
     case "SLEEP":
       // 闭眼睡觉，进入睡眠态
-      animate("sleep");
+      sendMotion("sleep");
       hw.setLedMode(LedMode.IDLE).catch(() => {});
       break;
 
     case "EXCITED":
       // 兴奋蹦跶
-      animate("excited");
+      sendMotion("excited");
       break;
 
     case "STRETCH":
       // 伸懒腰
-      animate("stretch");
+      sendMotion("stretch");
       break;
   }
 }
@@ -124,12 +117,24 @@ export function checkFastReflex(userPrompt: string): boolean {
   }
 
   // 4. 动作类指令
+  if (/(思考一下|想一想|动动脑筋)/.test(text)) {
+    sendMotion("thinking");
+    return true;
+  }
+  if (/(抖一抖|打个哆嗦)/.test(text)) {
+    sendMotion("shiver");
+    return true;
+  }
+  if (/(歪歪头|歪个头|看看周围)/.test(text)) {
+    sendMotion("curious_look");
+    return true;
+  }
   if (/(跳一下|蹦一下|跳两下|蹦两下|跳个舞|蹦蹦|跳跳|跳跃)/.test(text)) {
     executeAeriAction("BOUNCE");
     return true;
   }
 
-  if (/(走两步|散散步|去散步|走走|去溜达|散步|走一走)/.test(text)) {
+  if (/(走路|走两步|散散步|去散步|走走|去溜达|散步|走一走)/.test(text)) {
     executeAeriAction("WALK");
     return true;
   }

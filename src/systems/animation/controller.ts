@@ -1,61 +1,58 @@
-import type { AnimationClip, AnimationState } from "./types";
-import { CLIPS } from "./animations";
+import { actions, sample, type Action, type Pet } from "./animations.ts";
 
-export class AnimationController {
-  private state: AnimationState;
-  private clips: Record<string, AnimationClip>;
+export type PetState = "IDLE" | "DRAGGED" | "THINKING" | "TALKING" | "SLEEPING";
 
-  constructor(clips: Record<string, AnimationClip> = CLIPS) {
-    this.clips = clips;
-    this.state = {
-      currentClip: "idle",
-      currentFrame: 0,
-      frameTimer: 0,
-      playing: true,
-    };
-  }
+export interface Motion {
+  currentState: PetState;
+  currentClipName: Action;
+  currentFrameIndex: number;
+  animationElapsed: number;
+  idleTimer: number;
+  commanded: boolean;
+}
 
-  /** 切换动画（仅在动画名称不同时切换） */
-  play(name: string): void {
-    if (name === this.state.currentClip) return;
-    const clip = this.clips[name];
-    if (!clip) return;
-    this.state = {
-      currentClip: name,
-      currentFrame: 0,
-      frameTimer: 0,
-      playing: true,
-    };
-  }
+export function start(
+  currentClipName: Action = "idle",
+  currentState: PetState = "IDLE",
+  commanded = false,
+): Motion {
+  return {
+    currentState,
+    currentClipName,
+    currentFrameIndex: 0,
+    animationElapsed: 0,
+    idleTimer: 0,
+    commanded,
+  };
+}
 
-  /** 每帧调用，推进动画时间。返回当前帧的图片路径 */
-  tick(dt: number): string {
-    const clip = this.clips[this.state.currentClip];
-    if (!clip || clip.frames.length === 0) return "";
+export function play(m: Motion, name: string, automatic = false) {
+  const action = actions.find((key) => key === name);
+  if (!action || m.currentState === "DRAGGED") return {};
+  if (automatic && (m.currentState !== "IDLE" || m.currentClipName !== "idle")) return {};
+  return start(action, action === "sleep" ? "SLEEPING" : "IDLE", !automatic && action !== "idle");
+}
 
-    this.state.frameTimer += dt;
+export function transition(m: Motion, state: PetState) {
+  if (m.currentState === state || (m.currentState === "DRAGGED" && state !== "IDLE")) return {};
+  if (state === "DRAGGED") return start("idle", state);
+  // Chat stream updates can arrive just after a direct command such as “跳一下”.
+  if (m.commanded && (state === "THINKING" || state === "TALKING")) return {};
+  if (state === "SLEEPING") return start("sleep", state);
+  if (state === "THINKING") return start("thinking", state);
+  if (state === "TALKING") return start("talking", state);
+  return start();
+}
 
-    while (this.state.frameTimer >= clip.frames[this.state.currentFrame].duration) {
-      this.state.frameTimer -= clip.frames[this.state.currentFrame].duration;
-      this.state.currentFrame++;
-
-      if (this.state.currentFrame >= clip.frames.length) {
-        if (clip.loop) {
-          this.state.currentFrame = 0;
-        } else {
-          this.state.currentFrame = clip.frames.length - 1;
-          if (this.state.currentClip !== "idle") {
-            this.play("idle");
-            return this.tick(0);
-          }
-        }
-      }
-    }
-
-    return clip.frames[this.state.currentFrame].imagePath;
-  }
-
-  getState(): AnimationState {
-    return { ...this.state };
-  }
+export function advance(m: Motion, pet: Pet, dt: number) {
+  const elapsed = m.animationElapsed + dt;
+  const { frame, finished } = sample(pet, m.currentClipName, elapsed);
+  // Stream / audio events own these loops. Expire even if the chat window was destroyed.
+  const limit = m.currentState === "THINKING" ? 60000 : m.currentState === "TALKING" ? 15000 : 0;
+  if (limit ? elapsed >= limit : finished) return start();
+  return {
+    currentFrameIndex: frame,
+    animationElapsed: elapsed,
+    idleTimer: m.currentState === "IDLE" && m.currentClipName === "idle" ? m.idleTimer + dt : 0,
+  };
 }

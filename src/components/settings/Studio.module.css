@@ -151,7 +151,8 @@
 .scene :is(.prev, .next, .day):hover { background: #fff; color: var(--deep); transform: scale(1.08); }
 .scene .pet { position: absolute; bottom: 16%; left: 50%; translate: -50%; aspect-ratio: 1; transition: height .15s ease, opacity .15s; }
 .pet::before { content: ""; position: absolute; bottom: -2%; left: 9%; width: 82%; height: 12%; background: #26363940; border-radius: 50%; filter: blur(1px); }
-.pet div { position: relative; width: 100%; height: 100%; animation: hop .52s ease-out; }
+.pet div { position: relative; width: 100%; height: 100%; }
+.pet div[data-custom=true] { animation: hop .52s ease-out; }
 .pet img, .choice img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .stage img[data-custom=true] { image-rendering: auto; border-radius: 12%; }
 .heart { width: 23%; position: absolute; bottom: 106%; left: 46%; filter: drop-shadow(0 2px 0 #75354e25); animation: float 2.5s ease-in-out infinite; }
@@ -321,3 +322,19 @@
 :root[data-night=true] .swatches [aria-pressed=true] { box-shadow: 0 0 0 2px #222438, 0 0 0 4px var(--deep); }
 :root[data-night=true] .stage .toggle[aria-checked=false] { background: #50536a; }
 :root[data-night=true] .stage .toggle[aria-checked=true] { background: var(--accent); }
+
+.scene .live { z-index: 1; }
+.scene .live:has(select) { padding: 0 9px 0 12px; gap: 4px; }
+:root[data-night] .stage .scene .live select {
+  appearance: auto;
+  width: auto;
+  max-width: none;
+  height: 32px;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: #43445b;
+  color-scheme: light;
+}

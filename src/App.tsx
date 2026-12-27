@@ -6,6 +6,8 @@ import { useWaterStore } from "./stores/useWaterStore";
 import { useChatStore } from "./stores/useChatStore";
 import { accents, useSettingsStore } from "./stores/useSettingsStore";
 import { tickBehavior } from "./systems/behavior/idle";
+import { useProfileStore } from "./stores/useProfileStore";
+import { petId } from "./systems/animation/animations";
 import PetCanvas from "./components/pet/PetCanvas";
 import DragLayer from "./components/pet/DragLayer";
 import SpeechBubble from "./components/overlays/SpeechBubble";
@@ -36,6 +38,13 @@ export default function App() {
 function PetMainWindowView() {
   const showInput = useChatStore((s) => s.showInput);
   const size = useSettingsStore((s) => s.size);
+  const clipName = usePetStore((s) => s.currentClipName);
+  const headroom =
+    clipName === "bounce"
+      ? 0.26
+      : ["excited", "thinking", "happy", "curious_look"].includes(clipName)
+        ? 0.19
+        : 0.06;
   const startup = useRef(false);
 
   useEffect(() => {
@@ -46,6 +55,10 @@ function PetMainWindowView() {
         localStorage.setItem("aeri_introduced", "1");
       }
     }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const off = useProfileStore.subscribe((profile, prev) => {
+      if (profile.petAvatar !== prev.petAvatar) usePetStore.getState().playAnimation("idle");
+    });
     let last = performance.now();
     let accumulator = 0;
     let moving = false;
@@ -57,39 +70,43 @@ function PetMainWindowView() {
       accumulator += Math.min(elapsed, 200);
       while (accumulator >= TICK_INTERVAL) {
         accumulator -= TICK_INTERVAL;
+        usePetStore.getState().tickStore(TICK_INTERVAL);
         const pet = usePetStore.getState();
-        pet.tickStore(TICK_INTERVAL);
         const chat = useChatStore.getState();
-        if (chat.showInput || chat.currentReply || chat.isStreaming || pet.currentState !== "IDLE") continue;
-        const { roam, frequency } = useSettingsStore.getState();
+        if (reduced.matches || pet.currentState !== "IDLE") continue;
+        const { roam, frequency, size } = useSettingsStore.getState();
         const { currentClipName: clip, facingDirection: direction } = pet;
-        if (desktop && roam && !moving && (clip === "walk" || clip === "bounce")) {
+        if (desktop && roam && !moving && clip === "walk") {
+          const id = petId(useProfileStore.getState().petAvatar);
+          const speed = { puppy: 2.6, cat: 2, bunny: 2.8, panda: 1.4, chick: 3 }[id];
+          const dx = Math.max(1, Math.round((speed * size) / 100));
           moving = true;
-          invoke<{ direction: 1 | -1 }>("step_pet_window", { dx: clip === "walk" ? 3 : 5, dy: 0, direction })
+          invoke<{ direction: 1 | -1 }>("step_pet_window", { dx, dy: 0, direction })
             .then((res) => pet.setFacingDirection(res.direction))
             .catch(console.error)
             .finally(() => {
               moving = false;
             });
         }
-        if (frequency === "off") {
-          if (clip === "walk" && pet.animationElapsed > 2000) pet.playAnimation("idle");
+        if (clip !== "idle" || frequency === "off" || chat.showInput || chat.currentReply || chat.isStreaming)
           continue;
-        }
         const rate = { often: 1.8, normal: 1, rare: 0.3 }[frequency];
         const action = tickBehavior(pet.idleTimer * rate, pet.emotion);
-        if (action) pet.playAnimation(action);
+        if (action) pet.playAnimation(action, true);
       }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
     <div className="app-container">
       <div className="pet-layout">
-        <div className="bubble-area">
+        <div className="bubble-area" style={{ paddingBottom: Math.max(8, size * headroom) }}>
           <SpeechBubble />
         </div>
         <div className="pet-interactive-cluster">
