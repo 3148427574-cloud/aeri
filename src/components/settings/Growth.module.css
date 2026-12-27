@@ -165,13 +165,13 @@
   float: right;
 }
 .traits i {
-  background: #ed8392;
+  background: #bd8588;
 }
 .traits > div:nth-child(2) i {
-  background: #efa547;
+  background: #ba915a;
 }
 .traits > div:last-child i {
-  background: #9478ed;
+  background: #8984ad;
 }
 .book p {
   line-height: 1.8;
@@ -249,4 +249,62 @@
   .entries {
     padding: 14px;
   }
+}
+:root[data-night="true"] .name b {
+  color: #ffda9e;
+  background: #d5963829;
+}
+.help {
+  font-size: 12px;
+  color: var(--coffee);
+  margin-top: 8px;
+}
+.help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.letters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  gap: 10px;
+  padding: 4px 0;
+}
+@media (min-width: 531px) {
+  .letters:has(> article:nth-child(4)) {
+    max-height: 220px;
+    overflow: auto;
+  }
+}
+.letters article {
+  padding: 12px 16px 14px;
+  position: relative;
+  line-height: 1.6;
+  font-size: 13px;
+  text-wrap: pretty;
+  color: var(--ink);
+  border: 1px solid var(--seam);
+  background: color-mix(in srgb, var(--seam) 26%, var(--paper));
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
+}
+.letters article::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 13px;
+  height: 13px;
+  background: color-mix(in srgb, var(--coffee) 18%, var(--seam));
+}
+.letters header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--coffee);
+  font-size: 12px;
+  padding-bottom: 5px;
+  margin-bottom: 7px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--coffee) 30%, var(--seam));
+}
+.letters time {
+  margin: 0;
 }

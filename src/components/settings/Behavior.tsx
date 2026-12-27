@@ -7,8 +7,17 @@ import { Group, Row, Slider, Toggle } from "./Controls";
 
 export default function Behavior() {
   const memory = useMemoryStore((s) => s.enabled);
-  const { growthInChat, frequency, roam, doubleTap, bubbleSeconds, sensitivity, showName, update } =
-    useSettingsStore();
+  const {
+    growthNotes,
+    growthInChat,
+    frequency,
+    roam,
+    doubleTap,
+    bubbleSeconds,
+    sensitivity,
+    showName,
+    update,
+  } = useSettingsStore();
   const { petName } = useProfileStore();
   return (
     <>
@@ -17,11 +26,7 @@ export default function Behavior() {
       <Group title="桌面互动">
         <Toggle
           title="双击摸摸"
-          hint={
-            doubleTap
-              ? "单击聊天，双击摸摸，拖动移动桌宠，右键打开设置"
-              : "单击立即聊天，也可以点击桌宠下方的爱心"
-          }
+          hint={doubleTap ? "单击聊天，双击摸摸，右键打开设置" : "单击立即聊天，也可以点击桌宠下方的爱心"}
           value={doubleTap}
           change={(doubleTap) => update({ doubleTap })}
         />
@@ -43,6 +48,12 @@ export default function Behavior() {
             <option value="off">关闭</option>
           </select>
         </Row>
+        <Toggle
+          title="桌面成长小纸条"
+          hint="互动和晋阶时收到小纸条，关闭后仍会收进手账"
+          value={growthNotes}
+          change={(growthNotes) => update({ growthNotes })}
+        />
         <Toggle
           title="聊天时体现性格"
           hint={

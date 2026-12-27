@@ -12,6 +12,7 @@ import {
   traits,
   type Moment,
 } from "../../systems/companion/growth";
+import { noteText } from "../../systems/companion/notes";
 import { avatars } from "../pet/avatars";
 import Icon from "./Icon";
 import s from "./Growth.module.css";
@@ -133,7 +134,9 @@ export default function Growth() {
           </div>
           <button className={s.latest} aria-expanded={open} onClick={() => setOpen(!open)}>
             <Icon name="memory" size={17} />
-            <span>{g.recent.length ? line(g.recent[0]) : "摸摸我的头，写下第一段回忆吧。"}</span>
+            <span>
+              {open ? "相处记录" : g.recent.length ? line(g.recent[0]) : "摸摸我的头，写下第一段回忆吧。"}
+            </span>
             <strong>{open ? "收起" : "翻看手账"}</strong>
             <Icon name="right" size={15} />
           </button>
@@ -149,10 +152,13 @@ export default function Growth() {
                   </div>
                 ))}
               </div>
-              <p>
-                摸摸和聊天会更黏人，逗玩和叫醒会更活泼，哄到自然醒会更慵懒。同类互动每 30 秒最多增加 1
-                点，达到 6 点熟稔，24 点默契。
-              </p>
+              <details className={s.help}>
+                <summary>性格和成长点如何变化？</summary>
+                <p>
+                  摸摸和聊天会更黏人，逗玩和叫醒会更活泼，哄到自然醒会更慵懒。同类互动每 30 秒最多增加 1
+                  点，达到 6 点熟稔，24 点默契。
+                </p>
+              </details>
               <div className={s.counts}>
                 {kinds.map((k) => (
                   <span key={k}>
@@ -160,6 +166,22 @@ export default function Growth() {
                   </span>
                 ))}
               </div>
+              {!!g.notes?.length && (
+                <>
+                  <h3>成长小纸条 · {g.notes.length}</h3>
+                  <div className={s.letters}>
+                    {g.notes.map((n) => (
+                      <article key={n.at}>
+                        <header>
+                          <b>{n.reason}</b>
+                          <time dateTime={new Date(n.at).toISOString()}>{time(n.at)}</time>
+                        </header>
+                        {noteText(pet, n)}
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
               {g.recent.length > 0 && (
                 <>
                   <h3>最近的互动</h3>

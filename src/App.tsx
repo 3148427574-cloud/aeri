@@ -13,6 +13,7 @@ import { useProfileStore } from "./stores/useProfileStore";
 import { petId } from "./systems/animation/animations";
 import PetCanvas from "./components/pet/PetCanvas";
 import DragLayer from "./components/pet/DragLayer";
+import GrowthNote from "./components/overlays/GrowthNote";
 import SpeechBubble from "./components/overlays/SpeechBubble";
 import ChatInput from "./components/overlays/ChatInput";
 import StandaloneChatWindow from "./components/chat/StandaloneChatWindow";
@@ -114,6 +115,7 @@ function PetMainWindowView() {
       <div className="pet-layout">
         <div className="bubble-area" style={{ paddingBottom: Math.max(8, size * headroom) }}>
           <SpeechBubble />
+          <GrowthNote />
         </div>
         <div
           className="pet-interactive-cluster"

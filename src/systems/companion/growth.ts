@@ -1,3 +1,4 @@
+import { makeNote, reasons, type Note } from "./notes.ts";
 import { pets, type Action, type Pet } from "../animation/animations.ts";
 import { createDefaultEmotion, decayEmotion } from "../emotion/engine.ts";
 import type { EmotionState } from "../emotion/types";
@@ -39,6 +40,7 @@ export type Growth = {
   lastCredit: Partial<Record<Kind, number>>;
   scores: Scores;
   recent: Moment[];
+  notes?: Note[];
   mood?: { value: EmotionState; at: number };
 };
 
@@ -87,6 +89,14 @@ export function grow(old: Growth, kind: Kind, at: number, mood?: EmotionState): 
     const rate = 1 / Math.min(24, 8 + old.points);
     next.scores = old.scores.map((v, i) => v + (lessons[kind][i] - v) * rate) as Scores;
   }
+  const note = makeNote(old, next, stage(next.points), stage(next.points) > stage(old.points));
+  if (note) {
+    const notes = [note, ...(old.notes ?? [])];
+    // The first greeting and both milestones stay even when ordinary notes rotate out.
+    next.notes = notes.filter(
+      (n, i) => i < 12 || n.reason === "初见" || n.reason === "熟稔" || n.reason === "默契",
+    );
+  }
   return next;
 }
 
@@ -126,6 +136,12 @@ export function isGrowth(g: Growth): boolean {
     Array.isArray(g.recent) &&
     g.recent.length <= 24 &&
     g.recent.every((m) => kinds.includes(m?.kind) && time(m.at)) &&
+    (g.notes === undefined ||
+      (Array.isArray(g.notes) &&
+        g.notes.length <= 15 &&
+        g.notes.every(
+          (n) => reasons.includes(n?.reason) && time(n.at) && integer(n.days) && [0, 1, 2].includes(n.lead),
+        ))) &&
     (g.mood === undefined ||
       (!!g.mood?.value &&
         time(g.mood.at) &&

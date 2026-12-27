@@ -86,3 +86,21 @@ test("temporary mood settles offline, durable growth survives, interrupted naps 
   ])
     assert.ok(!isGrowth(bad));
 });
+
+test("paper notes are sparse, milestones survive rotation and old journals upgrade", () => {
+  const fresh = newGrowth("cat");
+  assert.ok(!fresh.notes);
+  const first = grow(fresh, "pat", now);
+  const after = train(first, "play", 26);
+  assert.deepEqual(
+    after.notes.map((n) => n.reason),
+    ["默契", "熟稔", "小习惯", "初见"],
+  );
+  assert.equal(grow(first, "pat", now + 500).notes.length, 1);
+  let g = after;
+  for (let i = 1; i <= 60; i++) g = grow(g, "sleep", now + i * 86400000);
+  assert.equal(g.notes[0].reason, "重逢");
+  assert.ok(isGrowth(g) && g.notes.length <= 15);
+  for (const r of ["默契", "熟稔", "初见"]) assert.equal(g.notes.filter((n) => n.reason === r).length, 1);
+  assert.equal(isGrowth({ ...g, notes: [{ ...g.notes[0], reason: "bad" }] }), false);
+});
