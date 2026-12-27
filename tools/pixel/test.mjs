@@ -3,9 +3,63 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PNG } from "pngjs";
 import { pets, actions, cell, sample, sequence } from "../../src/systems/animation/animations.ts";
+import { paintPuppy, puppyPose, puppySize } from "../../src/systems/animation/puppy.ts";
 import { start, play, advance, transition } from "../../src/systems/animation/controller.ts";
 
+test("the original dog's face and ear region uses a single unscaled source for all poses", () => {
+  const original = PNG.sync.read(readFileSync("src/assets/images/puppy.png"));
+  assert.deepEqual([original.width, original.height], [494, 505]);
+  const paws = Array.from({ length: 17 }, (_, i) =>
+    PNG.sync.read(readFileSync("src/assets/sprites/walk/walk_" + i + ".png")),
+  );
+  for (const action of actions) {
+    const { frames, limit } = sequence("puppy", action);
+    let elapsed = 0;
+    const poses = new Set();
+    for (const frame of frames.keys()) {
+      const pose = puppyPose(action, frame);
+      const { x, y, baseline } = pose;
+      assert.ok(y > 0 && baseline <= 720 && x > 0 && x + original.width < puppySize);
+      assert.equal(sample("puppy", action, elapsed).frame, frame);
+      elapsed += frames[frame];
+      const calls = [];
+      const ctx = {
+        save() {},
+        restore() {},
+        translate() {},
+        rotate() {},
+        fillRect() {},
+        drawImage(source, ...rect) {
+          if (source === original) calls.push(rect);
+        },
+      };
+      paintPuppy(ctx, original, action === "walk" ? paws[frame] : undefined, action, frame);
+      if (action === "idle" && frame === 0) assert.deepEqual(calls, [[0, 0]]);
+      else
+        assert.ok(
+          calls.some(
+            ([sx, sy, w, h, dx, dy, dw, dh]) =>
+              sx <= 120 &&
+              sy === 0 &&
+              w + sx >= 481 &&
+              h >= 316 &&
+              dx === sx &&
+              dy === sy &&
+              w === dw &&
+              h === dh,
+          ),
+          action + " frame " + frame,
+        );
+      poses.add(JSON.stringify(pose));
+    }
+    assert.ok(poses.size >= 4, action + " should animate");
+    if (action !== "idle")
+      assert.deepEqual(advance({ ...start(), ...play(start(), action) }, "puppy", limit), start());
+  }
+});
+
 for (const pet of pets) {
+  if (pet === "puppy") continue;
   const sheet = PNG.sync.read(readFileSync("src/assets/motion/" + pet + ".png"));
   test(pet + " — every frame is visible, distinct from empty space and plays at its scheduled time", () => {
     assert.equal(sheet.height, cell * actions.length);
@@ -19,6 +73,12 @@ for (const pet of pets) {
         assert.equal(sample(pet, action, elapsed + time - 1).frame, index);
         const tile = new PNG({ width: cell, height: cell });
         PNG.bitblt(sheet, tile, cell * index, cell * row, cell, cell, 0, 0);
+        if (action === "idle" && index === 0) {
+          const avatar = PNG.sync.read(readFileSync("src/assets/studio/" + pet + ".png"));
+          const crop = new PNG({ width: 36, height: 36 });
+          PNG.bitblt(tile, crop, 6, 9, 36, 36, 0, 0);
+          assert.ok(avatar.data.equals(crop.data));
+        }
         let bottom = 0;
         for (let i = 3; i < tile.data.length; i += 4) {
           if (!tile.data[i]) continue;

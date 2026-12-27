@@ -111,25 +111,12 @@ export default function Appearance() {
           title="点击跳跃"
           aria-label={"摸摸" + petName}
           style={{
-            height: size * 0.44 + "%",
+            height: (size * 0.44 - Math.max(0, size - 120) * 0.1) + "%",
             bottom: Math.min(16, 16 - (size - 120) / 5) + "%",
             opacity: opacity / 100,
           }}
         >
           <div key={petAvatar + jump} data-custom={custom}>
-            {(custom || action === "idle") && (
-              <svg className={s.heart} viewBox="0 0 13 12" aria-hidden="true">
-                <path
-                  fill="#d64567"
-                  d="M2 1h3v1h1v1h1V2h1V1h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5v-1H4V9H3V8H2V7H1V6H0V3h1V2h1Z"
-                />
-                <path
-                  fill="#ff6681"
-                  d="M2 1h3v1h1v1h1V2h1V1h3v1h1v3h-1v1h-1v1H9v1H8v1H7v1H5V9H4V8H3V7H2V6H1V2h1Z"
-                />
-                <path fill="#ffced2" d="M2 2h2v1H3v1H2z" />
-              </svg>
-            )}
             {custom ? (
               <img src={image} alt={petName} draggable={false} data-custom />
             ) : (

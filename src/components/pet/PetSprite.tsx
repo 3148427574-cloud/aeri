@@ -1,22 +1,28 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  actions,
-  cell,
-  pets,
-  sample,
-  sequence,
-  type Action,
-  type Pet,
-} from "../../systems/animation/animations";
+import { actions, cell, sample, sequence, type Action, type Pet } from "../../systems/animation/animations";
 
-const sources = import.meta.glob<string>("../../assets/motion/*.png", { eager: true, import: "default" });
-const sheets = new Map(
-  pets.map((pet) => {
-    const image = new Image();
-    image.src = sources["../../assets/motion/" + pet + ".png"];
-    return [pet, image];
-  }),
-);
+import puppy from "../../assets/images/puppy.png";
+import { paintPuppy, puppySize } from "../../systems/animation/puppy";
+
+const sources = import.meta.glob<string>(["../../assets/motion/*.png", "../../assets/sprites/walk/*.png"], {
+  eager: true,
+  import: "default",
+});
+const cache = new Map<string, HTMLImageElement>();
+function image(src: string) {
+  if (!cache.has(src)) {
+    const img = new Image();
+    img.src = src;
+    cache.set(src, img);
+  }
+  return cache.get(src)!;
+}
+// Have the five silhouettes ready before a rapid switch. Load the larger gait
+// sequence only when walking, starting with the paw frame needed right now.
+image(puppy);
+for (const [path, src] of Object.entries(sources)) {
+  if (path.includes("/motion/")) image(src);
+}
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 function subscribe(onChange: () => void) {
   reduced.addEventListener("change", onChange);
@@ -31,22 +37,39 @@ type Props = { pet: Pet; action: Action; name: string };
 // Crop at native resolution before scaling. Fractional CSS sizes cannot leak neighbouring cels.
 export default function PetSprite({ pet, action, name, frame }: Props & { frame: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const size = pet === "puppy" ? puppySize : cell;
   useLayoutEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
-    const sheet = sheets.get(pet)!;
+    const dog = pet === "puppy";
+    const sheet = image(dog ? puppy : sources["../../assets/motion/" + pet + ".png"]);
+    const paws =
+      dog && action === "walk"
+        ? image(sources["../../assets/sprites/walk/walk_" + frame + ".png"])
+        : undefined;
+    if (paws && frame === 0) {
+      for (const [path, src] of Object.entries(sources)) {
+        if (path.includes("/walk/")) image(src);
+      }
+    }
     const draw = () => {
-      ctx.clearRect(0, 0, cell, cell);
-      ctx.drawImage(sheet, frame * cell, actions.indexOf(action) * cell, cell, cell, 0, 0, cell, cell);
+      if (!sheet.naturalWidth) return;
+      ctx.clearRect(0, 0, size, size);
+      if (dog) paintPuppy(ctx, sheet, paws?.naturalWidth ? paws : undefined, action, frame);
+      else ctx.drawImage(sheet, frame * cell, actions.indexOf(action) * cell, cell, cell, 0, 0, cell, cell);
     };
-    if (sheet.complete && sheet.naturalWidth) draw();
-    else sheet.addEventListener("load", draw);
-    return () => sheet.removeEventListener("load", draw);
-  }, [pet, action, frame]);
+    draw();
+    sheet.addEventListener("load", draw);
+    paws?.addEventListener("load", draw);
+    return () => {
+      sheet.removeEventListener("load", draw);
+      paws?.removeEventListener("load", draw);
+    };
+  }, [pet, action, frame, size]);
   return (
     <canvas
       ref={canvas}
-      width={cell}
-      height={cell}
+      width={size}
+      height={size}
       role="img"
       aria-label={name}
       data-pet={pet}
@@ -59,7 +82,7 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
         height: "150%",
         left: "-25%",
         bottom: "-9.375%",
-        imageRendering: "pixelated",
+        imageRendering: pet === "puppy" ? "auto" : "pixelated",
       }}
     />
   );
