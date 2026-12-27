@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { desktop } from "../../tauri/windows";
+import { useProfileStore } from "../../stores/useProfileStore";
+import { ProfileImage } from "./Controls";
+import Appearance, { ResetAppearance } from "./Appearance";
+import Behavior from "./Behavior";
+import Connection from "./Connection";
+import General from "./General";
+import Hardware from "./Hardware";
+import Memory from "./Memory";
+import Profile from "./Profile";
+import Voice from "./Voice";
+import Water from "./Water";
+import Icon from "./Icon";
+import s from "./Studio.module.css";
+
+const pages = {
+  shirt: ["外观装扮", Appearance],
+  paw: ["互动行为", Behavior],
+  chat: ["对话与 AI", Connection],
+  sound: ["语音设置", Voice],
+  memory: ["记忆管理", Memory],
+  water: ["喝水提醒", Water],
+  chip: ["硬件连接", Hardware],
+  gear: ["通用设置", General],
+  user: ["个人资料", Profile],
+} as const;
+type Page = keyof typeof pages;
+const names = Object.keys(pages) as Page[];
+const pageFor = (key: string) => names.find((page) => page === key) ?? "shirt";
+
+export default function Studio() {
+  const [page, setPage] = useState(() => pageFor(location.hash.slice(1)));
+  const [open, setOpen] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const userName = useProfileStore((p) => p.userName);
+  const [title, View] = pages[page];
+
+  useEffect(() => {
+    const update = () => {
+      setPage(pageFor(location.hash.slice(1)));
+      setOpen(false);
+    };
+    window.addEventListener("hashchange", update);
+    const remove =
+      desktop &&
+      listen<string>("settings-page", ({ payload }) => {
+        location.hash = pageFor(payload);
+      });
+    return () => {
+      window.removeEventListener("hashchange", update);
+      if (remove) void remove.then((f) => f());
+    };
+  }, []);
+  useEffect(() => {
+    document.title = title + " · Aeri";
+    main.current?.scrollTo(0, 0);
+  }, [page, title]);
+
+  return (
+    <div className={s.stage} data-native={desktop} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <div className={s.shell}>
+        {open && <button className={s.scrim} aria-label="关闭菜单" onClick={() => setOpen(false)} />}
+        <aside className={s.sidebar} data-open={open}>
+          <a href="#shirt" className={s.brand} onClick={() => setOpen(false)}>
+            <img alt="" src="/paw.svg" />
+            Aeri
+          </a>
+          <nav aria-label="设置">
+            {names.map(
+              (key) =>
+                key !== "user" && (
+                  <a
+                    key={key}
+                    href={"#" + key}
+                    aria-current={key === page ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Icon name={key} />
+                    {pages[key][0]}
+                  </a>
+                ),
+            )}
+          </nav>
+          <a
+            href="#user"
+            className={s.account}
+            aria-current={page === "user" ? "page" : undefined}
+            onClick={() => setOpen(false)}
+          >
+            <ProfileImage />
+            <div>
+              <strong>{userName}</strong>
+              <small>个人资料</small>
+            </div>
+            <Icon name="right" size={16} />
+          </a>
+        </aside>
+        <main ref={main} className={s.main}>
+          <header className={s.header}>
+            <button
+              className={s.menu}
+              aria-label="打开菜单"
+              aria-expanded={open}
+              onClick={() => setOpen(true)}
+            >
+              <Icon name="menu" />
+            </button>
+            <h1>{title}</h1>
+            {page === "shirt" && <ResetAppearance />}
+          </header>
+          <div key={page} className={s.content}>
+            <View />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { useMemoryStore } from "../../stores/useMemoryStore";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { formatMemoriesForPrompt } from "../memory/engine";
 import { checkFastReflex, ActionStreamFilter } from "./actions";
@@ -96,7 +97,13 @@ async function buildSystemPrompt(city?: string, userMessage?: string): Promise<s
     }
   }
 
-  return `${BASE_SYSTEM_PROMPT}\n\n当前背景与身体感知信息：\n${contextText}\n\n请以 Aeri 的身份自然回复"${userName}"，积极体现你对主人的熟悉与真实物理环境感知。`;
+  const style = useSettingsStore.getState().style;
+  const instructions = {
+    friendly: "语气活泼，偶尔用可爱的颜文字。",
+    brief: "优先用一句简短的话回答，不要加语气词、颜文字或表情。",
+    calm: "用平和、温柔的语气倾听和回应，不用卖萌或颜文字。",
+  };
+  return `${BASE_SYSTEM_PROMPT.replace(/Aeri/g, () => petName)}\n\n当前背景与身体感知信息：\n${contextText}\n\n请以 ${petName} 的身份自然回复"${userName}"，积极体现你对主人的熟悉与真实物理环境感知。优先遵守用户选择的表达风格：${instructions[style]}`;
 }
 
 export async function* streamChat(
@@ -108,6 +115,9 @@ export async function* streamChat(
   // 1. 触发 0 毫秒快速本能反射 (如果包含"叫两声"、"跳一下"等指令，立即响应执行！)
   checkFastReflex(userMessage);
 
+  if (!config.apiKey && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(config.baseUrl)) {
+    throw new Error("请在「对话与 AI」中填写 API 密钥");
+  }
   const systemPrompt = await buildSystemPrompt(city, userMessage);
 
   const messages: ChatMessage[] = [

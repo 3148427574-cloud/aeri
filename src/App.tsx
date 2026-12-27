@@ -1,181 +1,116 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { usePetStore } from "./stores/usePetStore";
 import { useHardwareStore } from "./stores/useHardwareStore";
 import { useWaterStore } from "./stores/useWaterStore";
 import { useChatStore } from "./stores/useChatStore";
-import { useMemoryStore } from "./stores/useMemoryStore";
-import { useProfileStore } from "./stores/useProfileStore";
+import { accents, useSettingsStore } from "./stores/useSettingsStore";
 import { tickBehavior } from "./systems/behavior/idle";
 import PetCanvas from "./components/pet/PetCanvas";
 import DragLayer from "./components/pet/DragLayer";
 import SpeechBubble from "./components/overlays/SpeechBubble";
 import ChatInput from "./components/overlays/ChatInput";
-import SettingsPanel from "./components/overlays/SettingsPanel";
-import MemoryPalaceModal from "./components/overlays/MemoryPalaceModal";
-import ProfileModal from "./components/overlays/ProfileModal";
 import StandaloneChatWindow from "./components/chat/StandaloneChatWindow";
+import Studio from "./components/settings/Studio";
+import Icon from "./components/settings/Icon";
+import { desktop, openSettings, role } from "./tauri/windows";
+import { syncWindows } from "./tauri/sync";
 import "./App.css";
 
-const TICK_RATE = 30;
-const TICK_INTERVAL = 1000 / TICK_RATE;
+const TICK_INTERVAL = 1000 / 30;
 
 export default function App() {
-  const [windowLabel, setWindowLabel] = useState<string>("main");
-
-  // 识别当前 Webview 窗口角色 (main 为小狗桌面窗口，chat 为独立可拖拽聊天窗口)
+  const night = useSettingsStore((s) => s.night);
+  const accent = useSettingsStore((s) => s.accent);
   useEffect(() => {
-    try {
-      const win = getCurrentWebviewWindow();
-      if (win?.label) {
-        setWindowLabel(win.label);
-      }
-    } catch {
-      // 浏览器环境运行回退
-    }
-  }, []);
+    document.documentElement.dataset.night = String(night);
+    document.documentElement.style.setProperty("--accent", accents[accent][1]);
+  }, [accent, night]);
 
-  // 如果是独立聊天窗口，直接渲染全功能毛玻璃拖拽聊天界面
-  if (windowLabel === "chat") {
-    return <StandaloneChatWindow />;
-  }
-
-  return <PetMainWindowView />;
+  useEffect(syncWindows, []);
+  if (role === "chat") return <StandaloneChatWindow />;
+  if (role === "main") return <PetMainWindowView />;
+  return <Studio />;
 }
 
-/**
- * Aeri 桌面小狗主窗口视图
- */
 function PetMainWindowView() {
-  const lastTimeRef = useRef(performance.now());
-  const accumulatorRef = useRef(0);
-  const prevAnimationRef = useRef("idle");
-
-  const showSettings = useChatStore((s) => s.showSettings);
   const showInput = useChatStore((s) => s.showInput);
+  const size = useSettingsStore((s) => s.size);
+  const startup = useRef(false);
 
   useEffect(() => {
-    const loop = (now: number) => {
-      const dt = now - lastTimeRef.current;
-      lastTimeRef.current = now;
-
-      accumulatorRef.current += dt;
-      while (accumulatorRef.current >= TICK_INTERVAL) {
-        accumulatorRef.current -= TICK_INTERVAL;
-
-        const pet = usePetStore.getState();
-
-        // 1. 情绪衰减 + 动画推进 + 喝水计时
-        pet.tickStore(TICK_INTERVAL);
-        useWaterStore.getState().tickWater(TICK_INTERVAL);
-
-        const currentAnim = pet.currentClipName;
-
-        // 2. 界面保护锁：如果设置面板或浮层处于开启状态，界面绝不跟着本体位移
-        const chatStore = useChatStore.getState();
-        const memoryStore = useMemoryStore.getState();
-        const profileStore = useProfileStore.getState();
-        const isUIBusy =
-          chatStore.showSettings ||
-          chatStore.showInput ||
-          Boolean(chatStore.currentReply) ||
-          chatStore.isStreaming ||
-          memoryStore.showMemoryPalace ||
-          profileStore.showProfileModal ||
-          pet.currentState !== "IDLE";
-
-        // 3. 仅在纯净空闲态进行窗口位移 (跨多显示器无缝行走 + 边缘碰撞反弹掉头)
-        if (!isUIBusy) {
-          if (currentAnim === "walk") {
-            invoke<{ x: number; y: number; direction: number; hit_edge: boolean }>("step_pet_window", {
-              dx: 3,
-              dy: 0,
-              direction: pet.facingDirection,
-            })
-              .then((res) => {
-                if (res.direction !== pet.facingDirection) {
-                  pet.setFacingDirection(res.direction as 1 | -1);
-                }
-              })
-              .catch(() => {});
-          }
-
-          if (currentAnim === "bounce") {
-            invoke<{ x: number; y: number; direction: number; hit_edge: boolean }>("step_pet_window", {
-              dx: 5,
-              dy: 0,
-              direction: pet.facingDirection,
-            })
-              .then((res) => {
-                if (res.direction !== pet.facingDirection) {
-                  pet.setFacingDirection(res.direction as 1 | -1);
-                }
-              })
-              .catch(() => {});
-          }
-        }
-
-        prevAnimationRef.current = currentAnim;
-
-        // 4. 自主动作 —— 仅在 IDLE 且无弹窗干扰时允许随机触发
-        if (pet.currentState === "IDLE" && !isUIBusy) {
-          const action = tickBehavior(pet.idleTimer, pet.emotion);
-          if (action) {
-            pet.playAnimation(action);
-            pet.setIdleTimer(0);
-          }
-        }
+    if (desktop && !startup.current) {
+      startup.current = true;
+      if (!localStorage.getItem("aeri_introduced")) {
+        openSettings();
+        localStorage.setItem("aeri_introduced", "1");
       }
-
-      rafRef.current = requestAnimationFrame(loop);
+    }
+    let last = performance.now();
+    let accumulator = 0;
+    let moving = false;
+    let frame = 0;
+    const loop = (now: number) => {
+      const elapsed = now - last;
+      last = now;
+      useWaterStore.getState().tickWater(elapsed);
+      accumulator += Math.min(elapsed, 200);
+      while (accumulator >= TICK_INTERVAL) {
+        accumulator -= TICK_INTERVAL;
+        const pet = usePetStore.getState();
+        pet.tickStore(TICK_INTERVAL);
+        const chat = useChatStore.getState();
+        if (chat.showInput || chat.currentReply || chat.isStreaming || pet.currentState !== "IDLE") continue;
+        const { roam, frequency } = useSettingsStore.getState();
+        const { currentClipName: clip, facingDirection: direction } = pet;
+        if (desktop && roam && !moving && (clip === "walk" || clip === "bounce")) {
+          moving = true;
+          invoke<{ direction: 1 | -1 }>("step_pet_window", { dx: clip === "walk" ? 3 : 5, dy: 0, direction })
+            .then((res) => pet.setFacingDirection(res.direction))
+            .catch(console.error)
+            .finally(() => {
+              moving = false;
+            });
+        }
+        if (frequency === "off") {
+          if (clip === "walk" && pet.animationElapsed > 2000) pet.playAnimation("idle");
+          continue;
+        }
+        const rate = { often: 1.8, normal: 1, rare: 0.3 }[frequency];
+        const action = tickBehavior(pet.idleTimer * rate, pet.emotion);
+        if (action) pet.playAnimation(action);
+      }
+      frame = requestAnimationFrame(loop);
     };
-
-    let unlistenHw: (() => void) | null = null;
-    useHardwareStore
-      .getState()
-      .initListeners()
-      .then((unlisten) => {
-        unlistenHw = unlisten;
-      })
-      .catch(() => {});
-
-    const rafRef = { current: requestAnimationFrame(loop) };
-    return () => {
-      cancelAnimationFrame(rafRef.current);
-      if (unlistenHw) unlistenHw();
-    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   return (
     <div className="app-container">
       <div className="pet-layout">
-        {/* 顶部对话气泡 */}
         <div className="bubble-area">
           <SpeechBubble />
         </div>
-
-        {/* 鼠标互动专属集群：仅当鼠标悬停在小狗身上或工具栏时显现 */}
         <div className="pet-interactive-cluster">
-          {/* 核心小狗与拖拽层 */}
-          <div className="pet-area">
+          <div className="pet-area" style={{ width: size * 0.72 + 16, height: size * 0.72 + 16 }}>
             <PetCanvas />
             <DragLayer />
           </div>
-
-          {/* 悬浮工具栏 (平时隐藏，鼠标移入小狗本体时浮现) */}
-          <div className={`toolbar ${showSettings || showInput ? "is-active" : ""}`}>
+          <div className={"toolbar" + (showInput ? " is-active" : "")}>
             <ChatInput />
-            <SettingsPanel />
+            <button className="toolbar-btn" title="打开设置" onClick={() => openSettings()}>
+              <Icon name="gear" size={17} />
+            </button>
           </div>
         </div>
       </div>
-
-      {/* 记忆宫殿浮层 */}
-      <MemoryPalaceModal />
-
-      {/* 个人档案与伴侣信息浮层 */}
-      <ProfileModal />
     </div>
   );
+}
+
+// Avoid registering serial callbacks twice during React Strict Mode's effect replay.
+if (desktop && role === "main") {
+  const remove = useHardwareStore.getState().initListeners();
+  if (import.meta.hot) import.meta.hot.dispose(() => void remove.then((off) => off()));
 }

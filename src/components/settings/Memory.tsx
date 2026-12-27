@@ -1,0 +1,182 @@
+import ConfirmButton from "../ConfirmButton";
+import { useState } from "react";
+import { useMemoryStore } from "../../stores/useMemoryStore";
+import { CATEGORY_LABELS, type MemoryCategory, type MemoryItem } from "../../systems/memory/types";
+import { Group, Slider, Toggle } from "./Controls";
+import Icon from "./Icon";
+import s from "./Studio.module.css";
+
+const categories = Object.keys(CATEGORY_LABELS) as MemoryCategory[];
+
+export default function Memory() {
+  const memory = useMemoryStore();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [draft, setDraft] = useState<Pick<MemoryItem, "id" | "category" | "importance" | "content">>();
+  const visible = memory.memories.filter(
+    (m) =>
+      (!filter || m.category === filter) && m.content.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <Group title="长期记忆">
+        <Toggle
+          title="使用记忆"
+          hint="聊天时把相关记忆随对话发送给模型"
+          value={memory.enabled}
+          change={(enabled) => memory.setConfig({ enabled })}
+        />
+        <Toggle
+          title="自动归纳"
+          hint="每次对话后额外调用模型，提取值得记住的内容"
+          disabled={!memory.enabled}
+          value={memory.autoExtract && memory.enabled}
+          change={(autoExtract) => memory.setConfig({ autoExtract })}
+        />
+        <Slider
+          title="每次最多引用"
+          value={memory.maxInjectCount}
+          min={1}
+          max={10}
+          suffix=" 条"
+          change={(maxInjectCount) => memory.setConfig({ maxInjectCount })}
+        />
+      </Group>
+      <Group
+        title={"记忆库 · " + memory.memories.length}
+        action={
+          <button
+            className={s.secondary}
+            onClick={() => setDraft({ id: "", category: "preference", importance: 3, content: "" })}
+          >
+            <Icon name="plus" size={15} />
+            添加记忆
+          </button>
+        }
+      >
+        {draft && (
+          <form
+            className={s.form}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { id, category, importance, content } = draft;
+              const item = { category, importance, content: content.trim() };
+              if (!item.content) return;
+              if (id) memory.updateMemory(id, item);
+              else memory.addMemory(item);
+              setDraft(undefined);
+              setSearch("");
+              setFilter("");
+            }}
+          >
+            <textarea
+              autoFocus
+              aria-label="记忆内容"
+              required
+              value={draft.content}
+              placeholder="有什么想让我记住的事？"
+              onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+            />
+            <div className={s.inline}>
+              <select
+                aria-label="记忆分类"
+                value={draft.category}
+                onChange={(e) => setDraft({ ...draft, category: e.target.value as MemoryCategory })}
+              >
+                {categories.map((k) => (
+                  <option key={k} value={k}>
+                    {CATEGORY_LABELS[k].name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="重要度"
+                value={draft.importance}
+                onChange={(e) => setDraft({ ...draft, importance: +e.target.value })}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    重要度 {n}
+                  </option>
+                ))}
+              </select>
+              <button className={s.primary} disabled={!draft.content.trim()}>
+                保存记忆
+              </button>
+              <button className={s.secondary} type="button" onClick={() => setDraft(undefined)}>
+                取消
+              </button>
+            </div>
+          </form>
+        )}
+        {memory.memories.length > 0 && (
+          <div className={s.row}>
+            <input
+              className={s.search}
+              type="search"
+              aria-label="搜索记忆"
+              placeholder="搜索记忆"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select aria-label="筛选记忆" value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="">全部分类</option>
+              {categories.map((k) => (
+                <option key={k} value={k}>
+                  {CATEGORY_LABELS[k].name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {!visible.length && !draft && (
+          <p className={s.empty}>
+            {memory.memories.length
+              ? "没有匹配的记忆，试试其他关键词或分类。"
+              : "还没有记忆。可以添加一条喜好，或开启自动归纳后去聊天。"}
+          </p>
+        )}
+        {visible.map((m) => (
+          <div key={m.id} className={s.item}>
+            <div>
+              <small>
+                {CATEGORY_LABELS[m.category]?.name} · 重要度 {m.importance} ·{" "}
+                {m.source === "manual" ? "手动添加" : "自动归纳"}
+              </small>
+              {m.content}
+            </div>
+            <button aria-label="编辑记忆" onClick={() => setDraft(m)}>
+              <Icon name="edit" size={17} />
+            </button>
+            <ConfirmButton
+              aria-label="删除记忆"
+              question="删除这条记忆？"
+              confirm="删除"
+              onConfirm={() => {
+                if (draft?.id === m.id) setDraft(undefined);
+                memory.deleteMemory(m.id);
+              }}
+            >
+              <Icon name="remove" size={18} />
+            </ConfirmButton>
+          </div>
+        ))}
+      </Group>
+      {memory.memories.length > 0 && (
+        <div>
+          <ConfirmButton
+            className={s.danger}
+            question="清空全部记忆？操作无法撤销。"
+            confirm="清空"
+            onConfirm={() => {
+              memory.clearAllMemories();
+              setDraft(undefined);
+            }}
+          >
+            清空全部记忆
+          </ConfirmButton>
+        </div>
+      )}
+    </>
+  );
+}

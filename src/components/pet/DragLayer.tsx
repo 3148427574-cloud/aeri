@@ -1,35 +1,31 @@
-import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useChatStore } from "../../stores/useChatStore";
 import { usePetStore } from "../../stores/usePetStore";
+import { openSettings, desktop } from "../../tauri/windows";
 
 export default function DragLayer() {
   const toggleInput = useChatStore((s) => s.toggleInput);
-  const showInput = useChatStore((s) => s.showInput);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const changeState = usePetStore((s) => s.changeState);
 
-  useEffect(() => {
-    const handleMouseUp = () => changeState("IDLE");
-    window.addEventListener("mouseup", handleMouseUp);
-    return () => window.removeEventListener("mouseup", handleMouseUp);
-  }, [changeState]);
-
   return (
     <div
+      style={{ position: "absolute", inset: 0, cursor: "grab" }}
       onMouseDown={(e) => {
+        if (!desktop || e.button !== 0) return;
         e.preventDefault();
-        e.stopPropagation();
         changeState("DRAGGED");
-        getCurrentWindow().startDragging();
+        void getCurrentWindow()
+          .startDragging()
+          .finally(() => changeState("IDLE"));
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openSettings();
       }}
       onClick={() => {
+        usePetStore.getState().emitEmotionEvent({ type: "user_interaction" });
         if (!isStreaming) toggleInput();
-      }}
-      style={{
-        position: "absolute",
-        inset: 0,
-        cursor: showInput ? "pointer" : "grab",
       }}
     />
   );

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { streamChat, type ChatConfig, type ChatMessage } from "../systems/ai/chat";
+import { streamChat, type ChatMessage } from "../systems/ai/chat";
+import { useConnectionStore, useSettingsStore } from "./useSettingsStore";
 import { usePetStore } from "./usePetStore";
 import { useMemoryStore } from "./useMemoryStore";
 import { extractMemoriesFromConversation } from "../systems/memory/engine";
@@ -11,9 +12,6 @@ interface ChatState {
   isStreaming: boolean;
   currentReply: string;
   showInput: boolean;
-  showSettings: boolean;
-  config: ChatConfig;
-  city: string;
 }
 
 interface ChatActions {
@@ -21,20 +19,13 @@ interface ChatActions {
   toggleInput: () => void;
   openChat: () => void;
   closeChat: () => void;
-  toggleSettings: () => void;
-  setConfig: (config: Partial<ChatConfig>) => void;
-  setCity: (city: string) => void;
   clearReply: () => void;
   clearMessages: () => void;
   addAssistantMessage: (text: string) => void;
 }
 
-const DEFAULT_CONFIG: ChatConfig = {
-  baseUrl: "https://api.deepseek.com",
-  apiKey: "",
-  model: "deepseek-chat",
-};
-
+// A restored message is conversation history, not a new reply for the pet bubble.
+let initialLoad = true;
 export const useChatStore = create<ChatState & ChatActions>()(
   persist(
     (set, get) => ({
@@ -49,14 +40,11 @@ export const useChatStore = create<ChatState & ChatActions>()(
       isStreaming: false,
       currentReply: "",
       showInput: false,
-      showSettings: false,
-      config: DEFAULT_CONFIG,
-      city: "",
-
       sendMessage: async (text: string) => {
-        const { config, messages, city } = get();
+        const { messages } = get();
+        const { config, city } = useConnectionStore.getState();
         const trimmed = text.trim();
-        if (!trimmed) return;
+        if (!trimmed || get().isStreaming) return;
 
         // 用户互动 → 情绪事件
         usePetStore.getState().emitEmotionEvent({ type: "user_interaction" });
@@ -77,7 +65,12 @@ export const useChatStore = create<ChatState & ChatActions>()(
 
         try {
           let reply = "";
-          for await (const chunk of streamChat(config, messages, trimmed, city || undefined)) {
+          for await (const chunk of streamChat(
+            config,
+            useSettingsStore.getState().history ? messages : [],
+            trimmed,
+            city || undefined,
+          )) {
             reply += chunk;
             set({ currentReply: reply });
           }
@@ -90,7 +83,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
           };
 
           set({
-            messages: [...newMessages, assistantMsg],
+            messages: [...get().messages, assistantMsg],
           });
 
           // 甜妹音语音合成朗读
@@ -104,6 +97,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
           if (memoryStore.enabled && memoryStore.autoExtract && reply) {
             extractMemoriesFromConversation(trimmed, reply, config)
               .then((newMemories) => {
+                if (!useMemoryStore.getState().enabled || !useMemoryStore.getState().autoExtract) return;
                 for (const item of newMemories) {
                   memoryStore.addMemory({
                     category: item.category,
@@ -120,7 +114,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
           set({
             currentReply: errMsg,
             messages: [
-              ...newMessages,
+              ...get().messages,
               {
                 id: `msg_${Date.now()}_err`,
                 role: "assistant",
@@ -137,13 +131,6 @@ export const useChatStore = create<ChatState & ChatActions>()(
       toggleInput: () => set((s) => ({ showInput: !s.showInput })),
       openChat: () => set({ showInput: true }),
       closeChat: () => set({ showInput: false }),
-
-      toggleSettings: () => set((s) => ({ showSettings: !s.showSettings })),
-
-      setConfig: (partial) =>
-        set((s) => ({ config: { ...s.config, ...partial } })),
-
-      setCity: (city) => set({ city }),
 
       clearReply: () => {
         useAudioStore.getState().stop();
@@ -171,34 +158,26 @@ export const useChatStore = create<ChatState & ChatActions>()(
     }),
     {
       name: "aeri_chat_store",
+      onRehydrateStorage: () => () => {
+        initialLoad = false;
+      },
       partialize: (state) => ({
-        config: state.config,
-        city: state.city,
         messages: state.messages.slice(-80), // 持久化最近 80 条聊天记录
       }),
-      merge: (persistedState: any, currentState) => {
-        const savedConfig = persistedState?.config || {};
-        const config: ChatConfig = {
-          baseUrl: savedConfig.baseUrl || DEFAULT_CONFIG.baseUrl,
-          apiKey:
-            savedConfig.apiKey && savedConfig.apiKey.startsWith("sk-")
-              ? savedConfig.apiKey
-              : DEFAULT_CONFIG.apiKey,
-          model: savedConfig.model || DEFAULT_CONFIG.model,
-        };
-        const messages: ChatMessage[] =
-          persistedState?.messages && persistedState.messages.length > 0
-            ? persistedState.messages
-            : currentState.messages;
-        const lastAssistantMsg = [...messages].reverse().find((m) => m.role === "assistant");
+      merge: (persisted, current) => {
+        const messages = (persisted as { messages?: ChatMessage[] } | null)?.messages;
+        if (!Array.isArray(messages)) return current;
+        const last = messages[messages.length - 1];
+        const incoming =
+          !initialLoad &&
+          last?.role === "assistant" &&
+          last.id !== current.messages[current.messages.length - 1]?.id;
         return {
-          ...currentState,
-          ...persistedState,
-          config,
+          ...current,
           messages,
-          currentReply: lastAssistantMsg ? lastAssistantMsg.content : currentState.currentReply,
+          currentReply: !last ? "" : incoming ? last.content : current.currentReply,
         };
       },
-    }
-  )
+    },
+  ),
 );

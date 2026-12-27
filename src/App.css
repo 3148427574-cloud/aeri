@@ -1,24 +1,16 @@
 :root {
   --font-main: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --primary-accent: #ff9f43;
-  --primary-gradient: linear-gradient(135deg, #ff9f43 0%, #ff793f 100%);
-  --secondary-accent: #6c5ce7;
-  --success-accent: #00b894;
-  --danger-accent: #ff7675;
+  --accent: #7559ed;
+  --bubble: #fffffff0;
+  --primary-accent: var(--accent);
 
   --text-primary: #2d3436;
   --text-secondary: #636e72;
-  --text-muted: #a4b0be;
 
   --glass-bg: rgba(255, 255, 255, 0.82);
-  --glass-bg-subtle: rgba(255, 255, 255, 0.65);
   --glass-border: 1px solid rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.04);
   --glass-blur: blur(18px);
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
   --radius-pill: 9999px;
 }
 
@@ -37,6 +29,17 @@ body,
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
 }
+
+:root[data-night=true] {
+  color-scheme: dark;
+  --bubble: #24263af7;
+  --glass-bg: #282b42f2;
+  --glass-border: 1px solid #ffffff24;
+  --text-primary: #f2f2ff;
+  --text-secondary: #c8c9de;
+}
+:root[data-night=true] .toolbar-btn:hover { background: #383b53; color: white; }
+:root[data-night=true] ::-webkit-scrollbar-thumb { background: #ffffff29; }
 
 /* 优雅细滚动条 */
 ::-webkit-scrollbar {
@@ -164,67 +167,6 @@ body,
   cursor: not-allowed;
 }
 
-/* 全屏遮罩层 */
-.settings-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 12px;
-  padding-bottom: 54px;
-  z-index: 100;
-  box-sizing: border-box;
-  animation: fadeIn 0.18s ease-out;
-}
-
-/* 毛玻璃卡片主面板 */
-.settings-panel {
-  width: 100%;
-  max-width: 336px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--glass-shadow);
-  padding: 14px;
-  box-sizing: border-box;
-  animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.settings-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 8px;
-}
-
-.settings-field span {
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.settings-field input {
-  width: 100%;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: var(--radius-sm);
-  padding: 6px 9px;
-  font-size: 12px;
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.9);
-  outline: none;
-  box-sizing: border-box;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.settings-field input:focus {
-  border-color: var(--primary-accent);
-  box-shadow: 0 0 0 2px rgba(255, 159, 67, 0.2);
-}
-
 /* 浮岛输入对话框 (完全透明无灰遮罩) */
 .chat-input-overlay {
   position: fixed;
@@ -238,61 +180,6 @@ body,
   z-index: 100;
   box-sizing: border-box;
   animation: fadeIn 0.15s ease-out;
-}
-
-.chat-input-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  width: 100%;
-  max-width: 320px;
-  box-sizing: border-box;
-  animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.chat-input-field {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  min-width: 0;
-  font-family: var(--font-main);
-}
-
-.chat-input-field::placeholder {
-  color: var(--text-muted);
-}
-
-.chat-input-send {
-  border: none;
-  background: var(--primary-gradient);
-  color: #fff;
-  border-radius: var(--radius-pill);
-  padding: 6px 14px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(255, 159, 67, 0.35);
-  transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
-  outline: none;
-}
-
-.chat-input-send:hover {
-  transform: scale(1.04);
-  box-shadow: 0 4px 12px rgba(255, 159, 67, 0.45);
-}
-
-.chat-input-send:active {
-  transform: scale(0.96);
 }
 
 /* 动效关键帧 */
@@ -312,22 +199,22 @@ body,
   }
 }
 
-@keyframes petShadowBreath {
-  0%, 100% {
-    transform: scaleX(1) scaleY(1);
-    opacity: 0.22;
-  }
-  50% {
-    transform: scaleX(0.85) scaleY(0.8);
-    opacity: 0.14;
-  }
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(0, 184, 148, 0.5);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(0, 184, 148, 0);
-  }
+.toolbar:focus-within { opacity: 1; pointer-events: auto; }
+.toolbar-btn:focus-visible { outline: 2px solid var(--accent); }
+.pet-body { pointer-events: none; position: relative; }
+.pet-body > div, .pet-body img { width: 100%; height: 100%; }
+.pet-body img { object-fit: contain; filter: drop-shadow(0 3px 3px #13132524); transform-origin: 50% 100%; }
+.pet-body::before { content: ""; position: absolute; bottom: -3%; left: 8%; width: 84%; height: 13%; background: radial-gradient(ellipse, #23223e50, transparent 72%); }
+.pet-name { position: absolute; top: 98%; left: 50%; translate: -50%; max-width: 164px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 11px; color: white; text-shadow: 0 1px 3px #2524488c; background: var(--accent); padding: 1px 8px; border-radius: 12px; }
+.pet-area:has(.pet-name) { margin-bottom: 12px; }
+.pet-body img:is([data-motion=happy],[data-motion=bounce],[data-motion=excited]) { animation: petJump .36s ease-out 2; }
+.pet-body img[data-motion=walk] { animation: petStep .32s ease-in-out infinite alternate; }
+.pet-body img:is([data-motion=thinking],[data-motion=curious_look],[data-motion=wag_tail],[data-motion=shiver]) { animation: petTilt .36s ease-in-out 4 alternate; }
+.pet-body img:is([data-motion=ear_droop],[data-motion=sleep],[data-motion=stretch]) { animation: petRest 2s ease-in-out infinite alternate; }
+@keyframes petJump { 50% { transform: translateY(-17%); } }
+@keyframes petStep { from { transform: rotate(-4deg); } to { transform: translateY(-4%) rotate(4deg); } }
+@keyframes petTilt { to { transform: rotate(8deg); } }
+@keyframes petRest { to { transform: scaleY(.86); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

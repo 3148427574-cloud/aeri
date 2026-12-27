@@ -1,0 +1,83 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { ChatConfig } from "../systems/ai/chat";
+
+export const accents = {
+  iris: ["鸢尾紫", "#7559ed"],
+  ocean: ["晴空蓝", "#4289ef"],
+  mint: ["薄荷绿", "#22ac93"],
+  amber: ["杏子橙", "#f39943"],
+  rose: ["樱花粉", "#ed739b"],
+  graphite: ["石墨灰", "#535b70"],
+} as const;
+
+export const appearance = {
+  accent: "iris" as keyof typeof accents,
+  size: 100,
+  opacity: 100,
+  night: false,
+};
+
+const defaults = {
+  ...appearance,
+  onTop: true,
+  roam: true,
+  frequency: "normal" as "often" | "normal" | "rare" | "off",
+  sensitivity: 1,
+  showName: false,
+  bubbleSeconds: 0,
+  style: "friendly" as "friendly" | "brief" | "calm",
+  history: true,
+  water: { enabled: true, intervalSeconds: 1800, baselineDistance: 12, distanceThreshold: 4 },
+};
+
+type Preferences = typeof defaults;
+
+export const useSettingsStore = create<
+  Preferences & {
+    update: (changes: Partial<Preferences>) => void;
+  }
+>()(
+  persist((set) => ({ ...defaults, update: (changes) => set(changes) }), {
+    name: "aeri_preferences",
+  }),
+);
+
+const defaultConfig: ChatConfig = {
+  baseUrl: "https://api.deepseek.com",
+  apiKey: "",
+  model: "deepseek-chat",
+};
+
+// Before the standalone settings window, connection details lived alongside chat history.
+function migrateConnection() {
+  try {
+    const entry = JSON.parse(localStorage.getItem("aeri_chat_store") || "null");
+    if (!entry?.state?.config) return;
+    const { config, city, ...history } = entry.state;
+    if (!localStorage.getItem("aeri_connection")) {
+      const state = { config: { ...defaultConfig, ...config }, city: city || "" };
+      localStorage.setItem("aeri_connection", JSON.stringify({ state, version: 0 }));
+    }
+    localStorage.setItem("aeri_chat_store", JSON.stringify({ ...entry, state: history }));
+  } catch {
+    /* Keep unreadable or unwritable history intact. */
+  }
+}
+
+migrateConnection();
+
+export const useConnectionStore = create<{
+  config: ChatConfig;
+  city: string;
+  save: (config: ChatConfig, city: string) => void;
+}>()(
+  persist(
+    (set) => ({
+      config: defaultConfig,
+      city: "",
+      save: (config, city) => set({ config, city }),
+    }),
+    { name: "aeri_connection" },
+  ),
+);

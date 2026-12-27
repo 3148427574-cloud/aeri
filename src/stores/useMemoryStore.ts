@@ -5,7 +5,6 @@ import { retrieveRelevantMemories } from "../systems/memory/engine";
 
 interface MemoryStoreState extends MemoryConfig {
   memories: MemoryItem[];
-  showMemoryPalace: boolean;
 }
 
 interface MemoryStoreActions {
@@ -21,36 +20,10 @@ interface MemoryStoreActions {
   ) => void;
   deleteMemory: (id: string) => void;
   clearAllMemories: () => void;
-  toggleMemoryPalace: () => void;
   setConfig: (cfg: Partial<MemoryConfig>) => void;
   getRelevantMemories: (query: string) => MemoryItem[];
   recordAccess: (ids: string[]) => void;
 }
-
-const INITIAL_MEMORIES: MemoryItem[] = [
-  {
-    id: "mem_init_01",
-    category: "profile",
-    content: "主人给这只小狗起名叫 Aeri，我们是最好的桌面伙伴。",
-    importance: 5,
-    createdAt: Date.now() - 86400000 * 2,
-    updatedAt: Date.now() - 86400000 * 2,
-    lastAccessedAt: Date.now(),
-    accessCount: 5,
-    source: "manual",
-  },
-  {
-    id: "mem_init_02",
-    category: "fact",
-    content: "主人正在使用 STC-B 学习板做工训实验，给 Aeri 连上了真实的超声波和传感器。",
-    importance: 4,
-    createdAt: Date.now() - 86400000,
-    updatedAt: Date.now() - 86400000,
-    lastAccessedAt: Date.now(),
-    accessCount: 3,
-    source: "manual",
-  },
-];
 
 export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
   persist(
@@ -58,8 +31,7 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
       enabled: true,
       autoExtract: true,
       maxInjectCount: 4,
-      memories: INITIAL_MEMORIES,
-      showMemoryPalace: false,
+      memories: [],
 
       addMemory: ({ category, content, importance = 3, source = "manual" }) => {
         const cleanContent = content.trim();
@@ -108,10 +80,6 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
 
       clearAllMemories: () => {
         set({ memories: [] });
-      },
-
-      toggleMemoryPalace: () => {
-        set((s) => ({ showMemoryPalace: !s.showMemoryPalace }));
       },
 
       setConfig: (cfg) => {

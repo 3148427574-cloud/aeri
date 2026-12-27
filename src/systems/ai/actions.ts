@@ -1,3 +1,5 @@
+import { emitTo } from "@tauri-apps/api/event";
+import { desktop, role } from "../../tauri/windows";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { usePetStore } from "../../stores/usePetStore";
 import { LedMode, BeepPattern } from "../hardware/types";
@@ -29,21 +31,24 @@ export function executeAeriAction(action: AeriActionType) {
   lastActionTimes[action] = now;
 
   const hw = useHardwareStore.getState();
-  const pet = usePetStore.getState();
+  const animate = (clip: string) => {
+    if (desktop && role === "chat") void emitTo("main", "pet-motion", clip);
+    else usePetStore.getState().playAnimation(clip);
+  };
 
   switch (action) {
     case "BARK":
       // 蜂鸣器狗叫两声 + 屏幕欢快动作
       hw.playBeepPattern(BeepPattern.BARK).catch(() => {});
       hw.setLedMode(LedMode.HAPPY).catch(() => {});
-      pet.playAnimation("happy");
+      animate("happy");
       break;
 
     case "SING":
       // 蜂鸣器播放欢乐旋律 + 兴奋动作
       hw.playBeepPattern(BeepPattern.HAPPY).catch(() => {});
       hw.setLedMode(LedMode.HAPPY).catch(() => {});
-      pet.playAnimation("excited");
+      animate("excited");
       break;
 
     case "LIGHT_FLOW":
@@ -58,33 +63,33 @@ export function executeAeriAction(action: AeriActionType) {
 
     case "BOUNCE":
       // 屏幕抛物线跳跃
-      pet.playAnimation("bounce");
+      animate("bounce");
       break;
 
     case "WALK":
       // 屏幕漫步走动
-      pet.playAnimation("walk");
+      animate("walk");
       break;
 
     case "WAG_TAIL":
       // 摇尾巴撒娇
-      pet.playAnimation("wag_tail");
+      animate("wag_tail");
       break;
 
     case "SLEEP":
       // 闭眼睡觉，进入睡眠态
-      pet.playAnimation("sleep");
+      animate("sleep");
       hw.setLedMode(LedMode.IDLE).catch(() => {});
       break;
 
     case "EXCITED":
       // 兴奋蹦跶
-      pet.playAnimation("excited");
+      animate("excited");
       break;
 
     case "STRETCH":
       // 伸懒腰
-      pet.playAnimation("stretch");
+      animate("stretch");
       break;
   }
 }

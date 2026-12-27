@@ -1,3 +1,4 @@
+import { useSettingsStore } from "./useSettingsStore";
 import { create } from "zustand";
 import { AnimationController } from "../systems/animation/controller";
 import type { EmotionState, EmotionEvent } from "../systems/emotion/types";
@@ -113,7 +114,7 @@ export const usePetStore = create<PetStore & PetActions>((set, get) => ({
   changeState: (newState: PetState) => {
     const { currentState } = get();
     // 铁律：DRAGGED 状态下拒绝一切外部状态变更
-    if (currentState === "DRAGGED") return;
+    if (currentState === "DRAGGED" && newState !== "IDLE") return;
     set({ currentState: newState });
   },
 
@@ -125,6 +126,6 @@ export const usePetStore = create<PetStore & PetActions>((set, get) => ({
 
   emitEmotionEvent: (event: EmotionEvent) => {
     const { emotion } = get();
-    set({ emotion: applyEmotionEvent(emotion, event) });
+    set({ emotion: applyEmotionEvent(emotion, event, useSettingsStore.getState().sensitivity) });
   },
 }));

@@ -21,18 +21,17 @@ interface WaterStoreActions {
   onDrinkSuccess: () => void;
   tickWater: (dtMs: number) => void;
   manualDrink: () => void;
-  calibrateBaseline: () => void;
   setConfig: (cfg: Partial<DrinkWaterConfig>) => void;
   dismissReminder: () => void;
 }
 
 export const useWaterStore = create<WaterStoreState & WaterStoreActions>((set, get) => ({
   enabled: true,
-  intervalSeconds: 20, // 测试版默认 20 秒
+  intervalSeconds: 1800,
   baselineDistance: 12, // 默认水杯基准距离 12cm
   distanceThreshold: 4, // 偏离 4cm 判定为拿起水杯
-  currentDistance: 12,
-  filteredDistance: 12,
+  currentDistance: null,
+  filteredDistance: null,
   cupPresent: true,
   wasDrinking: false,
   lastDrinkTime: Date.now(),
@@ -115,18 +114,12 @@ export const useWaterStore = create<WaterStoreState & WaterStoreActions>((set, g
     get().onDrinkSuccess();
   },
 
-  calibrateBaseline: () => {
-    const { filteredDistance, currentDistance } = get();
-    const val = filteredDistance ?? currentDistance ?? 12;
-    set({
-      baselineDistance: val,
-      cupPresent: true,
-      wasDrinking: false,
-    });
-  },
-
   setConfig: (cfg: Partial<DrinkWaterConfig>) => {
-    set((s) => ({ ...s, ...cfg }));
+    if (cfg.baselineDistance !== undefined && cfg.baselineDistance !== get().baselineDistance) {
+      set({ ...cfg, cupPresent: true, wasDrinking: false });
+    } else {
+      set(cfg);
+    }
   },
 
   dismissReminder: () => {

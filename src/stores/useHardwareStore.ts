@@ -15,6 +15,7 @@ import { handleIncomingHardwareEvent } from "../systems/hardware/adapter";
 interface HardwareStoreState {
   ports: string[];
   selectedPort: string;
+  lastConnectedPort: string;
   connected: boolean;
   baudRate: number;
   sensorData: HardwareSensorData;
@@ -44,6 +45,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
     (set, get) => ({
       ports: [],
       selectedPort: "",
+      lastConnectedPort: "",
       connected: false,
       baudRate: 115200,
       sensorData: {
@@ -108,7 +110,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
             port: targetPort,
             baudRate: get().baudRate,
           });
-          set({ connected: true, selectedPort: targetPort });
+          set({ connected: true, selectedPort: targetPort, lastConnectedPort: targetPort });
         } catch (err) {
           set({ errorMessage: `连接串口失败: ${String(err)}`, connected: false });
         } finally {
@@ -119,7 +121,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
       disconnect: async () => {
         try {
           await invoke("disconnect_serial");
-          set({ connected: false });
+          set({ connected: false, lastConnectedPort: "" });
         } catch (err) {
           set({ errorMessage: `断开串口失败: ${String(err)}` });
         }
@@ -187,6 +189,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
           set({
             connected: e.payload.connected,
             selectedPort: e.payload.port || get().selectedPort,
+            lastConnectedPort: e.payload.connected ? e.payload.port || get().selectedPort : "",
           });
         });
 
@@ -200,7 +203,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
             });
           } else {
             // 未连接：自动扫描并尝试恢复上一次的串口连接
-            const savedPort = get().selectedPort;
+            const savedPort = get().lastConnectedPort;
             get().scanPorts().then(() => {
               const { ports } = get();
               if (savedPort && ports.includes(savedPort)) {
@@ -225,7 +228,7 @@ export const useHardwareStore = create<HardwareStoreState & HardwareStoreActions
     {
       name: "aeri_hardware_settings",
       partialize: (state) => ({
-        selectedPort: state.selectedPort,
+        lastConnectedPort: state.lastConnectedPort,
         baudRate: state.baudRate,
       }),
     }

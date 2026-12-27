@@ -1,4 +1,5 @@
 mod context;
+mod preferences;
 pub mod hardware;
 
 use context::{format_context, gather_context, ContextInfo, SystemInfo, TimeInfo, WeatherInfo};
@@ -174,12 +175,15 @@ fn toggle_chat_window(app: tauri::AppHandle) -> Result<(), String> {
         if is_visible {
             let _ = chat_win.hide();
         } else {
-            // 将独立聊天窗口智能定位在小狗窗右侧或附近
-            if let Some(main_win) = app.get_webview_window("main") {
-                if let (Ok(main_pos), Ok(main_size)) = (main_win.outer_position(), main_win.outer_size()) {
-                    let target_x = main_pos.x + main_size.width as i32 + 8;
-                    let target_y = (main_pos.y - 120).max(10);
-                    let _ = chat_win.set_position(tauri::Position::Physical(tauri::PhysicalPosition { x: target_x, y: target_y }));
+            if let Some(main) = app.get_webview_window("main") {
+                if let (Ok(Some(monitor)), Ok(pos), Ok(pet), Ok(chat)) = (
+                    main.current_monitor(),
+                    main.outer_position(),
+                    main.outer_size(),
+                    chat_win.outer_size(),
+                ) {
+                    let target = preferences::chat_position(*monitor.work_area(), pos, pet, chat);
+                    let _ = chat_win.set_position(target);
                 }
             }
             let _ = chat_win.show();
@@ -200,10 +204,28 @@ fn close_chat_window(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    use tauri::Manager;
     tauri::Builder::default()
         .manage(HardwareState::new())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if matches!(window.label(), "settings" | "chat") {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if window.label() == "main" {
+                    window.app_handle().exit(0);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            preferences::open_settings,
+            preferences::autostart,
+            preferences::set_pet_on_top,
             greet,
             get_current_time,
             get_weather,

@@ -1,110 +1,57 @@
-# Aeri — Desktop AI Companion
+# Aeri 桌面伙伴
 
-住在你桌面上的 AI 伙伴。
+在像素草地上选一只伙伴，把它带到桌面。Aeri 使用 Tauri 2、React 19、TypeScript、Zustand 和 Rust，支持流式聊天、长期记忆、语音朗读、喝水提醒和可选的 STC-B 开发板。
 
-## 技术栈
+![白天的外观装扮窗口，选中小边牧](docs/appearance.png)
 
-| 层 | 技术 |
-|---|------|
-| 框架 | Tauri v2 |
-| 前端 | React 19 + TypeScript |
-| 状态 | Zustand |
-| 后端 | Rust |
-| 构建 | Vite 7 |
+## 第一次使用
 
-## 快速开始
+第一次启动会打开设置。以后可以右击桌宠，或将指针移到桌宠上，点击齿轮。关闭设置不会退出桌宠。拖动桌宠可以移动它，工具栏的气泡图标可打开独立聊天窗。
 
-```bash
-# 1. 安装依赖
-npm install
+| 在这里 | 可以做什么 |
+| --- | --- |
+| 外观装扮 | 选用五种像素形象，上传自定义图片，调整大小、不透明度和主题色。点太阳或月亮切换明暗模式，点桌宠可预览跳跃。 |
+| 互动行为 | 查看快乐、活力和好感，控制漫游、动作频率、情绪敏感度、昵称显示和气泡停留时间。 |
+| 对话与 AI | 填写兼容 OpenAI 的服务地址、模型和密钥，选择回复风格、历史引用和天气城市。 |
+| 语音设置 | 切换电脑与 SM 模块，选择系统声音并试听，调整电脑音量、语速和音调。 |
+| 记忆管理 | 配置长期记忆、自动归纳、引用条数，添加、筛选、搜索、修改和删除记忆。 |
+| 喝水提醒 | 默认每 30 分钟提醒。支持手动记录，接入超声波模块后可标定杯子距离。计时和次数按本次启动统计。 |
+| 硬件连接 | 扫描串口，连接或断开 STC-B，查看传感器并测试灯光与蜂鸣器。 |
+| 通用设置 | 切换深色模式、开机启动、桌宠置顶。 |
+| 左下角个人资料 | 编辑用户昵称、头像和桌宠名字。 |
 
-# 2. 启动开发（桌面窗口 + 热更新）
+![夜间模式与樱花粉主题下的橘子猫](docs/night.png)
+
+### 保存和数据使用
+
+- 外观立即生效。恢复默认后的 6 秒内可撤销。恢复外观不删除自定义图片和聊天数据。
+- 图片限 PNG、JPG 或 WebP，单张不超过 5 MB。在本机等比缩小至最长边 320 像素，保留一个自定义形象位。
+- 模型连接需点击「保存配置」。密钥保存在本机 WebView 的 localStorage 中，**没有加密**。仅使用可信服务。更改服务地址的来源时需更换或清空旧密钥。不要把真实密钥写进源码或提交到仓库。
+- 本地保留最近 80 条聊天消息。关闭「关联最近对话」仅停止附加最近 10 条对话。要停用长期记忆，请在记忆管理中另行关闭。自动归纳会额外请求模型。聊天可附带昵称、时间、系统和已连接的传感器信息。清空聊天记录不会清除长期记忆。
+- 不接硬件也能使用桌宠。语音默认走 SM 硬件通道，未连接时可切换到电脑。天气功能需要在启动进程的环境中设置 OWM_API_KEY，留空城市可停用查询。
+
+## 本地运行
+
+安装 Node.js、Rust 和 Tauri 对应平台的编译工具后，在仓库根目录运行以下命令。
+
+```sh
+npm ci
 npm run tauri dev
 ```
 
-前提：Node 20+、Rust 1.80+。
+只调试前端可运行 `npm run dev`。打开 [设置](http://localhost:1420/)、[桌宠](http://localhost:1420/?window=main) 和 [聊天](http://localhost:1420/?window=chat) 预览跨标签页联动。浏览器版不操作系统启动项、窗口层级或串口。测试原生行为请使用桌面版。
 
----
-
-## 项目结构
-
-```
-src/
-├── App.tsx                    # 根组件，主循环（Tick Loop）
-├── main.tsx                   # React 入口
-│
-├── components/                # UI 组件
-│   ├── pet/                   #   宠物渲染 + 拖动
-│   │   ├── PetCanvas.tsx      #     画布：渲染当前动画帧
-│   │   └── DragLayer.tsx      #     拖动 + 点击交互
-│   ├── overlays/              #   浮层 UI
-│   │   ├── SpeechBubble.tsx   #     对话气泡
-│   │   └── ChatInput.tsx      #     聊天输入框
-│   └── common/                #   通用组件
-│
-├── systems/                   # 引擎逻辑（纯 TS，不依赖 React）
-│   ├── animation/             #   动画系统
-│   │   ├── types.ts           #     类型定义
-│   │   ├── animations.ts      #     动画数据（idle / happy / thinking …）
-│   │   └── controller.ts      #     帧推进控制器
-│   ├── behavior/              #   自主行为
-│   │   └── idle.ts            #     空闲时随机动作
-│   ├── emotion/               #   情绪系统（待实现）
-│   │   ├── types.ts
-│   │   └── engine.ts
-│   └── ai/                    #   AI 对话
-│       └── chat.ts            #     LLM 流式 API 调用
-│
-├── stores/                    # Zustand 状态桥接
-│   ├── usePetStore.ts         #   宠物状态（位置/动画/情绪）
-│   ├── useChatStore.ts        #   对话状态（消息/流式）
-│   └── useSettingsStore.ts    #   设置（待实现）
-│
-├── tauri/                     # Rust ↔ 前端桥接
-│   ├── commands.ts            #   类型化的 Tauri 命令
-│   ├── storage.ts             #   本地持久化
-│   ├── window.ts              #   窗口操作
-│   └── system.ts              #   系统托盘 / 开机启动
-│
-└── assets/
-    ├── images/                # 静态图片
-    ├── sprites/               # 精灵帧序列
-    └── sounds/                # 音效
-
-src-tauri/                     # Rust 后端
-└── src/
-    ├── main.rs                # 入口
-    ├── lib.rs                 # 插件注册
-    ├── commands/              # Tauri 命令
-    └── models/                # 数据模型
+```sh
+npm run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run tauri build -- --bundles app  # macOS
 ```
 
-## 模块职责速查
+## 实现入口
 
-| 目录 | 可以做的事 | 不能做的事 |
-|------|-----------|-----------|
-| `components/` | 读 store、渲染 UI、处理用户输入 | 写业务逻辑、调 API |
-| `systems/` | 写算法、状态机、调外部 API | import React、操作 DOM |
-| `stores/` | 定义 state + action、桥接 systems | 写复杂算法 |
-| `tauri/` | 封装 Rust 命令 | 写 UI、写业务 |
-| `assets/` | 放静态资源 | - |
+- `src/App.tsx` 区分桌宠、聊天、设置三个窗口。仅桌宠窗口驱动行为和硬件事件。
+- `src/components/settings/` 包含导航、通用控件和各设置页面。日夜场景与像素形象在 `src/assets/studio/`。
+- `src/stores/` 管理本地偏好和运行状态。`src/tauri/sync.ts` 通过 storage 事件同步偏好，通过 Tauri 事件传递实时状态和操作。
+- `src-tauri/src/preferences.rs` 管理独立窗口、置顶、开机启动和聊天窗定位。`STC_B_Aeri/` 为配套开发板工程。
 
-## 核心设计
-
-**Tick Loop** — 整个宠物的心跳。`App.tsx` 中 `requestAnimationFrame` 以 30fps 运行，每帧依次推进：
-
-```
-动画 controller.tick()
-  → 自主行为 scheduler
-    → 情绪衰减
-      → store 更新
-        → React 重渲染
-```
-
-**数据流** — 单向：
-
-```
-UI 事件 → Store action → systems 纯函数 → Store 更新 → UI 重渲染
-                              ↓
-                          tauri/ → Rust → 文件/API
-```
+更多细节见[项目检查与后续工作](docs/review.md)。

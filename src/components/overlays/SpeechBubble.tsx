@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { usePetStore } from "../../stores/usePetStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { LedMode } from "../../systems/hardware/types";
 
 export default function SpeechBubble() {
+  const seconds = useSettingsStore((s) => s.bubbleSeconds);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const currentReply = useChatStore((s) => s.currentReply);
   const clearReply = useChatStore((s) => s.clearReply);
@@ -44,7 +46,7 @@ export default function SpeechBubble() {
 
     // 智能舒适时长算法：基础 6000ms + 每字 250ms，区间 8s ~ 30s
     const charCount = currentReply.trim().length;
-    const duration = Math.min(30000, Math.max(8000, 6000 + charCount * 250));
+    const duration = seconds * 1000 || Math.min(30000, Math.max(8000, 6000 + charCount * 250));
 
     const triggerDismiss = () => {
       if (isHoveredRef.current) {
@@ -66,7 +68,7 @@ export default function SpeechBubble() {
         clearTimeout(timerRef.current);
       }
     };
-  }, [currentReply, isStreaming, clearReply, changeState]);
+  }, [currentReply, isStreaming, seconds, clearReply, changeState]);
 
   // 如果没有回复内容，则不显示
   if (!currentReply) return null;
@@ -123,17 +125,21 @@ export default function SpeechBubble() {
       onMouseLeave={handleMouseLeave}
       style={{
         position: "relative",
-        maxWidth: 260,
+        maxWidth: "100%",
+        maxHeight: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
         padding: "9px 12px 8px",
         borderRadius: "14px",
-        background: "rgba(255, 255, 255, 0.92)",
+        background: "var(--bubble)",
         backdropFilter: "blur(20px)",
-        border: "1px solid rgba(255, 255, 255, 0.95)",
+        border: "var(--glass-border)",
         boxShadow:
           "0 10px 26px rgba(31, 38, 135, 0.12), 0 2px 6px rgba(0, 0, 0, 0.04)",
         fontSize: 12,
         lineHeight: 1.5,
-        color: "#2d3436",
+        color: "var(--text-primary)",
         wordBreak: "break-word",
         margin: "0 auto",
         cursor: isStreaming ? "default" : "pointer",
@@ -145,7 +151,7 @@ export default function SpeechBubble() {
       }}
     >
       {/* 气泡文字内容 */}
-      <span style={{ fontWeight: 450 }}>{currentReply}</span>
+      <span style={{ fontWeight: 450, overflowY: "auto" }}>{currentReply}</span>
 
       {/* 流式打字机呼吸游标 */}
       {isStreaming && (
@@ -154,7 +160,7 @@ export default function SpeechBubble() {
             display: "inline-block",
             width: 3,
             height: 12,
-            background: "#ff9f43",
+            background: "var(--accent)",
             marginLeft: 3,
             verticalAlign: "middle",
             borderRadius: 1,
@@ -208,7 +214,7 @@ export default function SpeechBubble() {
           height: 0,
           borderLeft: "6px solid transparent",
           borderRight: "6px solid transparent",
-          borderTop: "6px solid rgba(255, 255, 255, 0.92)",
+          borderTop: "6px solid var(--bubble)",
           filter: "drop-shadow(0 2px 2px rgba(0,0,0,0.04))",
         }}
       />

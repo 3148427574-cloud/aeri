@@ -48,13 +48,13 @@ export function decayEmotion(state: EmotionState, dt: number): EmotionState {
  * 应用情绪事件，返回新的情绪状态（不修改原对象）。
  * long_idle 事件根据 dt 累加 boredom 和 sadness。
  */
-export function applyEmotionEvent(state: EmotionState, event: EmotionEvent): EmotionState {
+export function applyEmotionEvent(state: EmotionState, event: EmotionEvent, sensitivity = 1): EmotionState {
   const modifier = EVENT_MODIFIERS[event.type];
   const next = { ...state };
 
   for (const [key, delta] of Object.entries(modifier)) {
     const k = key as keyof EmotionState;
-    next[k] = clamp(next[k] + (delta as number));
+    next[k] = clamp(next[k] + (delta as number) * sensitivity);
   }
 
   if (event.type === "long_idle") {

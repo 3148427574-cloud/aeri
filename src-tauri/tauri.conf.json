@@ -29,6 +29,8 @@
         "title": "Aeri 聊天",
         "width": 360,
         "height": 500,
+        "minWidth": 314,
+        "minHeight": 280,
         "shadow": false,
         "dragDropEnabled": true,
         "resizable": true,
@@ -37,11 +39,23 @@
         "decorations": false,
         "alwaysOnTop": true,
         "visible": false
+      },
+      {
+        "label": "settings",
+        "title": "Aeri 设置",
+        "width": 1030,
+        "height": 760,
+        "minWidth": 590,
+        "minHeight": 460,
+        "center": true,
+        "visible": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
       "csp": null
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

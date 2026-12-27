@@ -4,7 +4,7 @@
 
 export interface DrinkWaterConfig {
   enabled: boolean;
-  intervalSeconds: number;       // 提醒间隔秒数 (测试版默认 20 秒)
+  intervalSeconds: number;       // 提醒间隔秒数 (默认 30 分钟)
   baselineDistance: number;      // 水杯在位基准距离 (单位: cm, 默认 12cm)
   distanceThreshold: number;     // 判定拿起/放下的距离变化门限 (单位: cm, 默认 4cm)
 }
