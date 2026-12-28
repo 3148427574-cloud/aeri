@@ -4,9 +4,9 @@
   --fold: #f6d69f;
   border: none;
   color: #704423;
-  margin: 0 auto 5px;
+  margin: 0 auto;
   background: transparent;
-  max-width: 206px;
+  max-width: 224px;
   padding: 0;
   font: 550 12px/1.55 var(--font-main);
   text-align: left;

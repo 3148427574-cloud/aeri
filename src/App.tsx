@@ -50,6 +50,7 @@ function PetMainWindowView() {
       : ["excited", "thinking", "happy", "curious_look"].includes(clipName)
         ? 0.19
         : 0.06;
+  const bubbleGap = Math.max(8, size * headroom);
   const startup = useRef(false);
   const hovering = useRef(false);
 
@@ -113,9 +114,10 @@ function PetMainWindowView() {
   return (
     <div className="app-container">
       <div className="pet-layout">
-        <div className="bubble-area" style={{ paddingBottom: Math.max(8, size * headroom) }}>
+        <div className="bubble-area" style={{ paddingBottom: bubbleGap }}>
           <SpeechBubble />
-          <GrowthNote />
+          {/* A stationary note keeps pointer hover through changes in the pet's pose. */}
+          <GrowthNote clearance={size * 0.26 - bubbleGap} />
         </div>
         <div
           className="pet-interactive-cluster"

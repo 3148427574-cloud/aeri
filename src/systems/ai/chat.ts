@@ -118,6 +118,7 @@ export async function* streamChat(
   city?: string,
 ): AsyncGenerator<string> {
   // 1. 触发 0 毫秒快速本能反射 (如果包含"叫两声"、"跳一下"等指令，立即响应执行！)
+  const avatar = useProfileStore.getState().petAvatar;
   checkFastReflex(userMessage);
 
   if (!config.apiKey && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(config.baseUrl)) {
@@ -156,7 +157,7 @@ export async function* streamChat(
 
   const decoder = new TextDecoder();
   let buffer = "";
-  const filter = new ActionStreamFilter();
+  const filter = new ActionStreamFilter(() => useProfileStore.getState().petAvatar === avatar);
 
   while (true) {
     const { done, value } = await reader.read();

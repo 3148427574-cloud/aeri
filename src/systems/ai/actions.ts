@@ -163,6 +163,10 @@ export function checkFastReflex(userPrompt: string): boolean {
  */
 export class ActionStreamFilter {
   private buffer = "";
+  private readonly stillActive: () => boolean;
+  constructor(stillActive: () => boolean) {
+    this.stillActive = stillActive;
+  }
 
   processChunk(chunk: string): string {
     this.buffer += chunk;
@@ -172,7 +176,8 @@ export class ActionStreamFilter {
     let match: RegExpExecArray | null;
     while ((match = actionRegex.exec(this.buffer)) !== null) {
       const actionName = match[1] as AeriActionType;
-      executeAeriAction(actionName);
+      // Always strip markup, but a late reply must not animate a different pet.
+      if (this.stillActive()) executeAeriAction(actionName);
     }
     this.buffer = this.buffer.replace(/\[ACTION:[A-Z_]+\]/g, "");
 

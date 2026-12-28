@@ -8,7 +8,7 @@ import { companion } from "../../systems/companion/growth";
 import { noteAction, noteText, type Note } from "../../systems/companion/notes";
 import s from "./GrowthNote.module.css";
 
-export default function GrowthNote() {
+export default function GrowthNote({ clearance }: { clearance: number }) {
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const enabled = useSettingsStore((p) => p.growthNotes);
   const busy = useChatStore((c) => c.showInput || c.isStreaming || !!c.currentReply);
@@ -43,10 +43,12 @@ export default function GrowthNote() {
   }, [pending, enabled, pet, busy, state]);
 
   if (!visible || !pet || busy || state !== "IDLE" || !enabled) return null;
-  return <NoteButton key={visible.at} text={noteText(pet, visible)} dismiss={dismiss} />;
+  return (
+    <NoteButton clearance={clearance} key={visible.at} text={noteText(pet, visible)} dismiss={dismiss} />
+  );
 }
 
-function NoteButton({ text, dismiss }: { text: string; dismiss: () => void }) {
+function NoteButton({ clearance, text, dismiss }: { clearance: number; text: string; dismiss: () => void }) {
   const [hovered, setHovered] = useState<boolean>();
   const [focused, setFocused] = useState<boolean>();
 
@@ -61,6 +63,7 @@ function NoteButton({ text, dismiss }: { text: string; dismiss: () => void }) {
   return (
     <button
       className={s.note}
+      style={{ marginBottom: clearance + 4 }}
       title="收起纸条，稍后可在成长手账中回看"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
