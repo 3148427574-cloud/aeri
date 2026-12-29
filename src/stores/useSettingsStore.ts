@@ -17,6 +17,8 @@ export const appearance = {
   opacity: 100,
   night: false,
   indoors: false,
+  dayLamp: false,
+  nightLamp: true,
 };
 
 const defaults = {

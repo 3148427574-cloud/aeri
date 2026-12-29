@@ -32,7 +32,7 @@ const palette = {
   pink: ["ffacc2", "bf678d"],
   petal: ["ffe1da", "ffadab"],
 };
-function render(night) {
+function render(night, lit) {
   const image = new PNG({ width: 320, height: 132 });
   let seed = 74;
   function random(max) {
@@ -222,24 +222,34 @@ function render(night) {
   }
   box(218, 67, 68, 6, "wood");
   rect(219, 68, 66, 2, "rim");
-  if (night) {
+  if (lit) {
+    // Warm reflected light reaches the drawer fronts and a patch of floor.
+    // Keep the window, garland and each pet's sprite independent of this switch.
     for (const [r, a] of [
-      [35, 0.07],
-      [28, 0.1],
+      [36, 0.07],
+      [29, 0.09],
       [21, 0.14],
       [15, 0.24],
-    ])
-      oval(268, 52, r, r, "ffd88a", a);
+    ]) {
+      oval(268, 52, r, r, night ? "ffd88a" : "ffb839", a);
+    }
+    for (let y = 58; y < 71; y++) {
+      const half = 9 + Math.floor((y - 58) * 0.86);
+      rect(268 - half, y, 2 * half + 1, 1, "ffe698", night ? 0.24 : 0.18);
+    }
+    oval(268, 69, 14, 1, "fff9bb", 0.65);
+    oval(268, 99, 24, 5, "ffb34e", night ? 0.13 : 0.08);
+    oval(268, 98, 16, 3, "ffdc80", night ? 0.12 : 0.1);
   }
   box(261, 64, 15, 3, "rim");
   box(267, 53, 3, 12, "honey");
   for (let i = 0; i < 13; i++) {
     const r = 6 + Math.floor(i * 0.42);
     rect(268 - r, 43 + i, 2 * r + 1, 1, "dark");
-    rect(269 - r, 43 + i, 2 * r - 1, 1, night ? "ffdc80" : "rim");
-    rect(269 - r, 43 + i, 3, 1, night ? "fff5b9" : "peach");
+    rect(269 - r, 43 + i, 2 * r - 1, 1, lit ? "ffdc80" : night ? "76536b" : "rim");
+    rect(269 - r, 43 + i, 3, 1, lit ? "fff5b9" : night ? "947291" : "peach");
   }
-  box(257, 55, 23, 3, night ? "ffec97" : "honey");
+  box(257, 55, 23, 3, lit ? "ffec97" : "honey");
   // A softly lit garland and a few petals
   for (let i = 0; i < 61; i++) {
     const x = 166 + i * 2,
@@ -264,8 +274,12 @@ function render(night) {
   }
   return PNG.sync.write(image);
 }
-for (const night of [false, true])
-  writeFileSync(
-    new URL("../../src/assets/studio/room-" + (night ? "night" : "day") + ".png", import.meta.url),
-    render(night),
-  );
+for (const night of [false, true]) {
+  for (const lit of [false, true]) {
+    const name = night ? (lit ? "night" : "night-off") : lit ? "day-on" : "day";
+    writeFileSync(
+      new URL("../../src/assets/studio/room-" + name + ".png", import.meta.url),
+      render(night, lit),
+    );
+  }
+}

@@ -5,8 +5,48 @@
   image-rendering: pixelated;
 }
 :root[data-night="true"] .room {
+  background-image: url("../../assets/studio/room-night-off.png");
+}
+.room::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("../../assets/studio/room-day-on.png") center / 100% 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+:root[data-night="true"] .room::before {
   background-image: url("../../assets/studio/room-night.png");
 }
+.room[data-lit="true"]::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room::before {
+    transition: opacity 0.18s steps(4);
+  }
+}
+/* The switch sits exactly over the shade, between the cabinet gift and next arrow. */
+.room .lamp {
+  position: absolute;
+  left: 83.9%;
+  top: 41.66%;
+  translate: -50% -50%;
+  z-index: 1;
+  width: 9%;
+  height: 22%;
+  min-width: 26px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+.room .lamp:hover,
+.room .lamp:focus-visible {
+  box-shadow:
+    0 0 0 2px #fff9d3,
+    0 0 0 3px #75483e99;
+}
+
 button.switcher {
   position: absolute;
   display: flex;

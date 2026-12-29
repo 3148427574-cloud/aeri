@@ -29,10 +29,21 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
 }
 
 function Room({ onVisit }: VisitProps) {
+  const { night, dayLamp, nightLamp, update } = useSettingsStore();
+  const lit = night ? nightLamp : dayLamp;
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
-    <div className={s.room} role="group" aria-label="宠物的家">
+    <div className={s.room} data-lit={lit} role="group" aria-label="宠物的家">
+      <button
+        type="button"
+        className={s.lamp}
+        role="switch"
+        aria-label="小屋台灯"
+        aria-checked={lit}
+        title={lit ? "关掉台灯" : "点亮台灯"}
+        onClick={() => update(night ? { nightLamp: !lit } : { dayLamp: !lit })}
+      />
       {pet &&
         counts?.map(
           (count, index) =>

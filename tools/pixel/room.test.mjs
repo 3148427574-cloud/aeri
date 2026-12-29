@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { PNG } from "pngjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pets, sequence } from "../../src/systems/animation/animations.ts";
@@ -37,5 +39,27 @@ test("room routines follow daylight, energy and trained preferences without writ
     assert.equal(routine(pet, gentle, false, 0.6, 0.35, 0.5).stop.action, "curious_look");
     assert.equal(routine(pet, gentle, false, 0.6, 0.7, 0).stop.action, "wag_tail");
     assert.equal(routine(pet, active, false, 0.6, 0.7, 0).stop.action, "bounce");
+  }
+});
+
+test("the lamp lights the shade, cabinet and floor without shifting the rest of the scene", () => {
+  const read = (name) => PNG.sync.read(readFileSync("src/assets/studio/room-" + name + ".png"));
+  for (const [off, on] of [
+    [read("day"), read("day-on")],
+    [read("night-off"), read("night")],
+  ]) {
+    for (const image of [off, on]) assert.deepEqual([image.width, image.height], [320, 132]);
+    for (const [x, y] of [
+      [268, 50],
+      [268, 69],
+      [268, 99],
+    ]) {
+      const green = (y * 320 + x) * 4 + 1;
+      assert.ok(on.data[green] > off.data[green]);
+    }
+    for (let y = 0; y < 132; y++) {
+      const start = y * 320 * 4;
+      assert.ok(on.data.subarray(start, start + 220 * 4).equals(off.data.subarray(start, start + 220 * 4)));
+    }
   }
 });
