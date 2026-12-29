@@ -427,3 +427,40 @@ test("a low-energy room nap keeps the care hint and never counts as real sleep",
   await sprite("idle").waitFor();
   assert.equal(await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")), JSON.stringify(record));
 });
+
+test("appearance reset and undo preserve individual layouts across open studio tabs", async (t) => {
+  const { p, room, initial } = await studio(t);
+  const journal = await p.context().newPage();
+  await journal.goto(origin + "/#paw");
+  await journal.getByText("翻看手账", { exact: true }).click();
+  await journal.getByLabel("飞盘的摆放位置").selectOption({ label: "垫旁" });
+  await room.locator('[data-slot="1"][title="飞盘 × 2"]').waitFor();
+  await p.getByRole("button", { name: "橘子猫", exact: true }).click();
+  await journal.getByLabel("毛线球的摆放位置").selectOption({ label: "矮柜" });
+  await room.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+
+  const readLayouts = () =>
+    p.evaluate(() => JSON.parse(localStorage.getItem("aeri_preferences")).state.layouts);
+  const saved = await readLayouts();
+  const remote = journal.getByRole("group", { name: "宠物的家", exact: true });
+  await p.getByTitle("切换到夜晚").click();
+  await remote.getByTitle("关掉台灯").click();
+  await room.getByTitle("点亮台灯").waitFor();
+  await p.getByText("恢复默认", { exact: true }).click();
+  await remote.waitFor({ state: "hidden" });
+  await journal.locator("canvas[data-pet=puppy]").waitFor();
+  assert.deepEqual(await readLayouts(), saved);
+  await p.getByText("撤销恢复", { exact: true }).click();
+  await remote.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+  assert.equal(await remote.getByRole("switch").isChecked(), false);
+  await p.getByTitle("切换到白天").waitFor();
+
+  await journal.reload();
+  await remote.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+  await journal.getByRole("button", { name: "切换到小边牧" }).click();
+  await room.locator('[data-slot="1"][title="飞盘 × 2"]').waitFor();
+  for (const pet of ["puppy", "cat"]) {
+    const key = "aeri_growth_v1_" + pet;
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
+  }
+});
