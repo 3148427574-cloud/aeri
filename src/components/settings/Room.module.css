@@ -148,3 +148,33 @@ button.item {
   outline-offset: 1px;
   box-shadow: 0 0 0 4px #75483ebf;
 }
+
+.room button:has(.hint) {
+  z-index: 3;
+}
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  translate: -50% 0;
+  width: max-content;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #282538f5;
+  box-shadow: 0 2px 5px #1c163323, inset 0 0 0 1px #fff3;
+  color: #fff9ee;
+  font: 600 12px/16px var(--font-main);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Leave the shelf and lamp clear even in the smallest room. */
+.item[data-slot="0"] .hint {
+  left: auto;
+  right: calc(100% + 5px);
+  bottom: 50%;
+  translate: 0 50%;
+}
+.item[data-slot="2"] .hint {
+  top: calc(100% + 5px);
+  bottom: auto;
+}

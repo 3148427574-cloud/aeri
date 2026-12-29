@@ -94,7 +94,7 @@ test("only unlocked items are movable, and layouts persist independently of jour
   const open = () => p.getByText("翻看手账", { exact: true }).click();
   const pick = (pet) => p.getByRole("button", { name: "切换到" + species[pet], exact: true }).click();
   const shelf = p.getByRole("region", { name: "像素纪念物" });
-  const slot = (title) => room.getByTitle(title).getAttribute("data-slot");
+  const slot = (title) => room.getByLabel(title).getAttribute("data-slot");
   const place = (name, where) => shelf.getByLabel(name + "的摆放位置").selectOption({ label: where });
   await open();
   await place("飞盘", "垫旁");
@@ -103,10 +103,10 @@ test("only unlocked items are movable, and layouts persist independently of jour
   await open();
   assert.equal(await slot("飞盘 × 2"), "1");
   assert.equal(await slot("骨头 × 1"), "0");
-  assert.equal(await room.getByTitle("铃铛 × 1").count(), 0);
+  assert.equal(await room.getByLabel("铃铛 × 1").count(), 0);
   for (const pet of pets.slice(1)) {
     await pick(pet);
-    await room.getByTitle(keepsakes[pet][0] + " × " + (pet === "cat" ? 1 : 2)).waitFor();
+    await room.getByLabel(keepsakes[pet][0] + " × " + (pet === "cat" ? 1 : 2)).waitFor();
     assert.equal(await shelf.getByRole("combobox").count(), pet === "cat" ? 1 : 3);
     await place(keepsakes[pet][0], "矮柜");
   }
@@ -125,7 +125,7 @@ test("only unlocked items are movable, and layouts persist independently of jour
 test("keepsake trips yield to manual previews and respect reduced motion", async (t) => {
   const { p, room, initial } = await studio(t);
   const sprite = (action) => p.locator('canvas[data-action="' + action + '"]');
-  await room.getByTitle("骨头 × 1").click();
+  await room.getByLabel("骨头 × 1").click();
   await sprite("walk").waitFor();
   await sprite("wag_tail").waitFor();
   await p.getByLabel("预览动作").selectOption("stretch");
@@ -135,7 +135,7 @@ test("keepsake trips yield to manual previews and respect reduced motion", async
   await windowView.waitFor();
   await p.emulateMedia({ reducedMotion: "reduce" });
   await windowView.waitFor({ state: "detached" });
-  await room.getByTitle("骨头 × 1").click();
+  await room.getByLabel("骨头 × 1").click();
   assert.equal(await sprite("idle").count(), 1);
   assert.equal(
     await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
@@ -175,7 +175,7 @@ test("items and lamp remain reachable in both room previews at narrow and wide s
             const r = node.getBoundingClientRect();
             return !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           })
-          .map((node) => node.title),
+          .map((node) => node.getAttribute("aria-label")),
       );
       assert.deepEqual(hidden, [], page + " at " + width + "px: " + hidden.join(", "));
     }
@@ -192,7 +192,7 @@ test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsa
   assert.equal(await room.locator("[data-slot]").count(), 0);
   await p.getByRole("button", { name: "橘子猫", exact: true }).click();
   assert.equal(await choose.inputValue(), "idle");
-  await room.getByTitle("毛线球 × 1").click();
+  await room.getByLabel("毛线球 × 1").click();
   await p.locator("canvas[data-pet=cat][data-action=walk]").waitFor();
   await p.getByRole("button", { name: "自定义", exact: true }).click();
   await p.goto(origin + "/#paw");
@@ -200,7 +200,7 @@ test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsa
   await p.getByRole("button", { name: "摸摸", exact: true }).click();
   assert.equal(await room.locator("[data-slot]").count(), 0);
   await p.getByRole("button", { name: "切换到小边牧" }).click();
-  await room.getByTitle("飞盘 × 2").waitFor();
+  await room.getByLabel("飞盘 × 2").waitFor();
   for (const pet of pets) {
     const key = "aeri_growth_v1_" + pet;
     assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
@@ -215,16 +215,16 @@ test("desktop sleep interrupts a room trip and switching pets cannot credit the 
   await main.goto(origin + "/?window=main");
   await main.locator("canvas[data-pet=puppy]").waitFor();
   await p.bringToFront();
-  await room.getByTitle("骨头 × 1").click();
+  await room.getByLabel("骨头 × 1").click();
   await p.locator("canvas[data-action=walk]").waitFor();
   assert.equal(await main.locator("canvas").getAttribute("data-action"), "idle");
   await p.getByRole("button", { name: "哄睡", exact: true }).click();
   for (const page of [main, p]) await page.locator("canvas[data-action=sleep]").waitFor();
-  await room.getByTitle("飞盘 × 2").click();
+  await room.getByLabel("飞盘 × 2").click();
   assert.equal(await p.locator("canvas").getAttribute("data-action"), "sleep");
   await p.getByRole("button", { name: "切换到橘子猫" }).click();
   for (const page of [main, p]) await page.locator("canvas[data-pet=cat][data-action=idle]").waitFor();
-  await room.getByTitle("毛线球 × 1").waitFor();
+  await room.getByLabel("毛线球 × 1").waitFor();
   await p.getByRole("button", { name: "摸摸", exact: true }).click();
   await p.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_cat")).counts.pat === 1);
   assert.equal(
@@ -247,7 +247,7 @@ test("a tired companion interrupts a visit without crediting play until it has r
   const wish = p.getByRole("group", { name: "今日小心愿" });
   const button = (name) => p.getByRole("button", { name, exact: true });
   await p.getByText("累啦，先哄睡").waitFor();
-  await room.getByTitle("飞盘 × 1").click();
+  await room.getByLabel("飞盘 × 1").click();
   await p.locator("canvas[data-action=walk]").waitFor();
   await button("逗玩").click();
   await p.locator("canvas[data-action=stretch]").waitFor();
@@ -260,7 +260,7 @@ test("a tired companion interrupts a visit without crediting play until it has r
   assert.equal((await read()).counts.play, 0);
   assert.equal((await read()).wish.completedAt, undefined);
   await wish.getByText("陪它玩").click();
-  await room.getByTitle("骨头 × 1").waitFor();
+  await room.getByLabel("骨头 × 1").waitFor();
   assert.equal((await read()).counts.play, 1);
   assert.deepEqual((await read()).wish.counts, [1, 1, 0]);
 });
@@ -281,7 +281,7 @@ test("the completed wish reveals the actual gift or its storage control without 
     );
   };
   await wish.getByRole("button", { name: "去小屋" }).click();
-  const gift = room.getByTitle("飞盘 × 2");
+  const gift = room.getByLabel("飞盘 × 2");
   await focused(gift);
   await p.getByText("翻看手账", { exact: true }).click();
   const place = p.getByLabel("飞盘的摆放位置");
@@ -304,7 +304,7 @@ test("the completed wish reveals the actual gift or its storage control without 
 test("repeated calls keep a walk in progress and a new target uses the visible position", async (t) => {
   const { p, room, initial } = await studio(t);
   const button = p.getByTitle("点击跳跃");
-  const item = (title) => room.getByTitle(title);
+  const item = (title) => room.getByLabel(title);
   await item("铃铛 × 1").click();
   await p.locator('canvas[data-action="walk"]').waitFor();
   // Hold the dog one fifth of the way from 50% to 61%. Both gifts on
@@ -343,7 +343,7 @@ test("hiding settings cancels visits and pauses the manual preview without losin
     }, hidden);
   const sky = room.locator("svg[viewBox='0 0 320 132']");
   const preview = p.locator("canvas");
-  await room.getByTitle("骨头 × 1").click();
+  await room.getByLabel("骨头 × 1").click();
   await p.locator("canvas[data-action=walk]").waitFor();
   await hide(true);
   await p.locator("canvas[data-action=idle]").waitFor();
@@ -385,7 +385,7 @@ test("entering the room by keyboard puts its controls next in the tab order", as
     await p.keyboard.press("Space");
     assert.equal(await lamp.isChecked(), !lit);
     await p.keyboard.press(tab);
-    const gift = room.getByTitle("飞盘 × 2");
+    const gift = room.getByLabel("飞盘 × 2");
     assert.ok(await gift.evaluate((el) => document.activeElement === el));
     await p.keyboard.press("Enter");
     assert.equal(await gift.locator("svg").evaluate((el) => el.getAnimations().length), 0);
@@ -421,7 +421,7 @@ test("a low-energy room nap keeps the care hint and never counts as real sleep",
   assert.ok(await panel.getByRole("button", { name: "哄睡" }).isEnabled());
   await frequency.selectOption("off");
   await sprite("idle").waitFor();
-  await room.getByTitle("骨头 × 1").click();
+  await room.getByLabel("骨头 × 1").click();
   await sprite("walk").waitFor();
   await p.clock.runFor(7000);
   await sprite("idle").waitFor();
@@ -434,31 +434,31 @@ test("appearance reset and undo preserve individual layouts across open studio t
   await journal.goto(origin + "/#paw");
   await journal.getByText("翻看手账", { exact: true }).click();
   await journal.getByLabel("飞盘的摆放位置").selectOption({ label: "垫旁" });
-  await room.locator('[data-slot="1"][title="飞盘 × 2"]').waitFor();
+  await room.locator('[data-slot="1"][aria-label="飞盘 × 2"]').waitFor();
   await p.getByRole("button", { name: "橘子猫", exact: true }).click();
   await journal.getByLabel("毛线球的摆放位置").selectOption({ label: "矮柜" });
-  await room.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+  await room.locator('[data-slot="2"][aria-label="毛线球 × 1"]').waitFor();
 
   const readLayouts = () =>
     p.evaluate(() => JSON.parse(localStorage.getItem("aeri_preferences")).state.layouts);
   const saved = await readLayouts();
   const remote = journal.getByRole("group", { name: "宠物的家", exact: true });
   await p.getByTitle("切换到夜晚").click();
-  await remote.getByTitle("关掉台灯").click();
-  await room.getByTitle("点亮台灯").waitFor();
+  await remote.getByRole("switch", { checked: true }).click();
+  await room.getByRole("switch", { checked: false }).waitFor();
   await p.getByText("恢复默认", { exact: true }).click();
   await remote.waitFor({ state: "hidden" });
   await journal.locator("canvas[data-pet=puppy]").waitFor();
   assert.deepEqual(await readLayouts(), saved);
   await p.getByText("撤销恢复", { exact: true }).click();
-  await remote.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+  await remote.locator('[data-slot="2"][aria-label="毛线球 × 1"]').waitFor();
   assert.equal(await remote.getByRole("switch").isChecked(), false);
   await p.getByTitle("切换到白天").waitFor();
 
   await journal.reload();
-  await remote.locator('[data-slot="2"][title="毛线球 × 1"]').waitFor();
+  await remote.locator('[data-slot="2"][aria-label="毛线球 × 1"]').waitFor();
   await journal.getByRole("button", { name: "切换到小边牧" }).click();
-  await room.locator('[data-slot="1"][title="飞盘 × 2"]').waitFor();
+  await room.locator('[data-slot="1"][aria-label="飞盘 × 2"]').waitFor();
   for (const pet of ["puppy", "cat"]) {
     const key = "aeri_growth_v1_" + pet;
     assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
@@ -480,7 +480,7 @@ test("all fifteen unlocked keepsakes sit on the same baseline in their room tile
     await p.getByRole("button", { name: species[pet], exact: true }).click();
     for (const [slot, name] of keepsakes[pet].entries()) {
       const gift = room.locator('[data-slot="' + slot + '"]');
-      assert.ok((await gift.getAttribute("title")).startsWith(name + " × "));
+      assert.ok((await gift.getAttribute("aria-label")).startsWith(name + " × "));
       const baseline = await gift.locator("svg").evaluate((svg) => {
         const box = svg.getBBox();
         return box.y + box.height;
@@ -488,4 +488,37 @@ test("all fifteen unlocked keepsakes sit on the same baseline in their room tile
       assert.equal(baseline, 15, name + " should rest above the contact shadow");
     }
   }
+});
+
+test("room hints fit a small scene and follow hover, keyboard focus and lamp state", async (t) => {
+  const { p, room } = await studio(t);
+  await p.setViewportSize({ width: 320, height: 610 });
+  await p.goto(origin + "/#paw");
+  await p.getByRole("heading", { name: "互动行为" }).waitFor();
+  const lamp = room.getByRole("switch", { name: "小屋台灯" });
+  const hint = room.locator("span[aria-hidden=true]");
+  const expectHint = async (label) => {
+    await hint.waitFor();
+    assert.equal(await hint.innerText(), label);
+    const box = await hint.boundingBox();
+    const scene = await room.boundingBox();
+    assert.ok(box.x >= scene.x && box.y >= scene.y);
+    assert.ok(box.x + box.width <= scene.x + scene.width && box.y + box.height <= scene.y + scene.height);
+  };
+  for (const name of ["飞盘 × 2", "骨头 × 1", "铃铛 × 1"]) {
+    const gift = room.getByRole("button", { name });
+    await gift.hover();
+    assert.equal(await gift.getAttribute("title"), null);
+    await expectHint(name);
+    await p.keyboard.press("Escape");
+    await hint.waitFor({ state: "hidden" });
+  }
+  await p.mouse.move(0, 0);
+  await lamp.focus();
+  await expectHint("点亮台灯");
+  await lamp.press("Space");
+  await expectHint("关掉台灯");
+  await lamp.press("Escape");
+  await hint.waitFor({ state: "hidden" });
+  assert.ok(await lamp.evaluate((el) => el === document.activeElement));
 });
