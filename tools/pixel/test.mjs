@@ -128,3 +128,21 @@ test("explicit commands survive stream notifications, automatic actions yield to
   assert.deepEqual(transition(think, "TALKING"), start("talking", "TALKING"));
   assert.deepEqual(advance(think, "bunny", 60000), start());
 });
+
+test("all 65 preview timelines schedule the next change at the end of the current frame", () => {
+  for (const pet of pets) {
+    for (const action of actions) {
+      const { frames, duration } = sequence(pet, action);
+      let start = 0;
+      for (const [index, hold] of frames.entries()) {
+        const tick = sample(pet, action, start + 0.25);
+        assert.equal(tick.remaining, hold - 0.25);
+        const boundary = start + 0.25 + tick.remaining;
+        assert.equal(sample(pet, action, boundary).frame, (index + 1) % frames.length);
+        start = boundary;
+      }
+      assert.equal(start, duration);
+      assert.equal(sample(pet, action, duration).remaining, frames[0]);
+    }
+  }
+});

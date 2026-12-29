@@ -99,19 +99,27 @@ export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone?: 
   const elapsed = useRef(0);
   useLayoutEffect(() => {
     if (!visible || (reduce && (!onDone || action === "idle"))) return;
-    let last = performance.now();
+    const started = performance.now() - elapsed.current;
     const { limit, duration } = sequence(pet, action);
     const end = reduce || action === "sleep" ? duration : limit;
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      elapsed.current += Math.min(200, now - last);
-      last = now;
-      if (onDone && elapsed.current >= end) {
-        clearInterval(timer);
+    let timer: number;
+    // Wake only at a frame boundary. Measuring from the start absorbs late
+    // callbacks without stretching the gait or drifting from room movement.
+    function tick() {
+      const position = performance.now() - started;
+      if (onDone && position >= end) {
         onDone();
-      } else if (!reduce) setFrame(sample(pet, action, elapsed.current).frame);
-    }, 1000 / 30);
-    return () => clearInterval(timer);
+        return;
+      }
+      const { frame, remaining } = sample(pet, action, position);
+      if (!reduce) setFrame(frame);
+      timer = window.setTimeout(tick, Math.ceil(reduce ? end - position : remaining));
+    }
+    tick();
+    return () => {
+      window.clearTimeout(timer);
+      elapsed.current = performance.now() - started;
+    };
   }, [pet, action, reduce, onDone, visible]);
   return <PetSprite pet={pet} action={action} name={name} frame={reduce ? 0 : frame} />;
 }

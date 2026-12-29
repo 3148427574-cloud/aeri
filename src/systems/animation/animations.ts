@@ -46,5 +46,5 @@ export function sample(pet: Pet, action: Action, elapsed: number) {
   while (frame < frames.length - 1 && remainder >= frames[frame]) {
     remainder -= frames[frame++];
   }
-  return { frame, finished: elapsed >= limit };
+  return { frame, remaining: frames[frame] - remainder, finished: elapsed >= limit };
 }
