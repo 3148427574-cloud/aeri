@@ -55,6 +55,7 @@ function Room({ onVisit }: VisitProps) {
             layout[index] !== -1 && (
               <button
                 key={pet + index}
+                id={"keepsake-" + pet + "-" + index}
                 className={s.item}
                 data-slot={layout[index]}
                 type="button"

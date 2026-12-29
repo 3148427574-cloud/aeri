@@ -41,8 +41,7 @@
   font-weight: 450;
   color: var(--soft);
 }
-.row button,
-.seal {
+.row button {
   color: #7b431d;
   background: #ffe2aa;
   padding: 7px 14px;
@@ -56,7 +55,10 @@
   background: #ffd989;
   transform: translateY(-1px);
 }
-.seal {
+.row .seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: #387056;
   border-color: #bcd8b8;
   background: #e6f1df;
@@ -133,10 +135,16 @@
 :root[data-night="true"] .row button:hover:enabled {
   background: #6b523c;
 }
-:root[data-night="true"] .seal {
+:root[data-night="true"] .row .seal {
   color: #baedcc;
   border-color: #587268;
   background: #32483f;
+}
+.row .seal:hover:enabled {
+  background: #d5ebcd;
+}
+:root[data-night="true"] .row .seal:hover:enabled {
+  background: #405d50;
 }
 @media (max-width: 880px) {
   .shelf > div {
@@ -155,8 +163,7 @@
     width: 40px;
     height: 40px;
   }
-  .row button,
-  .seal {
+  .row button {
     grid-column: 2;
     justify-self: end;
     padding: 5px 11px;

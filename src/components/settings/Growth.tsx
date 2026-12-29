@@ -102,7 +102,7 @@ export default function Growth() {
         <p>自定义形象不记录成长。选一只伙伴，开始写下你们的故事。</p>
       ) : (
         <div className={s.paper}>
-          <Wish key={pet} pet={pet} growth={g} />
+          <Wish key={pet} pet={pet} growth={g} openAlbum={() => setOpen(true)} />
           <div className={s.summary}>
             <Sprout rank={rank} />
             <div className={s.detail}>

@@ -246,3 +246,39 @@ test("a tired companion interrupts a visit without crediting play until it has r
   assert.equal((await read()).counts.play, 1);
   assert.deepEqual((await read()).wish.counts, [1, 1, 0]);
 });
+
+test("the completed wish reveals the actual gift or its storage control without changing ownership", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 610 });
+  await p.goto(origin + "/#paw");
+  await p.getByTitle("切换到樱花草地").click();
+  const wish = p.getByRole("group", { name: "今日小心愿" });
+  const focused = async (locator) => {
+    await locator.evaluate((e) => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    assert.ok(
+      await locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return document.activeElement === el && r.y >= 0 && r.bottom <= innerHeight;
+      }),
+    );
+  };
+  await wish.getByRole("button", { name: "去小屋" }).click();
+  const gift = room.getByTitle("飞盘 × 2");
+  await focused(gift);
+  await p.getByText("翻看手账", { exact: true }).click();
+  const place = p.getByLabel("飞盘的摆放位置");
+  await place.selectOption({ label: "收起" });
+  await p.getByRole("button", { name: /收起/, expanded: true }).click();
+  await place.waitFor({ state: "detached" });
+  await wish.getByRole("button", { name: "摆放礼物" }).click();
+  await focused(place);
+  assert.equal(await gift.count(), 0);
+  await place.selectOption({ label: "矮柜" });
+  await wish.getByRole("button", { name: "找礼物" }).press("Enter");
+  await focused(gift);
+  assert.equal(await gift.getAttribute("data-slot"), "2");
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});

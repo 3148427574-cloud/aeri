@@ -9,14 +9,29 @@ import { readLayout, moveItem, originalLayout } from "../../systems/companion/ro
 import { usePetStore } from "../../stores/usePetStore";
 import Keepsake from "../pet/Keepsake";
 import { useLocalDay } from "../pet/useLocalDay";
+import Icon from "./Icon";
 import s from "./Wish.module.css";
 
 type Props = { pet: Pet; growth: Growth };
 
-export function Wish({ pet, growth }: Props) {
+export function Wish({ pet, growth, openAlbum }: Props & { openAlbum: () => void }) {
   const day = useLocalDay();
   const wish = dailyWish(pet, growth, day);
   const done = wish.completedAt !== undefined;
+  const { indoors, layouts, update } = useSettingsStore();
+  const stored = readLayout(layouts?.[pet])[wish.reward] === -1;
+  function findGift() {
+    if (stored) openAlbum();
+    else if (!indoors) update({ indoors: true });
+    // The target may not mount until the scene or journal opens. Focus only
+    // the original companion's gift, never a different pet's first item.
+    const id = (stored ? "placement" : "keepsake") + "-" + pet + "-" + wish.reward;
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+  }
   const state = usePetStore((p) => p.currentState);
   const tired = usePetStore((p) => needsRest(p.emotion.energy));
   const [error, setError] = useState(false);
@@ -54,7 +69,15 @@ export function Wish({ pet, growth }: Props) {
         <div>{text}</div>
       </div>
       {done ? (
-        <span className={s.seal}>已收好</span>
+        <button
+          type="button"
+          className={s.seal}
+          onClick={findGift}
+          title={stored ? "选择「" + name + "」的摆放位置" : "在小屋中找到「" + name + "」"}
+        >
+          <Icon name={stored ? "memory" : "home"} size={15} />
+          {stored ? "摆放礼物" : indoors ? "找礼物" : "去小屋"}
+        </button>
       ) : (
         <button onClick={respond} disabled={busy}>
           {label}
@@ -83,6 +106,7 @@ export function Collection({ pet, growth }: Props) {
               <small>{counts[i] ? "已收藏 × " + counts[i] : "待收集"}</small>
               {counts[i] > 0 && (
                 <select
+                  id={"placement-" + pet + "-" + i}
                   aria-label={name + "的摆放位置"}
                   value={layout[i]}
                   onChange={(e) =>

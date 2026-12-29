@@ -111,3 +111,10 @@ button.item {
     border-radius: inherit;
   }
 }
+
+.room .item:focus {
+  border-radius: 8px;
+  outline: 2px solid #fff9d3;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px #75483ebf;
+}
