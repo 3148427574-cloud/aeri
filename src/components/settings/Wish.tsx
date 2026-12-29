@@ -35,6 +35,16 @@ export function Wish({ pet, growth, openAlbum }: Props & { openAlbum: () => void
   const state = usePetStore((p) => p.currentState);
   const tired = usePetStore((p) => needsRest(p.emotion.energy));
   const [error, setError] = useState(false);
+  if (!done && day < wish.day) {
+    return (
+      <div className={s.row} role="group" aria-label="今日小心愿">
+        <div className={s.words} role="status">
+          <b>今日小心愿</b>
+          <div>本机日期早于手账记录，日期同步后就能继续完成心愿。</div>
+        </div>
+      </div>
+    );
+  }
   const gesture = wish.activity === "chat" ? "pat" : wish.activity;
   const resting = state === "SLEEPING";
   const needRest = tired && gesture === "play";

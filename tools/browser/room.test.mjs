@@ -647,3 +647,28 @@ test("an unsaved pat survives another tab saving the same pet without bypassing 
   assert.equal(saved.points, 1);
   assert.deepEqual(saved.wish, JSON.parse(initial.aeri_growth_v1_puppy).wish);
 });
+
+test("an earlier local date keeps the collection visible and waits for the wish day", async (t) => {
+  const { p, room, initial } = await studio(t);
+  // Change the isolated page's clock only. No system clock or real journal is touched.
+  const day = new Date(2026, 11, 30, 12);
+  await p.clock.install({ time: day });
+  const record = JSON.parse(initial.aeri_growth_v1_puppy);
+  record.wish = { day: localDay(+day) + 1, activity: "pat", reward: 1, counts: [1, 0, 0] };
+  await p.evaluate((g) => localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(g)), record);
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const wish = p.getByRole("group", { name: "今日小心愿" });
+  await wish.getByText(/本机日期早于手账/).waitFor();
+  assert.equal(await wish.getByRole("button").count(), 0);
+  await room.getByLabel("飞盘 × 1").waitFor();
+  await p.getByRole("button", { name: "摸摸", exact: true }).click();
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.pat === 1);
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).wish);
+  assert.deepEqual(await read(), record.wish);
+  await p.clock.setSystemTime(new Date(2026, 11, 31, 12));
+  await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await wish.getByRole("button", { name: "摸摸它" }).click();
+  await room.getByLabel("骨头 × 1").waitFor();
+  assert.deepEqual((await read()).counts, [1, 1, 0]);
+});

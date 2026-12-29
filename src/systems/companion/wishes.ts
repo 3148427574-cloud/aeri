@@ -79,8 +79,12 @@ export function dailyWish(pet: Pet, g: Growth, day: number): Wish {
 
 // Called only for accepted events, never for previews, idle naps or failed requests.
 export function fulfillWish(pet: Pet, g: Growth, kind: Kind, at: number): Wish {
-  const wish = dailyWish(pet, g, localDay(at));
+  const day = localDay(at);
+  const wish = dailyWish(pet, g, day);
+  // A delayed save or a clock change can put the interaction before the
+  // recorded wish. Keep the collection, but wait for the correct day.
   if (
+    wish.day !== day ||
     wish.completedAt !== undefined ||
     (kind !== wish.activity && !(wish.activity === "chat" && kind === "pat"))
   )

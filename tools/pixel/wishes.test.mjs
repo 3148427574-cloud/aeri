@@ -88,3 +88,16 @@ test("invalid wish records are rejected", () => {
     assert.equal(isGrowth({ ...g, wish: { ...w, ...patch } }), false);
   }
 });
+
+test("a late interaction cannot claim an unfinished wish from the next day", () => {
+  const midnight = new Date(2026, 2, 9).getTime();
+  for (const pet of pets) {
+    const g = newGrowth(pet);
+    const wish = dailyWish(pet, g, localDay(midnight));
+    g.wish = wish;
+    assert.deepEqual(fulfillWish(pet, g, wish.activity, midnight - 1), wish);
+    const earned = fulfillWish(pet, g, wish.activity, midnight);
+    assert.equal(earned.completedAt, midnight);
+    assert.equal(earned.counts[wish.reward], 1);
+  }
+});
