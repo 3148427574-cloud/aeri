@@ -554,3 +554,25 @@ test("scrolling past the room pauses the preview and returning re-enables gift v
     initial.aeri_growth_v1_puppy,
   );
 });
+
+test("choosing the action already playing in a room visit starts a full manual preview", async (t) => {
+  const { p, room } = await studio(t);
+  await p.clock.install();
+  await p.reload();
+  await room.getByLabel("骨头 × 1").click();
+  await p.locator("canvas[data-action=walk]").waitFor();
+  await p.clock.runFor(1900);
+  const preview = p.getByLabel("预览动作");
+  const sprite = p.locator("canvas");
+  assert.equal(await sprite.getAttribute("data-action"), "wag_tail");
+  assert.equal(await preview.inputValue(), "idle");
+
+  // The visit has less than a second left. A deliberate replay lasts 1920 ms.
+  await preview.selectOption("wag_tail");
+  await p.clock.runFor(1000);
+  assert.equal(await sprite.getAttribute("data-action"), "wag_tail");
+  assert.equal(await preview.inputValue(), "wag_tail");
+  await p.clock.runFor(1100);
+  await p.locator("canvas[data-action=idle]").waitFor();
+  assert.equal(await preview.inputValue(), "idle");
+});

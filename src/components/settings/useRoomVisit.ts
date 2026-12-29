@@ -115,6 +115,9 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
       }
       setRoute({ pet, automatic: false, from, stop });
     },
+    // A visit and a manual or desktop action may share the same clip.
+    // Keep their playheads separate even when switching mid-animation.
+    key: active ? pet + "-visit-" + pose.action : undefined,
     action: active ? pose.action : undefined,
     style: active
       ? { left: pose.left + "%", scale: pose.face + " 1", transition: "left " + pose.duration + "ms linear" }

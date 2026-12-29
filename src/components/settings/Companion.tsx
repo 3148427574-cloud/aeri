@@ -69,7 +69,7 @@ export default function Companion() {
           ) : (
             <PreviewSprite
               visible={trip.visible}
-              key={petAvatar + (trip.action ?? action) + count}
+              key={trip.key ?? petAvatar + action + count}
               pet={petId(petAvatar)}
               action={trip.action ?? action}
               name={petName}

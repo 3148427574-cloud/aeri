@@ -131,7 +131,7 @@ export default function Appearance() {
             ) : (
               <PreviewSprite
                 visible={trip.visible}
-                key={trip.action ?? action}
+                key={trip.key ?? action}
                 pet={petId(petAvatar)}
                 action={trip.action ?? action}
                 name={petName}
