@@ -327,3 +327,39 @@ test("repeated calls keep a walk in progress and a new target uses the visible p
     initial.aeri_growth_v1_puppy,
   );
 });
+
+test("hiding settings cancels visits and pauses the manual preview without losing its place", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.clock.install();
+  // Simulate a visibilitychange in either engine without relying on OS focus.
+  const hide = (hidden) =>
+    p.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  const sky = room.locator("svg[viewBox='0 0 320 132']");
+  const preview = p.locator("canvas");
+  await room.getByTitle("骨头 × 1").click();
+  await p.locator("canvas[data-action=walk]").waitFor();
+  await hide(true);
+  await p.locator("canvas[data-action=idle]").waitFor();
+  await hide(false);
+  await sky.waitFor();
+  await p.getByLabel("预览动作").selectOption("sleep");
+  await p.clock.runFor(950);
+  await hide(true);
+  const frame = await preview.getAttribute("data-frame");
+  assert.ok(Number(frame) > 0);
+  await p.clock.runFor(6000);
+  assert.equal(await preview.getAttribute("data-action"), "sleep");
+  assert.equal(await preview.getAttribute("data-frame"), frame);
+  assert.equal(await sky.count(), 0);
+  await hide(false);
+  await sky.waitFor();
+  await p.clock.runFor(3500);
+  assert.equal(await preview.getAttribute("data-action"), "idle");
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});

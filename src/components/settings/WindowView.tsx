@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { usePageVisible } from "../pet/usePageVisible";
 import { useReducedMotion } from "../pet/PetSprite";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import s from "./WindowView.module.css";
@@ -7,9 +8,10 @@ import s from "./WindowView.module.css";
 // each petal behind the crossbars even when the preview is scaled down.
 export function WindowView({ night }: { night: boolean }) {
   const panes = useId();
+  const visible = usePageVisible();
   const reduced = useReducedMotion();
   const still = useSettingsStore((settings) => settings.frequency === "off");
-  if (reduced || still) return null;
+  if (!visible || reduced || still) return null;
   return (
     <svg
       className={s.view}

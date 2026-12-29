@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { actions, cell, sample, sequence, type Action, type Pet } from "../../systems/animation/animations";
 
+import { usePageVisible } from "./usePageVisible";
 import puppy from "../../assets/images/puppy.png";
 import { paintPuppy, puppySize } from "../../systems/animation/puppy";
 
@@ -92,22 +93,25 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
 export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone?: () => void }) {
   const [frame, setFrame] = useState(0);
   const reduce = useReducedMotion();
+  const visible = usePageVisible();
+  // Both preview hosts key the sprite by pet and action. Preserve the local
+  // playhead while hidden, but never count background time toward a clip.
+  const elapsed = useRef(0);
   useLayoutEffect(() => {
-    if (reduce && (!onDone || action === "idle")) return;
-    let elapsed = 0;
+    if (!visible || (reduce && (!onDone || action === "idle"))) return;
     let last = performance.now();
     const { limit, duration } = sequence(pet, action);
     const end = reduce || action === "sleep" ? duration : limit;
     const timer = window.setInterval(() => {
       const now = performance.now();
-      elapsed += Math.min(200, now - last);
+      elapsed.current += Math.min(200, now - last);
       last = now;
-      if (onDone && elapsed >= end) {
+      if (onDone && elapsed.current >= end) {
         clearInterval(timer);
         onDone();
-      } else if (!reduce) setFrame(sample(pet, action, elapsed).frame);
+      } else if (!reduce) setFrame(sample(pet, action, elapsed.current).frame);
     }, 1000 / 30);
     return () => clearInterval(timer);
-  }, [pet, action, reduce, onDone]);
+  }, [pet, action, reduce, onDone, visible]);
   return <PetSprite pet={pet} action={action} name={name} frame={reduce ? 0 : frame} />;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePageVisible } from "../pet/usePageVisible";
 import { useReducedMotion } from "../pet/PetSprite";
 import { companion } from "../../systems/companion/growth";
 import { sequence, type Pet } from "../../systems/animation/animations";
@@ -27,18 +28,12 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
   const roam = useSettingsStore((s) => s.roam);
   const night = useSettingsStore((s) => s.night);
   const layout = useSettingsStore((s) => readLayout(pet && s.layouts?.[pet]));
-  const [visible, setVisible] = useState(!document.hidden);
+  const visible = usePageVisible();
   const [route, setRoute] = useState<Route>();
   const [pose, setPose] = useState<Stop & { duration: number }>(home);
   const ready = enabled && visible && !reduced;
   const automatic = roam && frequency !== "off";
   const active = ready && route && route.pet === pet && (!route.automatic || automatic);
-
-  useEffect(() => {
-    const refresh = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
-  }, []);
 
   useEffect(() => setRoute(undefined), [layout]);
 
