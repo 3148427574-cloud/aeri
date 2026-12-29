@@ -148,9 +148,18 @@ test("items and lamp remain reachable in both room previews at narrow and wide s
   for (const page of ["shirt", "paw"]) {
     await p.goto(origin + "/#" + page);
     await p.getByRole("heading", { level: 1, name: page === "shirt" ? "外观装扮" : "互动行为" }).waitFor();
-    for (const width of [320, 390, 620, 621, 740, 900, 1041, 1240]) {
+    for (const width of [320, 390, 440, 590, 620, 621, 740, 900, 1041, 1240]) {
       await p.setViewportSize({ width, height: 760 });
       await room.scrollIntoViewIfNeeded();
+      if (page === "paw") {
+        const scene = await room.boundingBox();
+        const switcher = await p.getByRole("button", { name: "樱花草地", exact: true }).boundingBox();
+        // The left window frame starts at x=65 on the 320px room canvas.
+        assert.ok(
+          switcher.x + switcher.width <= scene.x + (scene.width * 65) / 320,
+          "scene switcher overlaps window at " + width + "px",
+        );
+      }
       const buttons = room.locator("button");
       assert.equal(await buttons.count(), 4);
       const hidden = await buttons.evaluateAll((nodes) =>

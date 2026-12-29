@@ -20,11 +20,18 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
         className={s.switcher}
         data-compact={compact}
         type="button"
+        aria-label={destination}
         title={"切换到" + destination}
         onClick={() => update({ indoors: !indoors })}
       >
         <Icon name={indoors ? "meadow" : "home"} size={16} />
-        {destination}
+        {indoors && compact ? (
+          <span>
+            <span className={s.blossom}>樱花</span>草地
+          </span>
+        ) : (
+          destination
+        )}
       </button>
     </>
   );

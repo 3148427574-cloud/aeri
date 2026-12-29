@@ -69,6 +69,21 @@ button.switcher[data-compact="true"] {
   left: 10px;
   top: 10px;
 }
+/* Fit the garden shortcut on the wall left of the window, even in the split view. */
+@container pet-garden (max-width: 540px) {
+  button.switcher[data-compact="true"] {
+    gap: 3px;
+    padding: 0 8px;
+  }
+  .switcher .blossom {
+    display: none;
+  }
+}
+@container pet-garden (max-width: 380px) {
+  button.switcher[data-compact="true"] svg {
+    display: none;
+  }
+}
 button.switcher:hover {
   background: white;
   color: var(--deep);
