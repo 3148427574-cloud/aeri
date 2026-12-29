@@ -1,6 +1,7 @@
 .room {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: url("../../assets/studio/room-day.png") center / 100% 100%;
   image-rendering: pixelated;
 }
@@ -119,11 +120,6 @@ button.item {
     padding: 0 8px;
     gap: 3px;
     right: 49px;
-  }
-}
-@media (max-width: 620px) {
-  .room {
-    border-radius: inherit;
   }
 }
 

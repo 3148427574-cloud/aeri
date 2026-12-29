@@ -442,7 +442,11 @@
   .companion[data-indoors="true"] {grid-template-columns:1fr;}
   .companion[data-indoors="true"] .garden {aspect-ratio:320/132;}
 }
-@media (max-width: 620px) {
+/* The sidebar can narrow the room even as the window grows. */
+.content:has(> .scene[data-indoors="true"]) {
+  container: appearance / inline-size;
+}
+@container appearance (max-width: 736px) {
   .scene[data-indoors="true"] {
     margin-top: 45px;
     overflow: visible;
