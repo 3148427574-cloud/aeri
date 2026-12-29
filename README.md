@@ -96,6 +96,17 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run tauri build -- --bundles app  # macOS
 ```
 
+## 小屋界面回归
+
+使用 Node.js 22.18+ 或 24+，先完成依赖安装。首次运行需要安装 Playwright 的 Chromium。
+
+```sh
+npx playwright install chromium
+npm run test:room
+```
+
+测试自行启动本地 Vite，使用独立浏览器和模拟收藏，退出时关闭服务。覆盖灯光开关、键盘、五宠换位与收纳、刷新、动作中断、减弱动态和不同窗口宽度。不会读写桌面应用里的真实手账。
+
 ## 调整像素动画
 
 橘子猫、雪团兔、小熊猫和小黄鸡采用 48 × 48 像素的帧格，脚底基线在第 44 行（从 0 开始）。每个动作占图集一行。选择卡和聊天头像来自各自的待机首帧。动作包含待机、走路、跳跃、睡觉、思考、说话、开心、撒娇、兴奋、好奇、委屈、发抖和伸懒腰。系统开启「减弱动态效果」时，桌宠停止自动漫游并以静止姿势表示状态。

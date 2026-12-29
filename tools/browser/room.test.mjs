@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { pets } from "../../src/systems/animation/animations.ts";
+import { newGrowth, species } from "../../src/systems/companion/growth.ts";
+import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
+
+let server, browser, origin;
+before(async () => {
+  server = await createServer({
+    server: { host: "127.0.0.1", port: 0, strictPort: false, open: false, hmr: false, watch: null },
+    logLevel: "error",
+  });
+  await server.listen();
+  origin = "http://127.0.0.1:" + server.httpServer.address().port;
+  browser = await chromium.launch({ headless: process.env.HEADED !== "1" });
+});
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    await server?.close();
+  }
+});
+
+async function studio(t) {
+  const context = await browser.newContext({
+    viewport: { width: 1030, height: 760 },
+    serviceWorkers: "block",
+  });
+  const errors = [];
+  t.after(async () => {
+    await context.close();
+    assert.deepEqual(errors, []);
+  });
+  context.setDefaultTimeout(5000);
+  context.on("page", (page) => page.on("pageerror", (error) => errors.push(error.message)));
+  await context.route("**/*", (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  );
+  // Simulate upgrading preferences from before the lamp and layout controls.
+  // A real reload must keep the changes, so seed once, not in an init script.
+  const now = Date.now();
+  const storage = { aeri_preferences: JSON.stringify({ state: { indoors: true, roam: false }, version: 0 }) };
+  for (const pet of pets) {
+    const g = newGrowth(pet);
+    g.wish = {
+      ...dailyWish(pet, g, localDay(now)),
+      counts: pet === "cat" ? [1, 0, 0] : [2, 1, 1],
+      completedAt: now,
+    };
+    storage["aeri_growth_v1_" + pet] = JSON.stringify(g);
+  }
+  // Storage is restricted to this temporary browser context and loopback origin.
+  const p = await context.newPage();
+  await p.goto(origin);
+  await p.evaluate((entries) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, storage);
+  await p.reload();
+  const room = p.getByRole("group", { name: "宠物的家", exact: true });
+  await room.waitFor();
+  return { p, room, initial: storage };
+}
+
+test("lamp follows theme, keyboard, reload, reset and undo", async (t) => {
+  const { p, room } = await studio(t);
+  const lamp = room.getByRole("switch", { name: "小屋台灯" });
+  assert.equal(await lamp.isChecked(), false);
+  await lamp.press("Space");
+  assert.equal(await lamp.isChecked(), true);
+  await p.getByTitle("切换到夜晚").click();
+  assert.equal(await lamp.isChecked(), true);
+  await lamp.click();
+  await p.reload();
+  assert.equal(await lamp.isChecked(), false);
+  await p.getByTitle("切换到白天").click();
+  assert.equal(await lamp.isChecked(), true);
+  await p.getByText("恢复默认", { exact: true }).click();
+  await room.waitFor({ state: "hidden" });
+  await p.getByText("撤销恢复", { exact: true }).click();
+  assert.equal(await lamp.isChecked(), true);
+  await p.goto(origin + "/#paw");
+  assert.equal(await lamp.isChecked(), true);
+});
+
+test("only unlocked items are movable, and layouts persist independently of journals", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const open = () => p.getByText("翻看手账", { exact: true }).click();
+  const pick = (pet) => p.getByRole("button", { name: "切换到" + species[pet], exact: true }).click();
+  const shelf = p.getByRole("region", { name: "像素纪念物" });
+  const slot = (title) => room.getByTitle(title).getAttribute("data-slot");
+  const place = (name, where) => shelf.getByLabel(name + "的摆放位置").selectOption({ label: where });
+  await open();
+  await place("飞盘", "垫旁");
+  await place("铃铛", "收起");
+  await p.reload();
+  await open();
+  assert.equal(await slot("飞盘 × 2"), "1");
+  assert.equal(await slot("骨头 × 1"), "0");
+  assert.equal(await room.getByTitle("铃铛 × 1").count(), 0);
+  for (const pet of pets.slice(1)) {
+    await pick(pet);
+    await room.getByTitle(keepsakes[pet][0] + " × " + (pet === "cat" ? 1 : 2)).waitFor();
+    assert.equal(await shelf.getByRole("combobox").count(), pet === "cat" ? 1 : 3);
+    await place(keepsakes[pet][0], "矮柜");
+  }
+  await pick("puppy");
+  assert.equal(await slot("飞盘 × 2"), "1");
+  await p.getByRole("button", { name: "恢复摆放" }).click();
+  assert.equal(await slot("铃铛 × 1"), "2");
+  await pick("cat");
+  assert.equal(await slot("毛线球 × 1"), "2");
+  for (const pet of pets) {
+    const key = "aeri_growth_v1_" + pet;
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
+  }
+});
+
+test("keepsake trips yield to manual previews and respect reduced motion", async (t) => {
+  const { p, room, initial } = await studio(t);
+  const sprite = (action) => p.locator('canvas[data-action="' + action + '"]');
+  await room.getByTitle("骨头 × 1").click();
+  await sprite("walk").waitFor();
+  await sprite("wag_tail").waitFor();
+  await p.getByLabel("预览动作").selectOption("stretch");
+  await sprite("stretch").waitFor();
+  await sprite("idle").waitFor();
+  const windowView = room.locator("svg[viewBox='0 0 320 132']");
+  await windowView.waitFor();
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await windowView.waitFor({ state: "detached" });
+  await room.getByTitle("骨头 × 1").click();
+  assert.equal(await sprite("idle").count(), 1);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});
+
+test("items and lamp remain reachable in both room previews at narrow and wide sizes", async (t) => {
+  const { p, room } = await studio(t);
+  for (const page of ["shirt", "paw"]) {
+    await p.goto(origin + "/#" + page);
+    await p.getByRole("heading", { level: 1, name: page === "shirt" ? "外观装扮" : "互动行为" }).waitFor();
+    for (const width of [320, 390, 620, 621, 740, 900, 1041, 1240]) {
+      await p.setViewportSize({ width, height: 760 });
+      await room.scrollIntoViewIfNeeded();
+      const buttons = room.locator("button");
+      assert.equal(await buttons.count(), 4);
+      const hidden = await buttons.evaluateAll((nodes) =>
+        nodes
+          .filter((node) => {
+            const r = node.getBoundingClientRect();
+            return !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          })
+          .map((node) => node.title),
+      );
+      assert.deepEqual(hidden, [], page + " at " + width + "px: " + hidden.join(", "));
+    }
+  }
+});

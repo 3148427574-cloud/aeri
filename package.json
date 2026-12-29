@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "sprites": "node tools/pixel/build.mjs",
+    "test:room": "node --test tools/browser/room.test.mjs",
     "test:motion": "node --test tools/pixel/test.mjs tools/pixel/interaction.test.mjs tools/pixel/growth.test.mjs tools/pixel/wishes.test.mjs tools/pixel/room.test.mjs"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "playwright": "1.60.0",
     "pngjs": "^7.0.0",
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
