@@ -1,3 +1,4 @@
+import { needsRest } from "../emotion/engine.ts";
 import { personality, type Growth } from "./growth.ts";
 import type { Action, Pet } from "../animation/animations";
 import type { Motion } from "../animation/controller";
@@ -39,7 +40,7 @@ export function reaction(
   if (asleep) return null;
   if (gesture === "sleep") return { clip: "sleep" };
   if (gesture === "play") {
-    if (mood.energy < 0.25) return { clip: "stretch" };
+    if (needsRest(mood.energy)) return { clip: "stretch" };
     const clip = roll < 0.55 ? "bounce" : "excited";
     return { clip, event: { type: "play" } };
   }

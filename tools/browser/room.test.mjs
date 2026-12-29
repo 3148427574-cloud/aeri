@@ -1,3 +1,4 @@
+import { createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -212,4 +213,36 @@ test("desktop sleep interrupts a room trip and switching pets cannot credit the 
     await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
     initial.aeri_growth_v1_puppy,
   );
+});
+
+test("a tired companion interrupts a visit without crediting play until it has rested", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.clock.install();
+  const record = JSON.parse(initial.aeri_growth_v1_puppy);
+  record.mood = { value: { ...createDefaultEmotion(), energy: 0.11 }, at: Date.now() };
+  record.wish = { ...record.wish, activity: "play", counts: [1, 0, 0], reward: 1 };
+  delete record.wish.completedAt;
+  await p.evaluate((g) => localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(g)), record);
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
+  const wish = p.getByRole("group", { name: "今日小心愿" });
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  await p.getByText("累啦，先哄睡").waitFor();
+  await room.getByTitle("飞盘 × 1").click();
+  await p.locator("canvas[data-action=walk]").waitFor();
+  await button("逗玩").click();
+  await p.locator("canvas[data-action=stretch]").waitFor();
+  assert.deepEqual(await read(), record);
+  await wish.getByText("先哄睡").click();
+  await p.locator("canvas[data-action=sleep]").waitFor();
+  await p.clock.runFor(10500);
+  await wish.getByText("陪它玩").waitFor();
+  assert.equal((await read()).counts.sleep, 1);
+  assert.equal((await read()).counts.play, 0);
+  assert.equal((await read()).wish.completedAt, undefined);
+  await wish.getByText("陪它玩").click();
+  await room.getByTitle("骨头 × 1").waitFor();
+  assert.equal((await read()).counts.play, 1);
+  assert.deepEqual((await read()).wish.counts, [1, 1, 0]);
 });

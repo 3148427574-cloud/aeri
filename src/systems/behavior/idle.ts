@@ -1,3 +1,4 @@
+import { needsRest } from "../emotion/engine.ts";
 import { habitWeight, type Growth } from "../companion/growth.ts";
 import type { Action, Pet } from "../animation/animations";
 import type { EmotionState } from "../emotion/types";
@@ -33,7 +34,7 @@ export function pickBehavior(emotion: EmotionState, roll = Math.random(), habits
   const weights = ACTION_WEIGHTS.map(({ animation, weights }) => {
     if (animation === lastAction) return 0;
     if ((animation === "shiver" || animation === "ear_droop") && emotion.sadness < 0.15) return 0;
-    if (emotion.energy < 0.25) {
+    if (needsRest(emotion.energy)) {
       if (animation === "sleep") return 3;
       if (animation === "stretch") return 1;
       if (["bounce", "excited", "walk"].includes(animation)) return 0;

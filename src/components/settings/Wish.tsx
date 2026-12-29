@@ -1,3 +1,4 @@
+import { needsRest } from "../../systems/emotion/engine";
 import { useState } from "react";
 import type { Pet } from "../../systems/animation/animations";
 import type { Growth } from "../../systems/companion/growth";
@@ -17,7 +18,7 @@ export function Wish({ pet, growth }: Props) {
   const wish = dailyWish(pet, growth, day);
   const done = wish.completedAt !== undefined;
   const state = usePetStore((p) => p.currentState);
-  const tired = usePetStore((p) => p.emotion.energy < 0.25);
+  const tired = usePetStore((p) => needsRest(p.emotion.energy));
   const [error, setError] = useState(false);
   const gesture = wish.activity === "chat" ? "pat" : wish.activity;
   const resting = state === "SLEEPING";

@@ -4,7 +4,13 @@ import { pets } from "../../src/systems/animation/animations.ts";
 import { advance, start, transition } from "../../src/systems/animation/controller.ts";
 import { pickBehavior } from "../../src/systems/behavior/idle.ts";
 import { isDrag, gestures, isGesture, reaction } from "../../src/systems/companion/interaction.ts";
-import { applyEmotionEvent, createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
+import {
+  applyEmotionEvent,
+  createDefaultEmotion,
+  energyPercent,
+  getDominantEmotion,
+  needsRest,
+} from "../../src/systems/emotion/engine.ts";
 
 const mood = createDefaultEmotion();
 
@@ -71,5 +77,16 @@ test("idle choices respect mood, fatigue and the previous action", () => {
       last = action;
     }
     assert.ok(seen.has(energy < 0.25 ? "sleep" : "walk"));
+  }
+});
+
+test("the meter, behavior and play eligibility agree just below 25% energy", () => {
+  for (const energy of [0, 0.19, 0.245, 0.24999, 0.25, 0.251, 0.5, 1]) {
+    const current = { ...mood, energy };
+    const tired = energy < 0.25;
+    assert.equal(needsRest(energy), tired);
+    assert.equal(energyPercent(energy) < 25, tired);
+    assert.equal(getDominantEmotion(current) === "sleepy", tired);
+    assert.equal(reaction("play", "puppy", start(), current, 0).clip, tired ? "stretch" : "bounce");
   }
 });

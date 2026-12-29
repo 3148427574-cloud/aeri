@@ -1,3 +1,4 @@
+import { energyPercent, needsRest } from "../../systems/emotion/engine";
 import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import { useSettingsStore } from "../../stores/useSettingsStore";
@@ -29,6 +30,7 @@ export default function Companion() {
   const [error, setError] = useState(false);
   const sleeping = state === "SLEEPING";
   const busy = !canInteract(state);
+  const tired = needsRest(emotion.energy);
   const status =
     state === "DRAGGED"
       ? "移动中"
@@ -37,8 +39,8 @@ export default function Companion() {
           ? "窝里打盹"
           : CLIPS[trip.action].label
         : action === "idle"
-          ? emotion.energy < 0.25
-            ? "想睡了"
+          ? tired
+            ? "累啦，先哄睡"
             : "陪伴中"
           : CLIPS[action].label;
   const buttons: Gesture[] = ["pat", "play", sleeping ? "wake" : "sleep"];
@@ -81,7 +83,7 @@ export default function Companion() {
         </div>
         <div className={s.meters}>
           {meters.map(([key, label, color]) => {
-            const value = Math.round(emotion[key] * 100);
+            const value = key === "energy" ? energyPercent(emotion.energy) : Math.round(emotion[key] * 100);
             return (
               <div key={key}>
                 <div>
@@ -105,6 +107,7 @@ export default function Companion() {
           {buttons.map((gesture) => (
             <button
               key={gesture}
+              title={gesture === "play" && tired && !sleeping ? "活力不足 25%，先哄睡再玩吧" : undefined}
               disabled={busy || (sleeping && gesture !== "wake")}
               onClick={() => touch(gesture)}
             >

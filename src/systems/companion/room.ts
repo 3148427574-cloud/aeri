@@ -1,3 +1,4 @@
+import { needsRest } from "../emotion/engine.ts";
 import type { Growth } from "./growth";
 import { sequence, type Action, type Pet } from "../animation/animations.ts";
 
@@ -89,7 +90,7 @@ export function routine(
   const snooze = night ? 0.58 + rest * 0.003 : rest * 0.003;
   // Turn back into the room at the window. The Z and ? are drawn into the
   // sleep and curiosity frames and must not be mirrored with the walk.
-  if (energy < 0.25 || roll < snooze) return { stop: { left: 39, face: 1, action: "stretch" }, nap: true };
+  if (needsRest(energy) || roll < snooze) return { stop: { left: 39, face: 1, action: "stretch" }, nap: true };
   const awake = (roll - snooze) / (1 - snooze);
   if (display.length && awake < 0.18 + play * 0.004) {
     const item = display[Math.floor(choice * display.length)];

@@ -67,12 +67,23 @@ export function applyEmotionEvent(state: EmotionState, event: EmotionEvent, sens
   return next;
 }
 
+export const playThreshold = 0.25;
+
+export function needsRest(energy: number) {
+  return energy < playThreshold;
+}
+
+// Keep a tired pet's gauge below the advertised threshold even at 24.99%.
+export function energyPercent(energy: number) {
+  return needsRest(energy) ? Math.floor(energy * 100) : Math.round(energy * 100);
+}
+
 /**
  * 计算当前主导情绪标签。
  * 高值优先，多个高值共存时按优先级裁决。
  */
 export function getDominantEmotion(state: EmotionState): EmotionLabel {
-  if (state.energy < 0.25) return "sleepy";
+  if (needsRest(state.energy)) return "sleepy";
   if (state.boredom > 0.7) return "bored";
   if (state.sadness > 0.6) return "sad";
   if (state.curiosity > 0.6) return "curious";
