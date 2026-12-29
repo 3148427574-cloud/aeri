@@ -162,3 +162,54 @@ test("items and lamp remain reachable in both room previews at narrow and wide s
     }
   }
 });
+
+test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsakes", async (t) => {
+  const { p, room, initial } = await studio(t);
+  const choose = p.getByLabel("预览动作");
+  await choose.selectOption("sleep");
+  await p.locator('canvas[data-action="sleep"]').waitFor();
+  await p.getByLabel("上传形象文件").setInputFiles("src/assets/studio/chick.png");
+  await p.getByTitle("点击跳跃").locator("img").waitFor();
+  assert.equal(await room.locator("[data-slot]").count(), 0);
+  await p.getByRole("button", { name: "橘子猫", exact: true }).click();
+  assert.equal(await choose.inputValue(), "idle");
+  await room.getByTitle("毛线球 × 1").click();
+  await p.locator("canvas[data-pet=cat][data-action=walk]").waitFor();
+  await p.getByRole("button", { name: "自定义", exact: true }).click();
+  await p.goto(origin + "/#paw");
+  await p.getByText(/自定义形象不记录成长/).waitFor();
+  await p.getByRole("button", { name: "摸摸", exact: true }).click();
+  assert.equal(await room.locator("[data-slot]").count(), 0);
+  await p.getByRole("button", { name: "切换到小边牧" }).click();
+  await room.getByTitle("飞盘 × 2").waitFor();
+  for (const pet of pets) {
+    const key = "aeri_growth_v1_" + pet;
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
+  }
+});
+
+test("desktop sleep interrupts a room trip and switching pets cannot credit the old nap", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.goto(origin + "/#paw");
+  await p.getByLabel("自主动作频率").selectOption("off");
+  const main = await p.context().newPage();
+  await main.goto(origin + "/?window=main");
+  await main.locator("canvas[data-pet=puppy]").waitFor();
+  await p.bringToFront();
+  await room.getByTitle("骨头 × 1").click();
+  await p.locator("canvas[data-action=walk]").waitFor();
+  assert.equal(await main.locator("canvas").getAttribute("data-action"), "idle");
+  await p.getByRole("button", { name: "哄睡", exact: true }).click();
+  for (const page of [main, p]) await page.locator("canvas[data-action=sleep]").waitFor();
+  await room.getByTitle("飞盘 × 2").click();
+  assert.equal(await p.locator("canvas").getAttribute("data-action"), "sleep");
+  await p.getByRole("button", { name: "切换到橘子猫" }).click();
+  for (const page of [main, p]) await page.locator("canvas[data-pet=cat][data-action=idle]").waitFor();
+  await room.getByTitle("毛线球 × 1").waitFor();
+  await p.getByRole("button", { name: "摸摸", exact: true }).click();
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_cat")).counts.pat === 1);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});

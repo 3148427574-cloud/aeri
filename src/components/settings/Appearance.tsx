@@ -1,7 +1,7 @@
 import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import ConfirmButton from "../ConfirmButton";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { accents, appearance, useSettingsStore } from "../../stores/useSettingsStore";
 import { avatars, useAvatar } from "../pet/avatars";
@@ -58,6 +58,9 @@ export default function Appearance() {
   const image = useAvatar();
   const custom = petAvatar === "custom" && !!customPet;
   const [action, setAction] = useState<Action>("idle");
+  // Switching through a custom image unmounts the preview before onDone runs.
+  // Clear its pending action before painting the next companion.
+  useLayoutEffect(() => setAction("idle"), [petAvatar]);
   const trip = useRoomVisit(petAvatar, indoors && action === "idle");
   const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
