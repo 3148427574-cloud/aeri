@@ -1,7 +1,7 @@
 import { createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { pets } from "../../src/systems/animation/animations.ts";
 import { newGrowth, species } from "../../src/systems/companion/growth.ts";
@@ -9,13 +9,15 @@ import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wish
 
 let server, browser, origin;
 before(async () => {
+  const engine = process.env.AERI_BROWSER ?? "chromium";
+  assert.ok(engine === "chromium" || engine === "webkit", "AERI_BROWSER must be chromium or webkit");
   server = await createServer({
     server: { host: "127.0.0.1", port: 0, strictPort: false, open: false, hmr: false, watch: null },
     logLevel: "error",
   });
   await server.listen();
   origin = "http://127.0.0.1:" + server.httpServer.address().port;
-  browser = await chromium.launch({ headless: process.env.HEADED !== "1" });
+  browser = await { chromium, webkit }[engine].launch({ headless: process.env.HEADED !== "1" });
 });
 after(async () => {
   try {

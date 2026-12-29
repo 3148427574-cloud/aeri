@@ -107,6 +107,13 @@ npx playwright install chromium
 npm run test:room
 ```
 
+在 macOS 上可以用 WebKit 跑同一套测试，检查与桌面版相近的渲染和交互行为。原生窗口和系统集成仍需在 Aeri 中验证。
+
+```sh
+npx playwright install webkit
+AERI_BROWSER=webkit npm run test:room
+```
+
 测试自行启动本地 Vite，使用独立浏览器和模拟收藏，退出时关闭服务。覆盖灯光开关、键盘、五宠换位与收纳、刷新、自定义形象隔离、跨窗口动作中断、减弱动态和不同窗口宽度。不会读写桌面应用里的真实手账。
 
 ## 调整像素动画
