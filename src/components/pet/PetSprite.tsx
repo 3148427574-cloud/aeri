@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { actions, cell, sample, sequence, type Action, type Pet } from "../../systems/animation/animations";
 
-import { usePageVisible } from "./usePageVisible";
 import puppy from "../../assets/images/puppy.png";
 import { paintPuppy, puppySize } from "../../systems/animation/puppy";
 
@@ -90,10 +89,10 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
 }
 
 // The picker owns a local clock and never moves the desktop window.
-export function PreviewSprite({ pet, action, name, onDone }: Props & { onDone?: () => void }) {
+type PreviewProps = Props & { visible: boolean; onDone?: () => void };
+export function PreviewSprite({ pet, action, name, visible, onDone }: PreviewProps) {
   const [frame, setFrame] = useState(0);
   const reduce = useReducedMotion();
-  const visible = usePageVisible();
   // Both preview hosts key the sprite by pet and action. Preserve the local
   // playhead while hidden, but never count background time toward a clip.
   const elapsed = useRef(0);

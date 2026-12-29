@@ -53,8 +53,8 @@ export default function Companion() {
   }
   return (
     <section className={s.companion} data-indoors={indoors} aria-label="和桌宠互动">
-      <div className={s.garden}>
-        <Scenery compact onVisit={trip.onVisit} />
+      <div ref={trip.stage} className={s.garden}>
+        <Scenery compact visible={trip.visible} onVisit={trip.onVisit} />
         <button
           ref={trip.actor}
           className={s.friend}
@@ -68,6 +68,7 @@ export default function Companion() {
             <img src={customPet} alt={petName} draggable={false} />
           ) : (
             <PreviewSprite
+              visible={trip.visible}
               key={petAvatar + (trip.action ?? action) + count}
               pet={petId(petAvatar)}
               action={trip.action ?? action}

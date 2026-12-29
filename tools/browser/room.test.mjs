@@ -414,6 +414,9 @@ test("a low-energy room nap keeps the care hint and never counts as real sleep",
   const sprite = (action) => panel.locator("canvas[data-action=" + action + "]");
   await frequency.selectOption("often");
   await p.getByRole("switch", { name: "自主漫游" }).click();
+  // The preference controls can be a full page below the room.
+  await room.scrollIntoViewIfNeeded();
+  await room.locator("svg[viewBox='0 0 320 132']").waitFor();
   // All delay jitter puts the tired puppy in its nap by this point.
   await p.clock.runFor(7000);
   await sprite("sleep").waitFor();
@@ -521,4 +524,33 @@ test("room hints fit a small scene and follow hover, keyboard focus and lamp sta
   await lamp.press("Escape");
   await hint.waitFor({ state: "hidden" });
   assert.ok(await lamp.evaluate((el) => el === document.activeElement));
+});
+
+test("scrolling past the room pauses the preview and returning re-enables gift visits", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.setViewportSize({ width: 590, height: 460 });
+  await p.clock.install();
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const sky = room.locator("svg[viewBox='0 0 320 132']");
+  const preview = p.locator("canvas");
+  const main = p.getByRole("main");
+  await room.scrollIntoViewIfNeeded();
+  await sky.waitFor();
+  await room.getByLabel("骨头 × 1").click();
+  await p.locator("canvas[data-action=walk]").waitFor();
+  await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await sky.waitFor({ state: "detached", timeout: 2000 });
+  assert.equal(await preview.getAttribute("data-action"), "idle");
+  const frame = await preview.getAttribute("data-frame");
+  await p.clock.runFor(1800);
+  assert.equal(await preview.getAttribute("data-frame"), frame);
+  await room.scrollIntoViewIfNeeded();
+  await sky.waitFor();
+  await room.getByLabel("飞盘 × 2").press("Enter");
+  await p.locator("canvas[data-action=walk]").waitFor();
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
 });

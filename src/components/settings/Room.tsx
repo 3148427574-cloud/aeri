@@ -10,8 +10,8 @@ import Icon from "./Icon";
 import { WindowView } from "./WindowView";
 import s from "./Room.module.css";
 
-type VisitProps = { onVisit: (index: number) => void };
-export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: boolean }) {
+type VisitProps = { visible: boolean; onVisit: (index: number) => void };
+export function Scenery({ compact = false, ...visit }: VisitProps & { compact?: boolean }) {
   const { indoors, update } = useSettingsStore();
   const destination = indoors ? "樱花草地" : "宠物的家";
   return (
@@ -33,7 +33,7 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
           destination
         )}
       </button>
-      {indoors && <Room onVisit={onVisit} />}
+      {indoors && <Room {...visit} />}
     </>
   );
 }
@@ -72,7 +72,7 @@ function useRoomHint(pet: string | undefined) {
   return { bind, hint };
 }
 
-function Room({ onVisit }: VisitProps) {
+function Room({ onVisit, visible }: VisitProps) {
   const { night, dayLamp, nightLamp, update } = useSettingsStore();
   const lit = night ? nightLamp : dayLamp;
   const pet = useProfileStore((p) => companion(p.petAvatar));
@@ -81,7 +81,7 @@ function Room({ onVisit }: VisitProps) {
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
     <div className={s.room} data-lit={lit} role="group" aria-label="宠物的家">
-      <WindowView night={night} />
+      {visible && <WindowView night={night} />}
       <button
         type="button"
         className={s.lamp}

@@ -76,8 +76,8 @@ export default function Appearance() {
 
   return (
     <>
-      <div className={s.scene} data-night={night} data-indoors={indoors}>
-        <Scenery onVisit={trip.onVisit} />
+      <div ref={trip.stage} className={s.scene} data-night={night} data-indoors={indoors}>
+        <Scenery visible={trip.visible} onVisit={trip.onVisit} />
         <span className={s.live}>
           <i />
           {custom ? (
@@ -130,6 +130,7 @@ export default function Appearance() {
               <img src={image} alt={petName} draggable={false} data-custom />
             ) : (
               <PreviewSprite
+                visible={trip.visible}
                 key={trip.action ?? action}
                 pet={petId(petAvatar)}
                 action={trip.action ?? action}
