@@ -430,17 +430,20 @@
   grid-template-columns:54% minmax(0,1fr);
 }
 .companion[data-indoors="true"] .companionInfo {
+  align-content: space-evenly;
   gap:12px;
   padding:14px 16px;
 }
 .companion[data-indoors="true"] .garden {
+  align-self: center;
+  width: 100%;
+  aspect-ratio: 320 / 132;
   min-height: 0;
   height: auto;
   container: pet-garden / inline-size;
 }
 @media(max-width:1040px) {
   .companion[data-indoors="true"] {grid-template-columns:1fr;}
-  .companion[data-indoors="true"] .garden {aspect-ratio:320/132;}
 }
 /* The sidebar can narrow the room even as the window grows. */
 .content:has(> .scene[data-indoors="true"]) {

@@ -149,10 +149,14 @@ test("items and lamp remain reachable in both room previews at narrow and wide s
   for (const page of ["shirt", "paw"]) {
     await p.goto(origin + "/#" + page);
     await p.getByRole("heading", { level: 1, name: page === "shirt" ? "外观装扮" : "互动行为" }).waitFor();
-    for (const width of [320, 390, 440, 590, 620, 621, 720, 721, 740, 900, 1030, 1041, 1240]) {
+    for (const width of [320, 390, 440, 590, 620, 621, 720, 721, 740, 900, 1030, 1040, 1041, 1240, 1700]) {
       await p.setViewportSize({ width, height: 760 });
       await room.scrollIntoViewIfNeeded();
       const scene = await room.boundingBox();
+      assert.ok(
+        Math.abs(scene.height - (scene.width * 132) / 320) < 1,
+        page + " room art stretched at " + width + "px",
+      );
       const toolbar =
         page === "paw"
           ? p.getByRole("button", { name: "樱花草地", exact: true })
