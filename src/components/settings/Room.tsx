@@ -15,7 +15,6 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
   const destination = indoors ? "樱花草地" : "宠物的家";
   return (
     <>
-      {indoors && <Room onVisit={onVisit} />}
       <button
         className={s.switcher}
         data-compact={compact}
@@ -33,6 +32,7 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
           destination
         )}
       </button>
+      {indoors && <Room onVisit={onVisit} />}
     </>
   );
 }

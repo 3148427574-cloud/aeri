@@ -367,3 +367,36 @@ test("hiding settings cancels visits and pauses the manual preview without losin
     initial.aeri_growth_v1_puppy,
   );
 });
+
+test("entering the room by keyboard puts its controls next in the tab order", async (t) => {
+  const { p, room, initial } = await studio(t);
+  // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+  const tab = process.platform === "darwin" && browser.browserType() === webkit ? "Alt+Tab" : "Tab";
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  for (const page of ["shirt", "paw"]) {
+    await p.goto(origin + "/#" + page);
+    await p.getByRole("heading", { level: 1, name: page === "shirt" ? "外观装扮" : "互动行为" }).waitFor();
+    await p.getByTitle("切换到樱花草地").press("Enter");
+    await p.getByTitle("切换到宠物的家").press("Enter");
+    const lamp = room.getByRole("switch", { name: "小屋台灯" });
+    await p.keyboard.press(tab);
+    assert.ok(await lamp.evaluate((el) => document.activeElement === el), page + " skipped the lamp");
+    const lit = await lamp.isChecked();
+    await p.keyboard.press("Space");
+    assert.equal(await lamp.isChecked(), !lit);
+    await p.keyboard.press(tab);
+    const gift = room.getByTitle("飞盘 × 2");
+    assert.ok(await gift.evaluate((el) => document.activeElement === el));
+    await p.keyboard.press("Enter");
+    assert.equal(await gift.locator("svg").evaluate((el) => el.getAnimations().length), 0);
+    assert.equal(await p.locator("canvas").getAttribute("data-action"), "idle");
+    if (page === "shirt") {
+      await p.getByRole("button", { name: /预览.*跳跃/ }).press("Enter");
+      await p.locator("canvas[data-action=bounce]").waitFor();
+    }
+  }
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});

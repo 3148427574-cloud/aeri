@@ -117,7 +117,7 @@ export default function Appearance() {
             setJump((v) => v + 1);
           }}
           title="点击跳跃"
-          aria-label={"摸摸" + petName}
+          aria-label={"预览" + petName + "跳跃"}
           style={{
             height: size * 0.44 - Math.max(0, size - 120) * 0.1 + "%",
             bottom: Math.min(16, 16 - (size - 120) / 5) + "%",
