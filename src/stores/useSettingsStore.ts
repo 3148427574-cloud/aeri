@@ -1,3 +1,5 @@
+import type { Pet } from "../systems/animation/animations";
+import type { Layout } from "../systems/companion/room";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ChatConfig } from "../systems/ai/chat";
@@ -23,6 +25,7 @@ export const appearance = {
 
 const defaults = {
   ...appearance,
+  layouts: {} as Partial<Record<Pet, Layout>>,
   onTop: true,
   roam: true,
   doubleTap: true,

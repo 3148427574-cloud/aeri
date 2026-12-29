@@ -177,3 +177,42 @@
     font-size: 13px;
   }
 }
+
+.album .shelf select {
+  display: block;
+  margin-top: 6px;
+  max-width: 100%;
+  width: 74px;
+  padding: 4px 5px;
+  font-size: 12px;
+  border-radius: 7px;
+  background: var(--paper);
+  border-color: var(--seam);
+}
+.arrange {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--soft);
+  font-size: 12px;
+}
+.arrange button {
+  color: var(--coffee);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .shelf > div {
+    flex-direction: column;
+    padding: 9px 1px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .album .shelf select {
+    width: 66px;
+  }
+}

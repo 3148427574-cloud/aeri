@@ -3,6 +3,8 @@ import type { Pet } from "../../systems/animation/animations";
 import type { Growth } from "../../systems/companion/growth";
 import { dailyWish, keepsakes, wishText } from "../../systems/companion/wishes";
 import { requestInteraction } from "../../tauri/companion";
+import { useSettingsStore } from "../../stores/useSettingsStore";
+import { readLayout, moveItem, originalLayout } from "../../systems/companion/room";
 import { usePetStore } from "../../stores/usePetStore";
 import Keepsake from "../pet/Keepsake";
 import { useLocalDay } from "../pet/useLocalDay";
@@ -63,6 +65,9 @@ export function Wish({ pet, growth }: Props) {
 
 export function Collection({ pet, growth }: Props) {
   const counts = growth.wish?.counts ?? [0, 0, 0];
+  const { layouts, update } = useSettingsStore();
+  const layout = readLayout(layouts?.[pet]);
+  const custom = layout.some((slot, i) => slot !== i);
   return (
     <section aria-label="像素纪念物" className={s.album}>
       <h3>
@@ -75,10 +80,36 @@ export function Collection({ pet, growth }: Props) {
             <div>
               <strong>{name}</strong>
               <small>{counts[i] ? "已收藏 × " + counts[i] : "待收集"}</small>
+              {counts[i] > 0 && (
+                <select
+                  aria-label={name + "的摆放位置"}
+                  value={layout[i]}
+                  onChange={(e) =>
+                    update({
+                      layouts: { ...layouts, [pet]: moveItem(layout, counts, i, Number(e.target.value)) },
+                    })
+                  }
+                >
+                  <option value={0}>墙架</option>
+                  <option value={1}>垫旁</option>
+                  <option value={2}>矮柜</option>
+                  <option value={-1}>收起</option>
+                </select>
+              )}
             </div>
           </div>
         ))}
       </div>
+      {counts.some(Boolean) && (
+        <div className={s.arrange}>
+          <span>选位置来布置小屋，放在同一处的物件会换位。</span>
+          {custom && (
+            <button onClick={() => update({ layouts: { ...layouts, [pet]: originalLayout } })}>
+              恢复摆放
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

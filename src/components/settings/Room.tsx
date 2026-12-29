@@ -1,6 +1,7 @@
 import { useGrowthStore } from "../../stores/useGrowthStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
+import { readLayout } from "../../systems/companion/room";
 import { companion } from "../../systems/companion/growth";
 import { keepsakes } from "../../systems/companion/wishes";
 import Keepsake from "../pet/Keepsake";
@@ -33,6 +34,7 @@ function Room({ onVisit }: VisitProps) {
   const { night, dayLamp, nightLamp, update } = useSettingsStore();
   const lit = night ? nightLamp : dayLamp;
   const pet = useProfileStore((p) => companion(p.petAvatar));
+  const layout = useSettingsStore((s) => readLayout(pet && s.layouts?.[pet]));
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
     <div className={s.room} data-lit={lit} role="group" aria-label="宠物的家">
@@ -49,11 +51,12 @@ function Room({ onVisit }: VisitProps) {
       {pet &&
         counts?.map(
           (count, index) =>
-            count > 0 && (
+            count > 0 &&
+            layout[index] !== -1 && (
               <button
                 key={pet + index}
                 className={s.item}
-                data-slot={index}
+                data-slot={layout[index]}
                 type="button"
                 onClick={(event) => {
                   onVisit(index);

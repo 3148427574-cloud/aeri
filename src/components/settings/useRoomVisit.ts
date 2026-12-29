@@ -2,7 +2,15 @@ import { useEffect, useState } from "react";
 import { useReducedMotion } from "../pet/PetSprite";
 import { companion } from "../../systems/companion/growth";
 import { sequence, type Pet } from "../../systems/animation/animations";
-import { center, routine, travelTime, visit, type Stop, type Trip } from "../../systems/companion/room";
+import {
+  center,
+  readLayout,
+  routine,
+  travelTime,
+  visit,
+  type Stop,
+  type Trip,
+} from "../../systems/companion/room";
 import { growthOf } from "../../stores/useGrowthStore";
 import { usePetStore } from "../../stores/usePetStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
@@ -17,6 +25,7 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
   const frequency = useSettingsStore((s) => s.frequency);
   const roam = useSettingsStore((s) => s.roam);
   const night = useSettingsStore((s) => s.night);
+  const layout = useSettingsStore((s) => readLayout(pet && s.layouts?.[pet]));
   const [visible, setVisible] = useState(!document.hidden);
   const [route, setRoute] = useState<Route>();
   const [pose, setPose] = useState<Stop & { duration: number }>(home);
@@ -29,6 +38,8 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
   }, []);
+
+  useEffect(() => setRoute(undefined), [layout]);
 
   // Read mood when the timer fires. Subscribing to its 30 Hz decay would
   // continuously reset the delay and prevent a stroll from ever starting.
@@ -43,13 +54,14 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
           usePetStore.getState().emotion.energy,
           Math.random(),
           Math.random(),
+          layout,
         );
         setRoute({ pet, automatic: true, from: center.left, ...trip });
       },
       delays[frequency] * (1 + Math.random() * 0.4),
     );
     return () => window.clearTimeout(timer);
-  }, [pet, ready, route, roam, frequency, night]);
+  }, [pet, ready, route, roam, frequency, night, layout]);
 
   useEffect(() => {
     if (!active || !pet || !route) {
@@ -88,7 +100,8 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
   }, [pet, route, active]);
   return {
     onVisit: (index: number) => {
-      if (ready && pet) setRoute({ pet, automatic: false, from: pose.left, stop: visit(pet, index) });
+      if (ready && pet && layout[index] !== -1)
+        setRoute({ pet, automatic: false, from: pose.left, stop: visit(pet, index, layout[index]) });
     },
     action: active ? pose.action : undefined,
     style: active
