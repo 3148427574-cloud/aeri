@@ -1,36 +1,94 @@
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "../pet/PetSprite";
 import { companion } from "../../systems/companion/growth";
-import { sequence } from "../../systems/animation/animations";
-import { center, travelTime, visit, type Stop } from "../../systems/companion/room";
+import { sequence, type Pet } from "../../systems/animation/animations";
+import { center, routine, travelTime, visit, type Stop, type Trip } from "../../systems/companion/room";
+import { growthOf } from "../../stores/useGrowthStore";
+import { usePetStore } from "../../stores/usePetStore";
+import { useSettingsStore } from "../../stores/useSettingsStore";
+
+type Route = Trip & { pet: Pet; automatic: boolean; from: number };
+const home = { ...center, duration: 0 };
+const delays = { often: 2400, normal: 4600, rare: 14000 };
 
 export function useRoomVisit(avatar: string, enabled: boolean) {
   const pet = companion(avatar);
   const reduced = useReducedMotion();
-  const [route, setRoute] = useState<{ pet: string; index: number }>();
-  const [pose, setPose] = useState<Stop & { duration: number }>({ ...center, duration: 0 });
-  const active = enabled && route?.pet === pet && !!pet && !!route && !reduced;
+  const frequency = useSettingsStore((s) => s.frequency);
+  const roam = useSettingsStore((s) => s.roam);
+  const night = useSettingsStore((s) => s.night);
+  const [visible, setVisible] = useState(!document.hidden);
+  const [route, setRoute] = useState<Route>();
+  const [pose, setPose] = useState<Stop & { duration: number }>(home);
+  const ready = enabled && visible && !reduced;
+  const automatic = roam && frequency !== "off";
+  const active = ready && route && route.pet === pet && (!route.automatic || automatic);
+
+  useEffect(() => {
+    const refresh = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, []);
+
+  // Read mood when the timer fires. Subscribing to its 30 Hz decay would
+  // continuously reset the delay and prevent a stroll from ever starting.
+  useEffect(() => {
+    if (!ready || !pet || route || !roam || frequency === "off") return;
+    const timer = window.setTimeout(
+      () => {
+        const trip = routine(
+          pet,
+          growthOf(pet),
+          night,
+          usePetStore.getState().emotion.energy,
+          Math.random(),
+          Math.random(),
+        );
+        setRoute({ pet, automatic: true, from: center.left, ...trip });
+      },
+      delays[frequency] * (1 + Math.random() * 0.4),
+    );
+    return () => window.clearTimeout(timer);
+  }, [pet, ready, route, roam, frequency, night]);
+
   useEffect(() => {
     if (!active || !pet || !route) {
       setRoute(undefined);
-      setPose({ ...center, duration: 0 });
+      setPose(home);
       return;
     }
-    const stop = visit(pet, route.index);
-    const duration = travelTime(pet, center.left, stop.left);
+    const { stop, from, nap } = route;
+    const duration = travelTime(pet, from, stop.left);
     const pause = sequence(pet, stop.action).limit;
-    setPose({ ...stop, action: "walk", duration });
-    const arrive = window.setTimeout(() => setPose({ ...stop, duration: 0 }), duration);
-    const back = window.setTimeout(
-      () => setPose({ ...center, action: "walk", face: stop.face === 1 ? -1 : 1, duration }),
-      duration + pause,
+    const backAt = duration + pause + (nap ? sequence(pet, "sleep").duration * 2 : 0);
+    const returnTime = travelTime(pet, stop.left, center.left);
+    const timers: number[] = [];
+    if (duration) {
+      setPose({ ...stop, face: from < stop.left ? 1 : -1, action: "walk", duration });
+      timers.push(window.setTimeout(() => setPose({ ...stop, duration: 0 }), duration));
+    } else setPose({ ...stop, duration: 0 });
+    if (nap)
+      timers.push(
+        window.setTimeout(() => setPose({ ...stop, action: "sleep", duration: 0 }), duration + pause),
+      );
+    timers.push(
+      window.setTimeout(
+        () =>
+          setPose({
+            ...center,
+            action: "walk",
+            face: stop.left > center.left ? -1 : 1,
+            duration: returnTime,
+          }),
+        backAt,
+      ),
+      window.setTimeout(() => setRoute(undefined), backAt + returnTime),
     );
-    const end = window.setTimeout(() => setRoute(undefined), 2 * duration + pause);
-    return () => [arrive, back, end].forEach((timer) => window.clearTimeout(timer));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [pet, route, active]);
   return {
     onVisit: (index: number) => {
-      if (enabled && pet && !route && !reduced) setRoute({ pet, index });
+      if (ready && pet) setRoute({ pet, automatic: false, from: pose.left, stop: visit(pet, index) });
     },
     action: active ? pose.action : undefined,
     style: active

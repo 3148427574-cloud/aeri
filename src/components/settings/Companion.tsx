@@ -32,11 +32,15 @@ export default function Companion() {
   const status =
     state === "DRAGGED"
       ? "移动中"
-      : action === "idle"
-        ? emotion.energy < 0.25
-          ? "想睡了"
-          : "陪伴中"
-        : CLIPS[action].label;
+      : trip.action
+        ? trip.action === "sleep"
+          ? "窝里打盹"
+          : CLIPS[trip.action].label
+        : action === "idle"
+          ? emotion.energy < 0.25
+            ? "想睡了"
+            : "陪伴中"
+          : CLIPS[action].label;
   const buttons: Gesture[] = ["pat", "play", sleeping ? "wake" : "sleep"];
   async function touch(gesture: Gesture) {
     setError(false);

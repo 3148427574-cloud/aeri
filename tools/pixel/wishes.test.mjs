@@ -88,20 +88,3 @@ test("invalid wish records are rejected", () => {
     assert.equal(isGrowth({ ...g, wish: { ...w, ...patch } }), false);
   }
 });
-
-test("all 15 room trips stay on the rug and have a finite reaction", async () => {
-  const { center, travelTime, visit } = await import("../../src/systems/companion/room.ts");
-  const { sequence } = await import("../../src/systems/animation/animations.ts");
-  for (const pet of pets) {
-    assert.equal(travelTime(pet, 50, 50), 0);
-    for (const index of [0, 1, 2]) {
-      const stop = visit(pet, index);
-      assert.ok(stop.left >= 39 && stop.left <= 61);
-      assert.equal(stop.face, Math.sign(stop.left - center.left));
-      const ms = travelTime(pet, center.left, stop.left);
-      assert.ok(ms > 0 && ms <= 1300);
-      assert.equal(ms, travelTime(pet, stop.left, center.left));
-      assert.ok(Number.isFinite(sequence(pet, stop.action).limit));
-    }
-  }
-});
