@@ -23,7 +23,7 @@ export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: b
         title={"切换到" + destination}
         onClick={() => update({ indoors: !indoors })}
       >
-        <Icon name={indoors ? "meadow" : "home"} size={16} />
+        <Icon name="swap" size={16} />
         {indoors && compact ? (
           <span>
             <span className={s.blossom}>樱花</span>草地
@@ -84,7 +84,7 @@ function Room({ onVisit }: VisitProps) {
                 aria-label={keepsakes[pet][index] + " × " + count}
                 title={keepsakes[pet][index] + " × " + count}
               >
-                <Keepsake pet={pet} index={index} />
+                <Keepsake pet={pet} index={index} grounded />
               </button>
             ),
         )}

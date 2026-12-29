@@ -242,27 +242,29 @@ const art: Record<Item, string[]> = {
 
 function tile(rows: string[]) {
   const height = rows.length;
+  const top = Math.floor((16 - height) / 2);
   const width = Math.max(...rows.map((r) => r.length));
   const paths: Record<string, string> = {};
   rows.forEach((row, y) =>
     [...row].forEach((color, x) => {
       if (color === ".") return;
       paths[color] =
-        (paths[color] ?? "") +
-        "M" +
-        (x + Math.floor((16 - width) / 2)) +
-        " " +
-        (y + Math.floor((16 - height) / 2)) +
-        "h1v1h-1z";
+        (paths[color] ?? "") + "M" + (x + Math.floor((16 - width) / 2)) + " " + (y + top) + "h1v1h-1z";
     }),
   );
-  return Object.entries(paths).map(([color, d]) => <path key={color} d={d} fill={ink[color]} />);
+  return {
+    paths: Object.entries(paths).map(([color, d]) => <path key={color} d={d} fill={ink[color]} />),
+    // Leave one pixel below the art for a shadow when placed in the room.
+    drop: 15 - (top + height),
+  };
 }
 const tiles = new Map(Object.entries(art).map(([name, rows]) => [name, tile(rows)]));
-export default function Keepsake({ pet, index, size = 32 }: { pet: Pet; index: number; size?: number }) {
+type Props = { pet: Pet; index: number; size?: number; grounded?: boolean };
+export default function Keepsake({ pet, index, size = 32, grounded = false }: Props) {
+  const icon = tiles.get(keepsakes[pet][index])!;
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
-      {tiles.get(keepsakes[pet][index])}
+      {grounded ? <g transform={`translate(0 ${icon.drop})`}>{icon.paths}</g> : icon.paths}
     </svg>
   );
 }

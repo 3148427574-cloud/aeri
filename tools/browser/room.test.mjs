@@ -464,3 +464,28 @@ test("appearance reset and undo preserve individual layouts across open studio t
     assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
   }
 });
+
+test("all fifteen unlocked keepsakes sit on the same baseline in their room tiles", async (t) => {
+  const { p, room } = await studio(t);
+  // Start with the partially collected cat so locked items are never shown early.
+  await p.getByRole("button", { name: species.cat, exact: true }).click();
+  assert.equal(await room.locator("[data-slot]").count(), 1);
+  await p.evaluate(() => {
+    const cat = JSON.parse(localStorage.getItem("aeri_growth_v1_cat"));
+    cat.wish.counts = [1, 1, 1];
+    localStorage.setItem("aeri_growth_v1_cat", JSON.stringify(cat));
+  });
+  await p.reload();
+  for (const pet of pets) {
+    await p.getByRole("button", { name: species[pet], exact: true }).click();
+    for (const [slot, name] of keepsakes[pet].entries()) {
+      const gift = room.locator('[data-slot="' + slot + '"]');
+      assert.ok((await gift.getAttribute("title")).startsWith(name + " × "));
+      const baseline = await gift.locator("svg").evaluate((svg) => {
+        const box = svg.getBBox();
+        return box.y + box.height;
+      });
+      assert.equal(baseline, 15, name + " should rest above the contact shadow");
+    }
+  }
+});

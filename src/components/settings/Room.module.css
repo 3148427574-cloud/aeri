@@ -81,8 +81,12 @@ button.switcher[data-compact="true"] {
   }
 }
 @container pet-garden (max-width: 380px) {
+  button.switcher[data-compact="true"] {
+    padding: 0 4px;
+    gap: 2px;
+  }
   button.switcher[data-compact="true"] svg {
-    display: none;
+    width: 14px;
   }
 }
 button.switcher:hover {
@@ -97,7 +101,22 @@ button.item {
   padding: 5px;
   margin-top: 5px;
   aspect-ratio: 1;
-  filter: drop-shadow(0 2px 0 #402f4b33);
+}
+/* One row of the 16px icon, always on the surface while the keepsake hops. */
+.item::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 5px;
+  left: 50%;
+  translate: -50% 0;
+  width: calc((100% - 10px) * 0.8);
+  height: calc((100% - 10px) / 16);
+  background: #42283f42;
+  border-radius: 50%;
+}
+:root[data-night="true"] .item::before {
+  background: #100f2470;
 }
 .item svg {
   width: 100%;
@@ -105,7 +124,7 @@ button.item {
 }
 .item[data-slot="0"] {
   left: 62%;
-  top: 35%;
+  top: 32%;
 }
 .item[data-slot="1"] {
   left: 26%;
