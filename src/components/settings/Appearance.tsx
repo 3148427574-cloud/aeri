@@ -1,3 +1,4 @@
+import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import ConfirmButton from "../ConfirmButton";
 import { useCallback, useEffect, useState } from "react";
@@ -57,6 +58,7 @@ export default function Appearance() {
   const image = useAvatar();
   const custom = petAvatar === "custom" && !!customPet;
   const [action, setAction] = useState<Action>("idle");
+  const trip = useRoomVisit(petAvatar, indoors && action === "idle");
   const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
 
@@ -72,7 +74,7 @@ export default function Appearance() {
   return (
     <>
       <div className={s.scene} data-night={night} data-indoors={indoors}>
-        <Scenery />
+        <Scenery onVisit={trip.onVisit} />
         <span className={s.live}>
           <i />
           {custom ? (
@@ -113,9 +115,10 @@ export default function Appearance() {
           title="点击跳跃"
           aria-label={"摸摸" + petName}
           style={{
-            height: (size * 0.44 - Math.max(0, size - 120) * 0.1) + "%",
+            height: size * 0.44 - Math.max(0, size - 120) * 0.1 + "%",
             bottom: Math.min(16, 16 - (size - 120) / 5) + "%",
             opacity: opacity / 100,
+            ...trip.style,
           }}
         >
           <div key={petAvatar + jump} data-custom={custom}>
@@ -123,11 +126,11 @@ export default function Appearance() {
               <img src={image} alt={petName} draggable={false} data-custom />
             ) : (
               <PreviewSprite
-                key={action}
+                key={trip.action ?? action}
                 pet={petId(petAvatar)}
-                action={action}
+                action={trip.action ?? action}
                 name={petName}
-                onDone={finish}
+                onDone={trip.action ? undefined : finish}
               />
             )}
           </div>

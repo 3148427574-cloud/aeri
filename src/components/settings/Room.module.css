@@ -33,10 +33,13 @@ button.switcher:hover {
   background: white;
   color: var(--deep);
 }
-.item {
+button.item {
+  z-index: 1;
   position: absolute;
   translate: -50% -100%;
-  width: 6%;
+  width: calc(6% + 10px);
+  padding: 5px;
+  margin-top: 5px;
   aspect-ratio: 1;
   filter: drop-shadow(0 2px 0 #402f4b33);
 }
@@ -63,6 +66,8 @@ button.switcher:hover {
     right: 49px;
   }
 }
-@media(max-width:620px){
-  .room { border-radius:inherit; }
+@media (max-width: 620px) {
+  .room {
+    border-radius: inherit;
+  }
 }

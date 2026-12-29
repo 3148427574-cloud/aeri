@@ -7,12 +7,13 @@ import Keepsake from "../pet/Keepsake";
 import Icon from "./Icon";
 import s from "./Room.module.css";
 
-export function Scenery({ compact = false }: { compact?: boolean }) {
+type VisitProps = { onVisit: (index: number) => void };
+export function Scenery({ compact = false, onVisit }: VisitProps & { compact?: boolean }) {
   const { indoors, update } = useSettingsStore();
   const destination = indoors ? "樱花草地" : "宠物的家";
   return (
     <>
-      {indoors && <Room />}
+      {indoors && <Room onVisit={onVisit} />}
       <button
         className={s.switcher}
         data-compact={compact}
@@ -27,7 +28,7 @@ export function Scenery({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function Room() {
+function Room({ onVisit }: VisitProps) {
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
@@ -36,16 +37,31 @@ function Room() {
         counts?.map(
           (count, index) =>
             count > 0 && (
-              <span
+              <button
                 key={pet + index}
                 className={s.item}
                 data-slot={index}
-                role="img"
+                type="button"
+                onClick={(event) => {
+                  onVisit(index);
+                  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    event.currentTarget
+                      .querySelector("svg")
+                      ?.animate(
+                        [
+                          { transform: "translateY(0)" },
+                          { transform: "translateY(-20%)" },
+                          { transform: "translateY(0)" },
+                        ],
+                        { duration: 320, easing: "ease-out" },
+                      );
+                  }
+                }}
                 aria-label={keepsakes[pet][index] + " × " + count}
                 title={keepsakes[pet][index] + " × " + count}
               >
                 <Keepsake pet={pet} index={index} />
-              </span>
+              </button>
             ),
         )}
     </div>

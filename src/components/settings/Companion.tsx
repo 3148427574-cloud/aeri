@@ -1,3 +1,4 @@
+import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useState } from "react";
@@ -22,6 +23,7 @@ export default function Companion() {
   const indoors = useSettingsStore((s) => s.indoors);
   const action = usePetStore((p) => p.currentClipName);
   const state = usePetStore((p) => p.currentState);
+  const trip = useRoomVisit(petAvatar, indoors && state === "IDLE" && action === "idle");
   const emotion = usePetStore((p) => p.emotion);
   const count = usePetStore((p) => p.interactionId);
   const [error, setError] = useState(false);
@@ -47,9 +49,10 @@ export default function Companion() {
   return (
     <section className={s.companion} data-indoors={indoors} aria-label="和桌宠互动">
       <div className={s.garden}>
-        <Scenery compact />
+        <Scenery compact onVisit={trip.onVisit} />
         <button
           className={s.friend}
+          style={trip.style}
           onClick={() => touch(sleeping ? "wake" : "pat")}
           aria-label={(sleeping ? "叫醒" : "摸摸") + petName}
           disabled={busy}
@@ -59,9 +62,9 @@ export default function Companion() {
             <img src={customPet} alt={petName} draggable={false} />
           ) : (
             <PreviewSprite
-              key={petAvatar + action + count}
+              key={petAvatar + (trip.action ?? action) + count}
               pet={petId(petAvatar)}
-              action={action}
+              action={trip.action ?? action}
               name={petName}
             />
           )}
