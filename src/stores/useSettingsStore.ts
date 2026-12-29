@@ -16,6 +16,7 @@ export const appearance = {
   size: 100,
   opacity: 100,
   night: false,
+  indoors: false,
 };
 
 const defaults = {

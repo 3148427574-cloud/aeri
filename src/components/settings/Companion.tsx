@@ -1,3 +1,5 @@
+import { Scenery } from "./Room";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { usePetStore } from "../../stores/usePetStore";
@@ -17,6 +19,7 @@ const meters = [
 
 export default function Companion() {
   const { petAvatar, customPet, petName } = useProfileStore();
+  const indoors = useSettingsStore((s) => s.indoors);
   const action = usePetStore((p) => p.currentClipName);
   const state = usePetStore((p) => p.currentState);
   const emotion = usePetStore((p) => p.emotion);
@@ -42,8 +45,9 @@ export default function Companion() {
     }
   }
   return (
-    <section className={s.companion} aria-label="和桌宠互动">
+    <section className={s.companion} data-indoors={indoors} aria-label="和桌宠互动">
       <div className={s.garden}>
+        <Scenery compact />
         <button
           className={s.friend}
           onClick={() => touch(sleeping ? "wake" : "pat")}

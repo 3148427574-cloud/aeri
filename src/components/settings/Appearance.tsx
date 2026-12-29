@@ -1,3 +1,4 @@
+import { Scenery } from "./Room";
 import ConfirmButton from "../ConfirmButton";
 import { useCallback, useEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -24,12 +25,12 @@ export function ResetAppearance() {
     };
   }, [undo]);
   function reset() {
-    const { size, opacity, accent, night, update } = useSettingsStore.getState();
+    const { size, opacity, accent, night, indoors, update } = useSettingsStore.getState();
     const { petAvatar, updateProfile } = useProfileStore.getState();
     update(appearance);
     updateProfile({ petAvatar: "puppy" });
     setUndo(() => () => {
-      update({ size, opacity, accent, night });
+      update({ size, opacity, accent, night, indoors });
       updateProfile({ petAvatar });
     });
   }
@@ -50,7 +51,7 @@ export function ResetAppearance() {
 }
 
 export default function Appearance() {
-  const { size, opacity, accent, night, update } = useSettingsStore();
+  const { size, opacity, accent, night, indoors, update } = useSettingsStore();
   const { petAvatar, customPet, updateProfile, petName } = useProfileStore();
   const [jump, setJump] = useState(0);
   const image = useAvatar();
@@ -70,7 +71,8 @@ export default function Appearance() {
 
   return (
     <>
-      <div className={s.scene} data-night={night}>
+      <div className={s.scene} data-night={night} data-indoors={indoors}>
+        <Scenery />
         <span className={s.live}>
           <i />
           {custom ? (

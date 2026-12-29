@@ -420,3 +420,40 @@
   .reactions button { gap: 5px; font-size: 13px; }
   .reactions svg { width: 18px; }
 }
+
+/* Keep the pixel room's furniture and keepsakes on the same grid. */
+.scene[data-indoors="true"] {
+  aspect-ratio:320/132;
+  height:auto;
+}
+.companion[data-indoors="true"] {
+  grid-template-columns:54% minmax(0,1fr);
+}
+.companion[data-indoors="true"] .companionInfo {
+  gap:12px;
+  padding:14px 16px;
+}
+.companion[data-indoors="true"] .garden { min-height:0; height:auto; }
+@media(max-width:1040px) {
+  .companion[data-indoors="true"] {grid-template-columns:1fr;}
+  .companion[data-indoors="true"] .garden {aspect-ratio:320/132;}
+}
+@media (max-width: 620px) {
+  .scene[data-indoors="true"] {
+    margin-top: 45px;
+    overflow: visible;
+    background: none;
+  }
+  .scene[data-indoors="true"] :is(.day, .live, [data-compact]) {
+    top: -42px;
+    background: var(--pale);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    height: 34px;
+  }
+  .scene[data-indoors="true"] .live { left: 0; }
+  .scene[data-indoors="true"] .day { right: 0; width: 34px; }
+  .scene[data-indoors="true"] [data-compact] { right: 42px; }
+  :root[data-night] .stage .scene[data-indoors="true"] .live select {color:var(--ink);}
+  .scene[data-indoors="true"] :is(.prev,.next) {top:auto;bottom:6px;width:30px;height:30px;}
+}

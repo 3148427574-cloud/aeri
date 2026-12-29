@@ -1,0 +1,68 @@
+.room {
+  position: absolute;
+  inset: 0;
+  background: url("../../assets/studio/room-day.png") center / 100% 100%;
+  image-rendering: pixelated;
+}
+:root[data-night="true"] .room {
+  background-image: url("../../assets/studio/room-night.png");
+}
+button.switcher {
+  position: absolute;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: #ffffffeb;
+  box-shadow: 0 2px 8px #34456514;
+  color: #43445b;
+  top: 14px;
+  right: 56px;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 18px;
+  z-index: 2;
+}
+button.switcher[data-compact="true"] {
+  right: auto;
+  left: 10px;
+  top: 10px;
+}
+button.switcher:hover {
+  background: white;
+  color: var(--deep);
+}
+.item {
+  position: absolute;
+  translate: -50% -100%;
+  width: 6%;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 2px 0 #402f4b33);
+}
+.item svg {
+  width: 100%;
+  height: 100%;
+}
+.item[data-slot="0"] {
+  left: 62%;
+  top: 35%;
+}
+.item[data-slot="1"] {
+  left: 26%;
+  top: 83%;
+}
+.item[data-slot="2"] {
+  left: 74%;
+  top: 52%;
+}
+@media (max-width: 420px) {
+  button.switcher {
+    padding: 0 8px;
+    gap: 3px;
+    right: 49px;
+  }
+}
+@media(max-width:620px){
+  .room { border-radius:inherit; }
+}
