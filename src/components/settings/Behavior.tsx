@@ -50,7 +50,7 @@ export default function Behavior() {
         </Row>
         <Toggle
           title="桌面成长小纸条"
-          hint="互动和晋阶时收到小纸条，关闭后仍会收进手账"
+          hint="在桌面显示心愿和成长纸条，关闭后仍会收进手账"
           value={growthNotes}
           change={(growthNotes) => update({ growthNotes })}
         />

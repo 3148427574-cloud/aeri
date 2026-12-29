@@ -61,3 +61,7 @@
     transform: none;
   }
 }
+.note svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}

@@ -1,3 +1,4 @@
+import { isWish, type Wish } from "./wishes.ts";
 import { makeNote, reasons, type Note } from "./notes.ts";
 import { pets, type Action, type Pet } from "../animation/animations.ts";
 import { createDefaultEmotion, decayEmotion } from "../emotion/engine.ts";
@@ -41,6 +42,7 @@ export type Growth = {
   scores: Scores;
   recent: Moment[];
   notes?: Note[];
+  wish?: Wish;
   mood?: { value: EmotionState; at: number };
 };
 
@@ -136,6 +138,7 @@ export function isGrowth(g: Growth): boolean {
     Array.isArray(g.recent) &&
     g.recent.length <= 24 &&
     g.recent.every((m) => kinds.includes(m?.kind) && time(m.at)) &&
+    (g.wish === undefined || isWish(g.wish)) &&
     (g.notes === undefined ||
       (Array.isArray(g.notes) &&
         g.notes.length <= 15 &&

@@ -6,49 +6,102 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { companion } from "../../systems/companion/growth";
 import { noteAction, noteText, type Note } from "../../systems/companion/notes";
+import type { Pet } from "../../systems/animation/animations";
+import { dailyWish, keepsakes, localDay, wishText } from "../../systems/companion/wishes";
+import { openSettings } from "../../tauri/windows";
+import Keepsake from "../pet/Keepsake";
+import { useLocalDay } from "../pet/useLocalDay";
 import s from "./GrowthNote.module.css";
+
+type Notice = { pet: Pet; at: number; text: string; reward?: number; invitation?: boolean; note?: Note };
 
 export default function GrowthNote({ clearance }: { clearance: number }) {
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const enabled = useSettingsStore((p) => p.growthNotes);
   const busy = useChatStore((c) => c.showInput || c.isStreaming || !!c.currentReply);
   const state = usePetStore((p) => p.currentState);
-  const [pending, queue] = useState<Note>();
-  const [visible, show] = useState<Note>();
+  const day = useLocalDay();
+  const proactive = useSettingsStore((s) => s.frequency !== "off");
+  const wishDay = useGrowthStore((s) => pet && s[pet].data.wish?.day);
+  const [pending, queue] = useState<Notice>();
+  const [visible, show] = useState<Notice>();
   const dismiss = useCallback(() => show(undefined), []);
 
   useEffect(() => {
     queue(undefined);
     show(undefined);
-    if (!pet || !enabled) return;
-    // Subscribe to new entries only. Reading an old save must never replay it.
+    if (!pet) return;
+    // Reading an old save must never replay a celebration.
     return useGrowthStore.subscribe((s, prev) => {
-      const n = s[pet].data.notes?.[0];
-      if (n && n.at !== prev[pet].data.notes?.[0]?.at) queue(n);
+      const { wish, notes } = s[pet].data;
+      const before = prev[pet].data;
+      const note = notes?.[0]?.at !== before.notes?.[0]?.at ? notes?.[0] : undefined;
+      if (wish?.completedAt !== undefined && wish.completedAt !== before.wish?.completedAt) {
+        const text = "心愿达成！送你「" + keepsakes[pet][wish.reward] + "」。";
+        queue({ pet, at: wish.completedAt, note, reward: wish.reward, text });
+      } else if (note) {
+        queue({ pet, at: note.at, note, text: noteText(pet, note) });
+      }
     });
-  }, [pet, enabled]);
+  }, [pet]);
 
   useEffect(() => {
+    if (!enabled || busy || state !== "IDLE") show(undefined);
     if (busy || state !== "IDLE") {
-      show(undefined);
       return;
     }
-    if (!pending || !enabled || !pet) return;
+    if (!pending || pending.pet !== pet) return;
     queue(undefined);
-    if (Date.now() - pending.at > 60_000 || useGrowthStore.getState()[pet].data.notes?.[0]?.at !== pending.at)
-      return;
-    show(pending);
+    if (Date.now() - pending.at > 60_000) return;
+    if (enabled) show(pending);
     const current = usePetStore.getState();
-    if (current.currentClipName === "idle") current.playAnimation(noteAction(pending), true);
+    if (current.currentClipName !== "idle") return;
+    if (pending.reward !== undefined) current.playAnimation("happy", true);
+    else if (enabled && pending.note) current.playAnimation(noteAction(pending.note), true);
   }, [pending, enabled, pet, busy, state]);
 
-  if (!visible || !pet || busy || state !== "IDLE" || !enabled) return null;
-  return (
-    <NoteButton clearance={clearance} key={visible.at} text={noteText(pet, visible)} dismiss={dismiss} />
-  );
+  // One quiet invitation per local day. Merely seeing it never adds growth.
+  useEffect(() => {
+    if (
+      !pet ||
+      !enabled ||
+      !proactive ||
+      (wishDay !== undefined && wishDay >= day) ||
+      (visible?.invitation && localDay(visible.at) !== day)
+    ) {
+      if (visible?.invitation) show(undefined);
+      return;
+    }
+    if (busy || state !== "IDLE" || visible || pending) return;
+    const timer = window.setTimeout(() => {
+      const key = "aeri_wish_seen_" + pet;
+      try {
+        if (localDay() !== day || Number(localStorage.getItem(key)) >= day) return;
+        localStorage.setItem(key, String(day));
+      } catch {
+        return;
+      }
+      const wish = dailyWish(pet, useGrowthStore.getState()[pet].data, day);
+      show({ pet, at: Date.now(), text: wishText(pet, wish), invitation: true });
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [day, pet, enabled, proactive, busy, state, visible, pending, wishDay]);
+
+  if (!visible || visible.pet !== pet || busy || state !== "IDLE" || !enabled) return null;
+  return <NoteButton clearance={clearance} key={visible.at} notice={visible} dismiss={dismiss} />;
 }
 
-function NoteButton({ clearance, text, dismiss }: { clearance: number; text: string; dismiss: () => void }) {
+function NoteButton({
+  clearance,
+  notice,
+  dismiss,
+}: {
+  clearance: number;
+  notice: Notice;
+  dismiss: () => void;
+}) {
+  const { pet, text, reward, invitation } = notice;
+  const gift = reward !== undefined ? keepsakes[pet][reward] : undefined;
   const [hovered, setHovered] = useState<boolean>();
   const [focused, setFocused] = useState<boolean>();
 
@@ -64,14 +117,26 @@ function NoteButton({ clearance, text, dismiss }: { clearance: number; text: str
     <button
       className={s.note}
       style={{ marginBottom: clearance + 4 }}
-      title="收起纸条，稍后可在成长手账中回看"
+      title={
+        invitation
+          ? "查看今日小心愿"
+          : gift
+            ? "收起纸条，已收藏「" + gift + "」"
+            : "收起纸条，稍后可在成长手账中回看"
+      }
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      onClick={dismiss}
+      onClick={() => {
+        dismiss();
+        if (invitation) openSettings("paw");
+      }}
     >
-      <span role="status">{text}</span>
+      <span role="status">
+        {reward !== undefined && <Keepsake pet={pet} index={reward} size={16} />}
+        {text}
+      </span>
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import { fulfillWish } from "../systems/companion/wishes";
 import { create } from "zustand";
 import { pets, type Pet } from "../systems/animation/animations";
 import { grow, isGrowth, newGrowth, type Growth, type Kind } from "../systems/companion/growth";
@@ -33,14 +34,19 @@ export function remember(pet: Pet, kind: Kind, mood?: EmotionState) {
   const at = Date.now();
   const save = () => {
     const slot = useGrowthStore.getState()[pet];
+    // Evaluate the wish before updating traits and commit both in one storage write.
+    const record = (previous: Growth) => ({
+      ...grow(previous, kind, at, mood),
+      wish: fulfillWish(pet, previous, kind, at),
+    });
     let data = slot.data;
     try {
       const disk = load(pet);
-      data = grow(slot.error && slot.data.first ? slot.data : disk, kind, at, mood);
+      data = record(slot.error && slot.data.first ? slot.data : disk);
       localStorage.setItem(key(pet), JSON.stringify(data));
       useGrowthStore.setState({ [pet]: { data, error: false } });
     } catch {
-      if (data === slot.data) data = grow(slot.data, kind, at, mood);
+      if (data === slot.data) data = record(slot.data);
       useGrowthStore.setState({ [pet]: { data, error: true } });
     }
   };

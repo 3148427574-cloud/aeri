@@ -14,6 +14,7 @@ import {
 } from "../../systems/companion/growth";
 import { noteText } from "../../systems/companion/notes";
 import { avatars } from "../pet/avatars";
+import { Wish, Collection } from "./Wish";
 import Icon from "./Icon";
 import s from "./Growth.module.css";
 
@@ -101,6 +102,7 @@ export default function Growth() {
         <p>自定义形象不记录成长。选一只伙伴，开始写下你们的故事。</p>
       ) : (
         <div className={s.paper}>
+          <Wish key={pet} pet={pet} growth={g} />
           <div className={s.summary}>
             <Sprout rank={rank} />
             <div className={s.detail}>
@@ -166,6 +168,7 @@ export default function Growth() {
                   </span>
                 ))}
               </div>
+              <Collection pet={pet} growth={g} />
               {!!g.notes?.length && (
                 <>
                   <h3>成长小纸条 · {g.notes.length}</h3>
