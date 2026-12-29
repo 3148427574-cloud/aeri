@@ -282,3 +282,34 @@ test("the completed wish reveals the actual gift or its storage control without 
     initial.aeri_growth_v1_puppy,
   );
 });
+
+test("repeated calls keep a walk in progress and a new target uses the visible position", async (t) => {
+  const { p, room, initial } = await studio(t);
+  const button = p.getByTitle("点击跳跃");
+  const item = (title) => room.getByTitle(title);
+  await item("铃铛 × 1").click();
+  await p.locator('canvas[data-action="walk"]').waitFor();
+  // Hold the dog one fifth of the way from 50% to 61%. Both gifts on
+  // the right are still ahead of it, even though the shelf is nearer.
+  await button.evaluate(async (el) => {
+    const move = el.getAnimations().find((a) => a.transitionProperty === "left");
+    if (!move) throw Error("missing walk transition");
+    move.pause();
+    await move.ready;
+    move.currentTime = move.effect.getTiming().duration * 0.2;
+  });
+  await item("铃铛 × 1").click();
+  await button.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.equal(await p.locator("canvas").getAttribute("data-action"), "walk");
+  await item("飞盘 × 2").click();
+  await p.waitForFunction(() => document.querySelector("canvas").closest("button").style.left === "56%");
+  assert.equal(await button.evaluate((el) => el.style.scale.split(" ")[0]), "1");
+  await p.locator('canvas[data-action="bounce"]').waitFor();
+  await p.locator('canvas[data-action="idle"]').waitFor();
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")),
+    initial.aeri_growth_v1_puppy,
+  );
+});

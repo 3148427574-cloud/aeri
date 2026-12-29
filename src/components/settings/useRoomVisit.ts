@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../pet/PetSprite";
 import { companion } from "../../systems/companion/growth";
 import { sequence, type Pet } from "../../systems/animation/animations";
@@ -21,6 +21,7 @@ const delays = { often: 2400, normal: 4600, rare: 14000 };
 
 export function useRoomVisit(avatar: string, enabled: boolean) {
   const pet = companion(avatar);
+  const actor = useRef<HTMLButtonElement>(null);
   const reduced = useReducedMotion();
   const frequency = useSettingsStore((s) => s.frequency);
   const roam = useSettingsStore((s) => s.roam);
@@ -99,9 +100,23 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [pet, route, active]);
   return {
+    actor,
     onVisit: (index: number) => {
-      if (ready && pet && layout[index] !== -1)
-        setRoute({ pet, automatic: false, from: pose.left, stop: visit(pet, index, layout[index]) });
+      if (!ready || !pet || layout[index] === -1) return;
+      const stop = visit(pet, index, layout[index]);
+      let from = pose.left;
+      if (active && pose.action === "walk") {
+        // pose.left is the destination, not where the paws are mid-stride.
+        // A second click on the same item must not cut the current walk short.
+        if (pose.left === stop.left && route.stop.action === stop.action) return;
+        const el = actor.current;
+        const stage = el?.parentElement?.getBoundingClientRect();
+        if (el && stage?.width) {
+          const box = el.getBoundingClientRect();
+          from = (100 * (box.left + box.width / 2 - stage.left)) / stage.width;
+        }
+      }
+      setRoute({ pet, automatic: false, from, stop });
     },
     action: active ? pose.action : undefined,
     style: active

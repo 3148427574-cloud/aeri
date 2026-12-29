@@ -57,6 +57,7 @@ export default function Companion() {
       <div className={s.garden}>
         <Scenery compact onVisit={trip.onVisit} />
         <button
+          ref={trip.actor}
           className={s.friend}
           style={trip.style}
           onClick={() => touch(sleeping ? "wake" : "pat")}

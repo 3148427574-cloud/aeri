@@ -110,6 +110,7 @@ export default function Appearance() {
           <Icon name="right" />
         </button>
         <button
+          ref={trip.actor}
           className={s.pet}
           onClick={() => {
             if (!custom) setAction("bounce");
