@@ -576,3 +576,74 @@ test("choosing the action already playing in a room visit starts a full manual p
   await p.locator("canvas[data-action=idle]").waitFor();
   assert.equal(await preview.inputValue(), "idle");
 });
+
+test("a temporary journal read failure cannot replace the pet's existing collection on recovery", async (t) => {
+  const { p, room, initial } = await studio(t);
+  // Restrict the failure to one pet in this isolated context. The saved bytes
+  // still exist, but neither the initial read nor the first pat can see them.
+  await p.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === "aeri_growth_v1_puppy") throw new Error("temporarily unavailable");
+      return read.call(this, key);
+    };
+    window.restoreJournal = () => (Storage.prototype.getItem = read);
+  });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const warning = p.getByText(/本机存档无法读写/);
+  await warning.waitFor();
+  const pat = p.getByRole("button", { name: "摸摸", exact: true });
+  await pat.click();
+  await p
+    .getByText(/你摸了摸我的头/)
+    .first()
+    .waitFor();
+  const original = await p.evaluate(() => {
+    window.restoreJournal();
+    return localStorage.getItem("aeri_growth_v1_puppy");
+  });
+  assert.equal(original, initial.aeri_growth_v1_puppy);
+  await pat.click();
+  await warning.waitFor({ state: "hidden" });
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
+  assert.deepEqual(saved.wish, JSON.parse(original).wish);
+  assert.equal(saved.counts.pat, 2);
+  assert.equal(saved.points, 1);
+  await room.getByLabel("飞盘 × 2").waitFor();
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_cat")),
+    initial.aeri_growth_v1_cat,
+  );
+});
+
+test("an unsaved pat survives another tab saving the same pet without bypassing its cooldown", async (t) => {
+  const { p, initial } = await studio(t);
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#paw");
+  await p.goto(origin + "/#paw");
+  const pat = (page) => page.getByRole("button", { name: "摸摸", exact: true }).click();
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
+  await p.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "aeri_growth_v1_puppy") {
+        Storage.prototype.setItem = write;
+        throw new Error("one failed write");
+      }
+      return write.call(this, key, value);
+    };
+  });
+  await pat(p);
+  const warning = p.getByText(/本机存档无法读写/);
+  await warning.waitFor();
+  assert.deepEqual(await read(), JSON.parse(initial.aeri_growth_v1_puppy));
+  await pat(other);
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.pat === 1);
+  await pat(p);
+  await warning.waitFor({ state: "hidden" });
+  const saved = await read();
+  assert.equal(saved.counts.pat, 3);
+  assert.equal(saved.points, 1);
+  assert.deepEqual(saved.wish, JSON.parse(initial.aeri_growth_v1_puppy).wish);
+});
