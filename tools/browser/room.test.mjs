@@ -400,3 +400,30 @@ test("entering the room by keyboard puts its controls next in the tab order", as
     initial.aeri_growth_v1_puppy,
   );
 });
+
+test("a low-energy room nap keeps the care hint and never counts as real sleep", async (t) => {
+  const { p, room, initial } = await studio(t);
+  await p.clock.install();
+  const record = JSON.parse(initial.aeri_growth_v1_puppy);
+  record.mood = { value: { ...createDefaultEmotion(), energy: 0.11 }, at: Date.now() };
+  await p.evaluate((g) => localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(g)), record);
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const panel = p.getByRole("region", { name: "和桌宠互动" });
+  const frequency = p.getByLabel("自主动作频率");
+  const sprite = (action) => panel.locator("canvas[data-action=" + action + "]");
+  await frequency.selectOption("often");
+  await p.getByRole("switch", { name: "自主漫游" }).click();
+  // All delay jitter puts the tired puppy in its nap by this point.
+  await p.clock.runFor(7000);
+  await sprite("sleep").waitFor();
+  assert.equal(await panel.getByRole("status").innerText(), "累啦，先哄睡");
+  assert.ok(await panel.getByRole("button", { name: "哄睡" }).isEnabled());
+  await frequency.selectOption("off");
+  await sprite("idle").waitFor();
+  await room.getByTitle("骨头 × 1").click();
+  await sprite("walk").waitFor();
+  await p.clock.runFor(7000);
+  await sprite("idle").waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem("aeri_growth_v1_puppy")), JSON.stringify(record));
+});

@@ -31,18 +31,17 @@ export default function Companion() {
   const sleeping = state === "SLEEPING";
   const busy = !canInteract(state);
   const tired = needsRest(emotion.energy);
+  // A room nap is only a preview. Keep the real care prompt visible until
+  // the user tucks the pet in or it has enough energy to play again.
+  const preview = trip.action === "sleep" ? "打盹预览" : trip.action ? CLIPS[trip.action].label : "陪伴中";
   const status =
     state === "DRAGGED"
       ? "移动中"
-      : trip.action
-        ? trip.action === "sleep"
-          ? "窝里打盹"
-          : CLIPS[trip.action].label
-        : action === "idle"
-          ? tired
-            ? "累啦，先哄睡"
-            : "陪伴中"
-          : CLIPS[action].label;
+      : action !== "idle"
+        ? CLIPS[action].label
+        : tired
+          ? "累啦，先哄睡"
+          : preview;
   const buttons: Gesture[] = ["pat", "play", sleeping ? "wake" : "sleep"];
   async function touch(gesture: Gesture) {
     setError(false);
