@@ -1,0 +1,55 @@
+.view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.petal {
+  animation: drift 8.4s infinite;
+}
+@keyframes drift {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+    animation-timing-function: steps(5);
+  }
+  10% {
+    transform: translate(5px, 4px);
+    opacity: 1;
+    animation-timing-function: steps(12);
+  }
+  32% {
+    transform: translate(17px, 12px);
+    animation-timing-function: steps(8);
+  }
+  52% {
+    transform: translate(13px, 20px);
+    animation-timing-function: steps(13);
+  }
+  76% {
+    transform: translate(26px, 28px);
+    opacity: 1;
+    animation-timing-function: steps(7);
+  }
+  95%,
+  100% {
+    transform: translate(33px, 38px);
+    opacity: 0;
+  }
+}
+
+.star {
+  animation: flicker 7.6s steps(5) infinite;
+}
+@keyframes flicker {
+  0%,
+  32%,
+  100% {
+    opacity: 0;
+  }
+  13% {
+    opacity: 1;
+  }
+}

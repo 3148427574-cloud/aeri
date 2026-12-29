@@ -5,6 +5,7 @@ import { companion } from "../../systems/companion/growth";
 import { keepsakes } from "../../systems/companion/wishes";
 import Keepsake from "../pet/Keepsake";
 import Icon from "./Icon";
+import { WindowView } from "./WindowView";
 import s from "./Room.module.css";
 
 type VisitProps = { onVisit: (index: number) => void };
@@ -35,6 +36,7 @@ function Room({ onVisit }: VisitProps) {
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
     <div className={s.room} data-lit={lit} role="group" aria-label="宠物的家">
+      <WindowView night={night} />
       <button
         type="button"
         className={s.lamp}
