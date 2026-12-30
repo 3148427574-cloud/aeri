@@ -1,3 +1,4 @@
+mod companions;
 mod context;
 mod desktop;
 mod preferences;
@@ -215,10 +216,20 @@ pub fn run() {
         ))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(window.label(), "settings" | "chat") {
+                if let Some(pet) = companions::pet_label(window.label()) {
+                    use tauri::Emitter;
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = window.emit_to("main", "flock-home", pet);
+                } else if matches!(window.label(), "settings" | "chat") {
                     api.prevent_close();
                     let _ = window.hide();
                 } else if window.label() == "main" {
+                    for (label, host) in window.app_handle().webview_windows() {
+                        if companions::pet_label(&label).is_some() {
+                            let _ = host.destroy();
+                        }
+                    }
                     window.app_handle().exit(0);
                 }
             }
@@ -236,6 +247,9 @@ pub fn run() {
             step_pet_window,
             desktop::get_desktop_scene,
             desktop::move_pet_window,
+            companions::sync_companion_windows,
+            companions::move_companion_window,
+            companions::companion_passthrough,
             scan_serial_ports,
             connect_serial,
             disconnect_serial,

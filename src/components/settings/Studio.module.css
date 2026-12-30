@@ -479,3 +479,38 @@
  .scene:has([data-piece]) .prev{left:3px}
  .scene:has([data-piece]) .next{right:3px}
 }
+
+.flock {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 2px 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 12px;
+}
+.flock button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  font-weight: 550;
+}
+.flock button:hover { border-color: var(--deep); }
+.flock button[aria-pressed=true] {
+  background: var(--wash);
+  color: var(--deep);
+  border-color: color-mix(in srgb, var(--accent) 54%, var(--line));
+}
+.flock img { object-fit: contain; image-rendering: pixelated; }
+.flock button[aria-pressed=false] img { opacity: .6; }
+.flock span { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 740px) {
+  .flock { gap: 5px; }
+  .flock button { flex: 1; padding: 4px 2px; gap: 3px; white-space: nowrap; }
+  .flock span { flex-basis: 100%; text-align: right; }
+}

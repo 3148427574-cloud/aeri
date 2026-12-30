@@ -266,3 +266,29 @@ body,
   transition: none;
 }
 .pet-body[data-dragging=true] .pet-name { visibility: hidden; }
+
+.companion-area { position: absolute; translate: -50% -50%; }
+.companion-home {
+  position: absolute;
+  top: -10px;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: var(--glass-bg);
+  font: 15px/18px var(--font-main);
+  cursor: pointer;
+  visibility: hidden;
+}
+.companion-area:hover .companion-home { visibility: visible; }
+.companion-home:hover { color: var(--accent); }
+.flock-heart {
+  position: absolute;
+  filter: drop-shadow(0 1px 1px #ffffff99);
+  animation: flock-float 1.1s steps(2,end) infinite;
+}
+@media (prefers-reduced-motion: reduce) { .flock-heart { display: none; } }
+@keyframes flock-float { 50% { translate: 0 -3px; } }

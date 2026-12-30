@@ -30,6 +30,8 @@ const defaults = {
   roam: true,
   windowPerch: true,
   cursorReaction: true,
+  multiPet: false,
+  petsAtHome: [] as Pet[],
   doubleTap: true,
   growthInChat: false,
   growthNotes: true,

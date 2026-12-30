@@ -1,3 +1,5 @@
+import { guest } from "../../tauri/flock";
+import { patGuest } from "../../stores/useGrowthStore";
 import type { Drag } from "../../tauri/ecosystem";
 import { useEffect, useRef, type PointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,7 +9,12 @@ import { usePetStore } from "../../stores/usePetStore";
 import { doubleTapMs, isDrag } from "../../systems/companion/interaction";
 import { openSettings, desktop } from "../../tauri/windows";
 
-function chat() {
+function tap() {
+  if (guest) {
+    patGuest(guest);
+    usePetStore.getState().playAnimation(guest === "puppy" || guest === "cat" ? "wag_tail" : "happy");
+    return;
+  }
   const store = useChatStore.getState();
   if (store.isStreaming) return;
   const pet = usePetStore.getState();
@@ -33,7 +40,7 @@ export default function DragLayer({ drag, finish }: { drag: Drag; finish: () => 
   const dragging = useRef(false);
   const end = useRef(finish);
   end.current = finish;
-  const doubleTap = useSettingsStore((s) => s.doubleTap);
+  const doubleTap = useSettingsStore((s) => !guest && s.doubleTap);
   const down = useRef<Press | null>(null);
   const pending = useRef<number | null>(null);
   const cancel = () => {
@@ -79,14 +86,14 @@ export default function DragLayer({ drag, finish }: { drag: Drag; finish: () => 
     }
     if (isDrag(down.current, e)) return cancel();
     down.current = null;
-    if (!doubleTap) return chat();
+    if (!doubleTap) return tap();
     if (pending.current !== null) {
       cancel();
       usePetStore.getState().interact("pat");
     } else {
       pending.current = window.setTimeout(() => {
         pending.current = null;
-        if (!down.current) chat();
+        if (!down.current) tap();
       }, doubleTapMs);
     }
   }
@@ -95,7 +102,7 @@ export default function DragLayer({ drag, finish }: { drag: Drag; finish: () => 
     <button
       type="button"
       className="pet-touch"
-      aria-label={doubleTap ? "单击聊天，双击摸摸，拖动移动桌宠" : "单击聊天，拖动移动桌宠"}
+      aria-label={guest ? "单击摸摸，拖动移动同伴" : doubleTap ? "单击聊天，双击摸摸，拖动移动桌宠" : "单击聊天，拖动移动桌宠"}
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0 || e.ctrlKey) return;
         const { pointerId, screenX, screenY, clientY } = e;
@@ -109,12 +116,12 @@ export default function DragLayer({ drag, finish }: { drag: Drag; finish: () => 
         if (down.current) cancel();
       }}
       onClick={(event) => {
-        if (event.detail === 0) chat();
+        if (event.detail === 0) tap();
       }}
       onContextMenu={(event) => {
         cancel();
         event.preventDefault();
-        openSettings();
+        if (!guest) openSettings();
       }}
     />
   );

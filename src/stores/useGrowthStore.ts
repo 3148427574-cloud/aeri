@@ -5,13 +5,13 @@ import { grow, isGrowth, newGrowth, type Growth, type Kind } from "../systems/co
 import type { EmotionState } from "../systems/emotion/types";
 
 const key = (pet: Pet) => "aeri_growth_v1_" + pet;
-type Interaction = { kind: Kind; at: number; mood?: EmotionState };
+type Interaction = { guest?: boolean; kind: Kind; at: number; mood?: EmotionState };
 type Slot = { data: Growth; error: boolean; pending?: Interaction[] };
 
-function record(pet: Pet, previous: Growth, { kind, at, mood }: Interaction): Growth {
+function record(pet: Pet, previous: Growth, { kind, at, mood, guest }: Interaction): Growth {
   return {
     ...grow(previous, kind, at, mood),
-    wish: fulfillWish(pet, previous, kind, at),
+    wish: guest ? previous.wish : fulfillWish(pet, previous, kind, at),
   };
 }
 
@@ -32,7 +32,7 @@ function load(pet: Pet, pending: Interaction[] = []): Growth {
     merged.recent = [...data.recent, { kind: event.kind, at: event.at }]
       .sort((a, b) => b.at - a.at)
       .slice(0, merged.recent.length);
-    if (localDay(event.at) === localDay(latest)) merged.wish = fulfillWish(pet, data, event.kind, event.at);
+    if (!event.guest && localDay(event.at) === localDay(latest)) merged.wish = fulfillWish(pet, data, event.kind, event.at);
     return merged;
   }, saved);
 }
@@ -60,7 +60,15 @@ export function syncGrowth(changed: string | null) {
 
 // A chat response can finish in a second window while the user touches the pet.
 export function remember(pet: Pet, kind: Kind, mood?: EmotionState) {
-  const event = { kind, at: Date.now(), mood };
+  saveInteraction(pet, { kind, at: Date.now(), mood });
+}
+
+// A guest pat counts toward growth without creating or claiming today's wish.
+export function patGuest(pet: Pet) {
+  saveInteraction(pet, { kind: "pat", at: Date.now(), guest: true });
+}
+
+function saveInteraction(pet: Pet, event: Interaction) {
   const save = () => {
     const slot = useGrowthStore.getState()[pet];
     let data: Growth | undefined;

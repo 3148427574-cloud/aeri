@@ -1,3 +1,6 @@
+import { guest } from "../../tauri/flock";
+import { species } from "../../systems/companion/growth";
+import type { Step } from "../../systems/ecosystem/flock";
 import { useLayoutEffect, useRef } from "react";
 import { usePetStore } from "../../stores/usePetStore";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -26,21 +29,24 @@ function PerchedSprite({ pet, name, clip, frame, pose, guide }: Sprite) {
   );
 }
 
-export default function PetCanvas({ pose, guide }: Surface) {
+export default function PetCanvas({ pose, guide, step }: Surface & { step?: Step }) {
   const reduce = useReducedMotion();
-  const frame = usePetStore((s) => (reduce ? 0 : s.currentFrameIndex));
-  const clip = usePetStore((s) => s.currentClipName);
-  const direction = usePetStore((s) => s.facingDirection);
+  const frame = usePetStore((s) => (reduce ? 0 : step?.frame ?? s.currentFrameIndex));
+  const clip = usePetStore((s) => step?.action ?? s.currentClipName);
+  const direction = usePetStore((s) => step?.facing ?? s.facingDirection);
   const state = usePetStore((s) => s.currentState);
   const { petName, petAvatar, customPet } = useProfileStore();
-  const { size, opacity, showName } = useSettingsStore();
-  const facing = clip === "sleep" ? 1 : direction;
+  const { size: preferred, opacity, showName } = useSettingsStore();
+  const size = guest ? Math.min(preferred, 110) : preferred;
+  const body = size * 0.72;
+  const scale = step ? Math.min(1, step.sizeLimit / body) : 1;
+  const facing = !step && clip === "sleep" ? 1 : direction;
   const sprite = useRef<HTMLDivElement>(null);
   const previous = useRef(facing);
   useLayoutEffect(() => {
     const from = previous.current;
     previous.current = facing;
-    if (from === facing || reduce || state !== "IDLE" || clip === "walk") return;
+    if (from === facing || step || reduce || state !== "IDLE" || clip === "walk") return;
     // Dip one pixel into a discrete turn. Never interpolate through a squashed face.
     const turn = sprite.current?.animate([
       { transform: "scaleX(" + from + ")", easing: "steps(1,end)" },
@@ -53,12 +59,20 @@ export default function PetCanvas({ pose, guide }: Surface) {
   return (
     <div className="pet-body" data-pose={active} data-dragging={state === "DRAGGED"}
       style={{ width: size * 0.72, height: size * 0.72, opacity: opacity / 100 }}>
-      {showName && <span className="pet-name">{petName}</span>}
-      <div ref={sprite} style={{ transform: "scaleX(" + facing + ")" }}>
-        {petAvatar === "custom" && customPet ? (
+      {step?.heart && !reduce && (
+        <svg className="flock-heart" aria-hidden="true" width="14" height="12" viewBox="0 0 14 12"
+          style={{ left: body / 2 + step.heart - 7, bottom: body * scale + 14 }} shapeRendering="crispEdges">
+          <path fill="#ae3956" d="M1 1h5v2h2V1h5v2h1v4h-2v2h-2v2H8v1H6v-1H4V9H2V7H0V3h1z" />
+          <path fill="#ff7790" d="M2 2h3v2h4V2h3v4h-2v2H8v2H6V8H4V6H2z" />
+          <path fill="#fff3e9" d="M3 3h2v2H3z" />
+        </svg>
+      )}
+      {!guest && showName && <span className="pet-name">{petName}</span>}
+      <div ref={sprite} style={{ transform: "scaleX(" + facing + ")", scale: scale < 1 ? scale : undefined, transformOrigin: "center bottom" }}>
+        {!guest && petAvatar === "custom" && customPet ? (
           <img src={customPet} data-motion={clip} alt={petName} draggable={false} />
         ) : (
-          <PerchedSprite pet={petId(petAvatar)} name={petName} clip={clip} frame={frame}
+          <PerchedSprite pet={guest ?? petId(petAvatar)} name={guest ? species[guest] : petName} clip={clip} frame={frame}
             pose={active} guide={state === "DRAGGED" ? guide : undefined} />
         )}
       </div>

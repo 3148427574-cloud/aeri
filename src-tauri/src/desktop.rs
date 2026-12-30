@@ -104,6 +104,11 @@ fn visible(windows: &[(u32, Rect)], screen: Rect) -> Vec<Ledge> {
     result
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn external_owner(pid: u32) -> bool {
+    pid != std::process::id()
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{Point, Rect};
@@ -156,7 +161,7 @@ mod mac {
 
     unsafe fn geometry(dict: Ref) -> Option<(u32, Rect)> {
         if number(dict, kCGWindowLayer)? != 0.0
-            || number(dict, kCGWindowOwnerPID)? as u32 == std::process::id()
+            || !super::external_owner(number(dict, kCGWindowOwnerPID)? as u32)
             || number(dict, kCGWindowAlpha).unwrap_or(1.0) <= 0.0
         {
             return None;
@@ -218,8 +223,8 @@ pub fn get_desktop_scene(
     include_ledges: Option<bool>,
     include_cursor: Option<bool>,
 ) -> Result<Scene, String> {
-    if window.label() != "main" {
-        return Err("main window only".into());
+    if window.label() != "main" && crate::companions::pet_label(window.label()).is_none() {
+        return Err("pet windows only".into());
     }
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
@@ -296,6 +301,10 @@ pub fn move_pet_window(window: Window, x: i32, y: i32) -> Result<(), String> {
     if window.label() != "main" {
         return Err("main window only".into());
     }
+    move_clamped(window, x, y)
+}
+
+pub fn move_clamped(window: Window, x: i32, y: i32) -> Result<(), String> {
     let monitors = window.available_monitors().map_err(|e| e.to_string())?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let size = window
@@ -314,6 +323,59 @@ pub fn move_pet_window(window: Window, x: i32, y: i32) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+fn slot(screen: Rect, main: Point, occupied: &[(i32, i32)]) -> Point {
+    // Start close enough to meet. Search in both directions near screen edges.
+    (1..=5)
+        .flat_map(|i| [i, -i])
+        .map(|i| {
+            nearest(
+                Point {
+                    x: main.x + i * 106 - 74,
+                    y: main.y - 110,
+                },
+                148,
+                148,
+                [screen].into_iter(),
+            )
+            .unwrap()
+        })
+        .max_by_key(|p| {
+            let x = p.x + 74;
+            let space = occupied
+                .iter()
+                .filter(|(_, y)| (p.y + 110).abs_diff(*y) < 85)
+                .map(|(other, _)| x.abs_diff(*other))
+                .min()
+                .unwrap_or(u32::MAX);
+            (
+                space.min(x.abs_diff(main.x)).min(95),
+                std::cmp::Reverse(x.abs_diff(main.x)),
+            )
+        })
+        .unwrap()
+}
+
+pub fn spawn(window: &Window, occupied: &[(i32, i32)]) -> Result<(i32, i32), String> {
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let pos = window
+        .outer_position()
+        .map_err(|e| e.to_string())?
+        .to_logical::<i32>(scale);
+    let m = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No monitor")?;
+    let p = slot(
+        area(&m),
+        Point {
+            x: pos.x + 130,
+            y: pos.y + 220,
+        },
+        occupied,
+    );
+    Ok((p.x, p.y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +385,34 @@ mod tests {
         right: 1000,
         bottom: 800,
     };
+
+    #[test]
+    fn own_process_is_neither_ledge_nor_obstacle() {
+        assert!(!external_owner(std::process::id()));
+        assert!(external_owner(std::process::id().wrapping_add(1)));
+    }
+
+    #[test]
+    fn companion_slots_avoid_each_other_and_stay_on_screen() {
+        let mut used = vec![];
+        for _ in 0..4 {
+            let p = slot(SCREEN, Point { x: 130, y: 780 }, &used);
+            assert!((0..=852).contains(&p.x));
+            assert_eq!(p.y, 652);
+            assert!(used.iter().all(|(x, _)| x.abs_diff(p.x + 74) >= 95));
+            used.push((p.x + 74, p.y + 110));
+        }
+        let p = nearest(
+            Point {
+                x: i32::MIN,
+                y: i32::MAX,
+            },
+            148,
+            148,
+            [SCREEN].into_iter(),
+        );
+        assert_eq!(p, Some(Point { x: 0, y: 652 }));
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

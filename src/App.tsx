@@ -1,3 +1,7 @@
+import { advance, start } from "./systems/animation/controller";
+import type { Pet } from "./systems/animation/animations";
+import { guest, sendHome } from "./tauri/flock";
+import { roster } from "./systems/ecosystem/flock";
 import { useEffect, useRef, useState } from "react";
 import { ecosystem, initial } from "./tauri/ecosystem";
 import { chatBusy } from "./tauri/motion";
@@ -35,9 +39,62 @@ export default function App() {
   }, [accent, night]);
 
   useEffect(syncWindows, []);
+  if (guest) return <CompanionWindow id={guest} />;
   if (role === "chat") return <StandaloneChatWindow />;
   if (role === "main") return <PetMainWindowView />;
   return <Studio />;
+}
+
+function CompanionWindow({ id }: { id: Pet }) {
+  const main = useProfileStore(s => s.petAvatar);
+  const active = useSettingsStore(s => roster(main, s.multiPet, s.petsAtHome).includes(id));
+  // Hidden webviews stay reusable but own no clocks, scene polling or event streams.
+  return !desktop || active ? <GuestView id={id} /> : null;
+}
+
+function GuestView({ id }: { id: Pet }) {
+  const body = useSettingsStore(s => Math.min(s.size, 110) * 0.72);
+  const hovering = useRef(false);
+  const eco = useRef<ReturnType<typeof ecosystem> | null>(null);
+  const [view, setView] = useState(initial);
+
+  useEffect(() => {
+    usePetStore.setState(start());
+    const world = ecosystem(hovering, setView);
+    eco.current = world;
+    let last = performance.now();
+    let timer: number;
+    function tick() {
+      const now = performance.now();
+      const dt = Math.min(now - last, 200);
+      last = now;
+      const pet = usePetStore.getState();
+      const active = world.tick(dt);
+      // Keep the local atlas clock separate from growth, water and idle behaviour.
+      if (!active || pet.currentClipName !== "idle") {
+        usePetStore.setState(advance(usePetStore.getState(), id, dt));
+      }
+      timer = window.setTimeout(tick, active || pet.currentClipName !== "idle" ? 33 : 100);
+    }
+    tick();
+    return () => {
+      clearTimeout(timer);
+      world.stop();
+      eco.current = null;
+    };
+  }, [id]);
+
+  return (
+    <div className="pet-area companion-area" style={{ width: body + 12, height: body + 12,
+      left: 74 + view.offsetX, top: 110 + view.offsetY - body / 2 }}
+      onPointerEnter={() => { hovering.current = true; }}
+      onPointerLeave={() => { hovering.current = false; }}>
+      <PetCanvas pose={view.pose} guide={view.guide} step={view.step} />
+      <DragLayer drag={(x, y) => eco.current?.drag(x, y) ?? false} finish={() => eco.current?.release()} />
+      <button className="companion-home" title="送回小屋" aria-label="送回小屋"
+        onClick={() => sendHome(id)}>×</button>
+    </div>
+  );
 }
 
 function PetMainWindowView() {
@@ -140,7 +197,7 @@ function PetMainWindowView() {
           }}
         >
           <div className="pet-area" style={{ width: size * 0.72 + 16, height: size * 0.72 + 16 }}>
-            <PetCanvas pose={view.pose} guide={view.guide} />
+            <PetCanvas pose={view.pose} guide={view.guide} step={view.step} />
             <DragLayer drag={(x, y) => eco.current?.drag(x, y) ?? false} finish={() => eco.current?.release()} />
           </div>
           <div className={"toolbar" + (showInput ? " is-active" : "")}

@@ -1,3 +1,4 @@
+import { guest } from "./flock";
 import { syncDecor } from "../stores/useDecorStore";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useAudioStore } from "../stores/useAudioStore";
@@ -49,6 +50,7 @@ export function syncWindows() {
   ];
   const rehydrate = (e: StorageEvent) => {
     syncGrowth(e.key);
+    if (guest && e.key !== "aeri_preferences" && e.key !== "aeri_user_profile") return;
     syncPresence(e.key);
     syncDecor(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
@@ -56,6 +58,7 @@ export function syncWindows() {
   };
   window.addEventListener("storage", rehydrate);
 
+  if (guest) return () => window.removeEventListener("storage", rehydrate);
   const settings = useSettingsStore.getState();
   useWaterStore.getState().setConfig(settings.water);
   const unsubscribe = useSettingsStore.subscribe(({ water }, prev) => {

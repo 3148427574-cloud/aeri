@@ -1,3 +1,7 @@
+import { avatars } from "../pet/avatars";
+import { pets } from "../../systems/animation/animations";
+import { companions, roster } from "../../systems/ecosystem/flock";
+import s from "./Studio.module.css";
 import Presence from "./Presence";
 import { useProfileStore } from "../../stores/useProfileStore";
 import Growth from "./Growth";
@@ -15,13 +19,16 @@ export default function Behavior() {
     roam,
     windowPerch,
     cursorReaction,
+    multiPet,
+    petsAtHome,
     doubleTap,
     bubbleSeconds,
     sensitivity,
     showName,
     update,
   } = useSettingsStore();
-  const { petName } = useProfileStore();
+  const { petName, petAvatar } = useProfileStore();
+  const guests = roster(petAvatar, multiPet, petsAtHome);
   return (
     <>
       <Companion />
@@ -52,6 +59,26 @@ export default function Behavior() {
           value={cursorReaction}
           change={(cursorReaction) => update({ cursorReaction })}
         />
+        <Toggle
+          title="多宠同屏"
+          hint="让其他伙伴一起到桌面上追逐、玩耍和依偎，专注时保持安静"
+          value={multiPet}
+          change={(enabled) => update({ multiPet: enabled,
+            petsAtHome: enabled && !roster(petAvatar, true, petsAtHome).length ? [] : petsAtHome })}
+        />
+        {multiPet && (
+          <div className={s.flock} role="group" aria-label="同伴点选">
+            {companions(petAvatar, pets).map(id => {
+              const avatar = avatars.find(a => a.id === id)!;
+              const active = guests.includes(id);
+              return <button key={id} type="button" aria-pressed={active}
+                onClick={() => update({ petsAtHome: active ? [...petsAtHome, id] : petsAtHome.filter(p => p !== id) })}>
+                <img width="22" height="22" alt="" src={avatar.image} />{avatar.label}
+              </button>;
+            })}
+            <span aria-live="polite">已出场 {guests.length + 1} / 5</span>
+          </div>
+        )}
         <Row title="自主动作频率" hint="关闭后仍可手动互动">
           <select
             aria-label="自主动作频率"
