@@ -4,6 +4,7 @@ import { useChatStore } from "../stores/useChatStore";
 import { useHardwareStore } from "../stores/useHardwareStore";
 import { useMemoryStore } from "../stores/useMemoryStore";
 import { useProfileStore } from "../stores/useProfileStore";
+import { syncPresence } from "../stores/usePresenceStore";
 import { syncGrowth } from "../stores/useGrowthStore";
 import { listenPetSwitch, usePetStore } from "../stores/usePetStore";
 import { useWaterStore } from "../stores/useWaterStore";
@@ -47,6 +48,7 @@ export function syncWindows() {
   ];
   const rehydrate = (e: StorageEvent) => {
     syncGrowth(e.key);
+    syncPresence(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();
   };

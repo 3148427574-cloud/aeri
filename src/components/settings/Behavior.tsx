@@ -1,3 +1,4 @@
+import Presence from "./Presence";
 import { useProfileStore } from "../../stores/useProfileStore";
 import Growth from "./Growth";
 import { useMemoryStore } from "../../stores/useMemoryStore";
@@ -23,6 +24,7 @@ export default function Behavior() {
     <>
       <Companion />
       <Growth />
+      <Presence />
       <Group title="桌面互动">
         <Toggle
           title="双击摸摸"

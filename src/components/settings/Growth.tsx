@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
+import { usePresenceStore } from "../../stores/usePresenceStore";
+import type { Entry } from "../../systems/companion/presence";
+import { keepsakes } from "../../systems/companion/wishes";
+import type { Pet } from "../../systems/animation/animations";
 import { useGrowthStore } from "../../stores/useGrowthStore";
 import {
   companion,
@@ -63,11 +67,19 @@ const phrases = {
   wake: "你叫醒了我，我伸了个懒腰。",
   chat: "我们聊了会儿天。",
 };
-function line(m: Moment) {
+function line(m: Moment | Entry, pet: Pet) {
+  const text =
+    m.kind === "focus"
+      ? (m.complete ? "一起专注了 " : "一起安静待了 ") + m.minutes + " 分钟。"
+      : m.kind === "invite"
+        ? "你回应了我的「" + keepsakes[pet][m.item] + "」邀请。"
+        : m.kind === "return"
+          ? "隔了 " + m.days + " 天，我们又见面啦。"
+          : phrases[m.kind];
   return (
     <>
       <time dateTime={new Date(m.at).toISOString()}>{time(m.at)}</time>
-      {phrases[m.kind]}
+      {text}
     </>
   );
 }
@@ -78,6 +90,9 @@ export default function Growth() {
   const slot = useGrowthStore((state) => pet && state[pet]);
   const [open, setOpen] = useState(false);
   const g = slot?.data;
+  const presence = usePresenceStore((s) => pet && s.diaries[pet]);
+  const diary = presence?.data;
+  const recent = [...(g?.recent ?? []), ...(diary?.entries ?? [])].sort((a, b) => b.at - a.at);
   const { rank, seed, trait, title } = pet && g ? personality(pet, g) : { rank: 0 };
   const target = thresholds[rank + 1];
   return (
@@ -137,7 +152,7 @@ export default function Growth() {
           <button className={s.latest} aria-expanded={open} onClick={() => setOpen(!open)}>
             <Icon name="memory" size={17} />
             <span>
-              {open ? "相处记录" : g.recent.length ? line(g.recent[0]) : "摸摸我的头，写下第一段回忆吧。"}
+              {open ? "相处记录" : recent.length ? line(recent[0], pet) : "摸摸我的头，写下第一段回忆吧。"}
             </span>
             <strong>{open ? "收起" : "翻看手账"}</strong>
             <Icon name="right" size={15} />
@@ -167,6 +182,11 @@ export default function Growth() {
                     {labels[k]} <b>{g.counts[k]}</b>
                   </span>
                 ))}
+                {!!diary?.sessions && (
+                  <span>
+                    专注 <b>{diary.sessions}</b> 次 · {diary.minutes} 分钟
+                  </span>
+                )}
               </div>
               <Collection pet={pet} growth={g} />
               {!!g.notes?.length && (
@@ -185,18 +205,19 @@ export default function Growth() {
                   </div>
                 </>
               )}
-              {g.recent.length > 0 && (
+              {recent.length > 0 && (
                 <>
                   <h3>最近的互动</h3>
                   <ol>
-                    {g.recent.map((m, i) => (
-                      <li key={i}>{line(m)}</li>
+                    {recent.map((m, i) => (
+                      <li key={i}>{line(m, pet)}</li>
                     ))}
                   </ol>
                 </>
               )}
             </div>
           )}
+          {presence?.error && <p role="alert">陪伴记录暂时无法保存，原有手账仍保留。</p>}
           {slot.error && <p role="alert">本机存档无法读写，新的互动暂时只保存在这个窗口中。</p>}
         </div>
       )}

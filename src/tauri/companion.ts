@@ -2,12 +2,15 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { isGesture, type Gesture } from "../systems/companion/interaction";
+import { usePresenceStore, changeFocus, ownFocus } from "../stores/usePresenceStore";
+import { durations } from "../systems/companion/presence";
 import { desktop, role } from "./windows";
 
 // The desktop owns the clock. Mirror only the fields needed by the studio.
 function status() {
   const { emotion, currentState, currentClipName, interactionId } = usePetStore.getState();
   return {
+    focus: usePresenceStore.getState().focus,
     avatar: useProfileStore.getState().petAvatar,
     emotion,
     currentState,
@@ -28,6 +31,14 @@ export async function requestInteraction(gesture: Gesture) {
   else browser?.postMessage(touch);
 }
 
+export async function requestFocus(minutes: number) {
+  const command = { avatar: useProfileStore.getState().petAvatar, minutes };
+  if (role === "main") return changeFocus(minutes);
+  if (desktop) return emitTo("main", "pet-touch", command);
+  if (standalone()) changeFocus(minutes);
+  else browser?.postMessage(command);
+}
+
 export function syncCompanion() {
   if (role !== "settings" && role !== "main") return;
   const channel =
@@ -36,6 +47,8 @@ export function syncCompanion() {
   let off: Promise<() => void> | undefined;
   let stop: (() => void) | undefined;
   let timer: number | undefined;
+  let stopFocus: (() => void) | undefined;
+  const release = ownFocus(() => role === "main" || (!desktop && standalone()));
 
   if (role === "main") {
     function publish() {
@@ -44,12 +57,18 @@ export function syncCompanion() {
     }
     function receive(value: unknown) {
       if (value === "sync") return publish();
-      if (!value || typeof value !== "object" || !("gesture" in value) || !("avatar" in value)) return;
-      if (isGesture(value.gesture) && value.avatar === useProfileStore.getState().petAvatar)
-        usePetStore.getState().interact(value.gesture);
+      if (!value || typeof value !== "object" || !("avatar" in value)) return;
+      if (value.avatar !== useProfileStore.getState().petAvatar) return;
+      if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))
+        return changeFocus(Number(value.minutes));
+      if (!("gesture" in value)) return;
+      if (isGesture(value.gesture)) usePetStore.getState().interact(value.gesture);
     }
     if (desktop) off = listen("pet-touch", ({ payload }) => receive(payload));
     else if (channel) channel.onmessage = ({ data }) => receive(data);
+    stopFocus = usePresenceStore.subscribe((s, prev) => {
+      if (s.focus !== prev.focus) publish();
+    });
     stop = usePetStore.subscribe((s, prev) => {
       if (
         s.currentClipName !== prev.currentClipName ||
@@ -62,9 +81,10 @@ export function syncCompanion() {
     if (channel) timer = window.setInterval(publish, 1000);
     publish();
   } else {
-    function receive({ avatar, emotion, currentState, currentClipName, interactionId }: Status) {
+    function receive({ avatar, focus, emotion, currentState, currentClipName, interactionId }: Status) {
       if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
+      usePresenceStore.setState({ focus });
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
     }
     if (desktop) {
@@ -85,6 +105,8 @@ export function syncCompanion() {
   }
   return () => {
     stop?.();
+    stopFocus?.();
+    release?.();
     if (off) void off.then((fn) => fn());
     clearInterval(timer);
     channel?.close();

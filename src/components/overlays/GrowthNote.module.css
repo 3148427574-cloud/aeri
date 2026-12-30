@@ -6,7 +6,7 @@
   color: #704423;
   margin: 0 auto;
   background: transparent;
-  max-width: 224px;
+  max-width: 212px;
   padding: 0;
   font: 550 12px/1.55 var(--font-main);
   text-align: left;
@@ -15,15 +15,15 @@
   animation: note 200ms ease-out both;
 }
 /* Clip the paper inside the button so the shadow extends past the fold. */
-.note span {
+.paper {
   display: block;
   position: relative;
-  padding: 8px 15px 8px 11px;
+  padding: 6px 15px 6px 11px;
   background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--edge);
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
-.note span::before {
+.paper::before {
   content: "";
   position: absolute;
   top: 0;
@@ -33,7 +33,7 @@
   background: var(--fold);
   box-shadow: -1px 1px var(--edge);
 }
-.note span::after {
+.paper::after {
   content: "";
   display: block;
   margin-top: 2px;
@@ -46,7 +46,7 @@
   color: #ffe5bb;
   filter: drop-shadow(0 3px 8px rgba(8, 10, 22, 0.42));
 }
-.note:focus-visible span {
+.words:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 @keyframes note {
@@ -64,4 +64,67 @@
 .note svg {
   vertical-align: -3px;
   margin-right: 4px;
+}
+
+.words,
+.reply,
+.clock {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+.words {
+  display: block;
+  padding: 0;
+  background: none;
+  text-align: left;
+  text-wrap: pretty;
+}
+.reply {
+  display: block;
+  margin: 3px auto 0;
+  padding: 2px 12px;
+  line-height: 18px;
+  font-size: 11px;
+  border-radius: 12px;
+  background: var(--fold);
+}
+.reply:hover,
+.clock:hover {
+  filter: brightness(1.07);
+}
+.clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 22px;
+  width: 74px;
+  padding: 0;
+  color: #6b482f;
+  border: 1px solid #dbbd92;
+  border-radius: 13px;
+  background: #fff9e9ec;
+  box-shadow: 0 2px 5px #65321219;
+  font: 600 12px/1 var(--font-main);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-night="true"] .clock {
+  background: #292d43ed;
+  color: #ffe5bb;
+  border-color: #686886;
+}
+.note[data-signal="gift"] .paper::after {
+  display: none;
+}
+.note .reply {
+  padding: 1px 12px;
+  border: 1px solid transparent;
+  margin-top: 5px;
+}
+:root[data-night="true"] .note .reply {
+  background: #d5963833;
+  border-color: #d5963859;
+  color: #ffe5bb;
 }

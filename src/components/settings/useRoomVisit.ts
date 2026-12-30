@@ -13,6 +13,7 @@ import {
   type Trip,
 } from "../../systems/companion/room";
 import { growthOf } from "../../stores/useGrowthStore";
+import { usePresenceStore } from "../../stores/usePresenceStore";
 import { usePetStore } from "../../stores/usePetStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 
@@ -25,7 +26,8 @@ export function useRoomVisit(avatar: string, enabled: boolean) {
   const actor = useRef<HTMLButtonElement>(null);
   const reduced = useReducedMotion();
   const frequency = useSettingsStore((s) => s.frequency);
-  const roam = useSettingsStore((s) => s.roam);
+  const focus = usePresenceStore(s=>!!s.focus);
+  const roam = useSettingsStore((s) => s.roam) && !focus;
   const night = useSettingsStore((s) => s.night);
   const layout = useSettingsStore((s) => readLayout(pet && s.layouts?.[pet]));
   const { stage, visible } = useStageVisibility();

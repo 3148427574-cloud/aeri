@@ -1,0 +1,178 @@
+import type { Action, Pet } from "../animation/animations";
+import type { EmotionState } from "../emotion/types";
+import type { Growth } from "./growth";
+import { keepsakes, localDay } from "./wishes.ts";
+
+export const minute = 60_000;
+export const durations = [15, 25, 45] as const;
+export type Focus = { pet: Pet; start: number; minutes: number };
+export type Entry = { at: number } & (
+  | { kind: "focus"; minutes: number; complete: boolean }
+  | { kind: "return"; days: number }
+  | { kind: "invite"; item: number }
+);
+export type Diary = {
+  seen?: number;
+  spokenAt?: number;
+  reunionDay?: number;
+  sessions: number;
+  minutes: number;
+  entries: Entry[];
+  day?: number;
+  signals: string[];
+};
+export const emptyDiary = (): Diary => ({ sessions: 0, minutes: 0, entries: [], signals: [] });
+
+export function recordEntry(diary: Diary, event: Entry): Diary {
+  const result = { ...diary, entries: [event, ...diary.entries].slice(0, 12) };
+  if (event.kind === "focus") {
+    result.sessions++;
+    result.minutes += event.minutes;
+  }
+  return result;
+}
+
+export function focusEntry(focus: Focus, now: number): Entry | undefined {
+  const minutes = Math.min(focus.minutes, Math.floor((now - focus.start) / minute));
+  if (minutes < 3) return;
+  const complete = minutes === focus.minutes;
+  return { kind: "focus", at: complete ? focus.start + minutes * minute : now, minutes, complete };
+}
+
+export function countdown(focus: Focus, now: number) {
+  const sec = Math.max(0, Math.ceil((focus.start + focus.minutes * minute - now) / 1000));
+  return [Math.floor(sec / 60), sec % 60].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+export function period(at: number) {
+  const h = new Date(at).getHours();
+  return h < 6 || h >= 22 ? "深夜" : h < 11 ? "早晨" : h < 18 ? "白天" : "傍晚";
+}
+
+// Count distinct local days, so a burst of taps cannot teach a whole routine.
+export function familiarTime(g: Growth, now: number, rest = false) {
+  const clock = (at: number) => {
+    const date = new Date(at);
+    return date.getHours() * 60 + date.getMinutes();
+  };
+  const days = new Set<number>();
+  for (const event of g.recent) {
+    const age = localDay(now) - localDay(event.at);
+    if (age <= 0 || age > 30 || (rest && event.kind !== "sleep")) continue;
+    const distance = Math.abs(clock(now) - clock(event.at));
+    if (Math.min(distance, 1440 - distance) <= 60) days.add(age);
+  }
+  return days.size >= 3;
+}
+
+const reunions = {
+  puppy: ["你来啦，尾巴先跟你打招呼。", "这几天，尾巴攒了好多劲。", "好久不见，来靠一靠吧。"],
+  cat: ["你来了，窗边刚好晒暖了。", "这几天打盹，有点想你。", "好久不见，窗边还留着你的座。"],
+  bunny: ["耳朵一动，就知道是你。", "回来啦，挨着我坐吧。", "好久不见，耳朵最先认出你。"],
+  panda: ["见到你，先伸个懒腰。", "好几天没见，一起伸个懒腰？", "给你留着最软的角落。"],
+  chick: ["啾，今天也一起呀。", "几天没见，给你跳两步。", "啾！好久不见，还是这里暖。"],
+};
+export type Signal = {
+  tag: string;
+  text: string;
+  action: Action;
+  item?: number;
+  gesture?: "play" | "pat" | "sleep";
+};
+
+export function reunion(pet: Pet, last: number | undefined, now: number): Signal | undefined {
+  if (!last || localDay(now) <= localDay(last)) return;
+  const hours = (now - last) / (60 * minute);
+  if (hours < 20) return;
+  const band = hours >= 168 ? 2 : hours >= 72 ? 1 : 0;
+  return {
+    tag: "return",
+    text: reunions[pet][band],
+    action: period(now) === "深夜" ? "wag_tail" : (["curious_look", "happy", "excited"] as const)[band],
+  };
+}
+
+const invitations = {
+  puppy: ["叼来飞盘啦，玩一会儿？", "骨头收好啦，摸摸我？", "铃铛一响，就想挨着你。"],
+  cat: ["毛线球滚过来啦，陪我扑一下？", "小鱼干分你一半，摸摸我？", "暖垫晒热了，陪我眯一会儿？"],
+  bunny: ["抱着胡萝卜，想听你夸夸我。", "蒲公英飞啦，一起追？", "蝴蝶结歪了，帮我顺顺毛？"],
+  panda: ["分你半根竹笋，摸摸我的头？", "饭团捏好了，过来靠一靠。", "竹枕凉凉的，陪我歇会儿？"],
+  chick: ["叼来颗瓜子，陪我蹦两下？", "羽毛飘起来啦，来接住它？", "蛋壳帽戴好啦，摸摸我？"],
+};
+
+export function invitation(pet: Pet, item: number): Signal {
+  const name: string = keepsakes[pet][item];
+  const gesture = ["暖垫", "竹枕"].includes(name)
+    ? "sleep"
+    : ["飞盘", "毛线球", "蒲公英", "瓜子", "羽毛"].includes(name)
+      ? "play"
+      : "pat";
+  return { tag: "gift", item, gesture, text: invitations[pet][item], action: "curious_look" };
+}
+
+const greetings = {
+  早晨: "早呀，一起伸个懒腰？",
+  白天: "忙里偷闲，来靠一靠。",
+  傍晚: "天色慢慢软下来了，歇歇肩膀吧。",
+  深夜: "夜深了，我在这儿安静陪你。",
+};
+
+export function suggest(
+  pet: Pet,
+  g: Growth,
+  diary: Diary,
+  mood: EmotionState,
+  now: number,
+  last: number,
+): Signal | undefined {
+  const day = localDay(now);
+  if (now - last < 18 * minute || (diary.day ?? 0) > day) return;
+  const sent = diary.day === day ? diary.signals : [];
+  if (sent.length >= 5) return;
+  const when = period(now);
+  const night = when === "深夜";
+  if (mood.energy <= 0.3 && !sent.includes("tired"))
+    return { tag: "tired", text: "眼皮打架啦，想眯一小会儿。", action: "stretch" };
+  if (!night && mood.joy >= 0.75 && !sent.includes("joy"))
+    return { tag: "joy", text: "心里甜甜的，再挨近一点。", action: "happy" };
+  const familiar = familiarTime(g, now);
+  if (!sent.includes(when) && (familiar || night || when === "早晨")) {
+    return {
+      tag: when,
+      text: familiarTime(g, now, true)
+        ? "平时这会儿，你常哄我睡觉呢。"
+        : familiar
+          ? "又是这个时候，真喜欢陪着你。"
+          : greetings[when],
+      action: "stretch",
+    };
+  }
+  if (night) return;
+  const unlocked = [0, 1, 2].filter((i) => g.wish?.counts[i]);
+  const invites = sent.filter((s) => s === "gift").length;
+  if (
+    when !== "早晨" &&
+    mood.energy > 0.3 &&
+    unlocked.length &&
+    invites < 2 &&
+    sent[sent.length - 1] !== "gift"
+  )
+    return invitation(pet, unlocked[(day + invites) % unlocked.length]);
+  if (g.points >= 6 && !sent.includes("memory")) {
+    const focus = diary.entries.find((e) => e.kind === "focus" && e.at <= now);
+    const past = g.recent.find((m) => localDay(m.at) < day);
+    const text =
+      focus?.kind === "focus"
+        ? "还记得一起专注的那" + focus.minutes + "分钟吗？"
+        : past &&
+          {
+            play: "还记得上次一起蹦蹦跳跳吗？",
+            pat: "还记得你摸我头时的温度。",
+            sleep: "上次你陪我睡的那一觉，真香。",
+            wake: "还记得上次你轻轻叫醒我。",
+            chat: "还记得上次我们聊天的时候。",
+          }[past.kind];
+    if (text) return { tag: "memory", text, action: "wag_tail" };
+  }
+  if (!sent.includes(when)) return { tag: when, text: greetings[when], action: "curious_look" };
+}

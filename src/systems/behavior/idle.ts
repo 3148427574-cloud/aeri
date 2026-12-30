@@ -1,3 +1,4 @@
+import { period } from "../companion/presence.ts";
 import { needsRest } from "../emotion/engine.ts";
 import { habitWeight, type Growth } from "../companion/growth.ts";
 import type { Action, Pet } from "../animation/animations";
@@ -22,7 +23,7 @@ const ACTION_WEIGHTS: ActionWeights[] = [
   { animation: "stretch", weights: { energy: -0.3, boredom: 0.2 } },
 ];
 
-type Habits = { pet: Pet; growth: Growth };
+type Habits = { pet: Pet; growth: Growth; now?: number };
 let lastAction = "";
 let interval = nextInterval();
 function nextInterval() {
@@ -44,7 +45,17 @@ export function pickBehavior(emotion: EmotionState, roll = Math.random(), habits
       (n, [key, weight]) => n + emotion[key as keyof EmotionState] * weight,
       0.18,
     );
-    return Math.max(0.04, score) * (habits ? habitWeight(habits.pet, habits.growth, animation) : 1);
+    let weight = Math.max(0.04, score) * (habits ? habitWeight(habits.pet, habits.growth, animation) : 1);
+    if (habits?.now) {
+      const when = period(habits.now);
+      if (when === "深夜") {
+        if (["walk", "excited", "bounce"].includes(animation)) weight *= 0.12;
+        if (animation === "sleep" || animation === "stretch") weight *= 4;
+      }
+      if (when === "早晨" && animation === "stretch") weight *= ["cat", "panda"].includes(habits.pet) ? 5 : 3;
+      if (when === "傍晚" && (animation === "stretch" || animation === "wag_tail")) weight *= 2;
+    }
+    return weight;
   });
   let ticket = roll * weights.reduce((sum, w) => sum + w, 0);
   const index = weights.findIndex((weight) => (ticket -= weight) < 0);

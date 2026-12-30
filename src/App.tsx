@@ -8,6 +8,7 @@ import { accents, useSettingsStore } from "./stores/useSettingsStore";
 import { canInteract } from "./systems/companion/interaction";
 import { growthOf } from "./stores/useGrowthStore";
 import { companion } from "./systems/companion/growth";
+import { changeFocus, usePresenceStore } from "./stores/usePresenceStore";
 import { tickBehavior } from "./systems/behavior/idle";
 import { useProfileStore } from "./stores/useProfileStore";
 import { petId } from "./systems/animation/animations";
@@ -53,6 +54,8 @@ function PetMainWindowView() {
   const bubbleGap = Math.max(8, size * headroom);
   const startup = useRef(false);
   const hovering = useRef(false);
+  const focus = usePresenceStore((s) => s.focus);
+  const canFocus = useProfileStore((s) => !!companion(s.petAvatar));
 
   useEffect(() => {
     if (desktop && !startup.current) {
@@ -78,7 +81,19 @@ function PetMainWindowView() {
         const pet = usePetStore.getState();
         const chat = useChatStore.getState();
         if (reduced.matches || pet.currentState !== "IDLE") continue;
-        const { roam, frequency, size } = useSettingsStore.getState();
+        const { roam, frequency, size, proactive } = useSettingsStore.getState();
+        if (usePresenceStore.getState().noteOpen) continue;
+        if (usePresenceStore.getState().focus) {
+          if (
+            frequency !== "off" &&
+            pet.idleTimer > 4 * 60_000 &&
+            !chat.showInput &&
+            !chat.currentReply &&
+            !chat.isStreaming
+          )
+            pet.playAnimation("curious_look", true);
+          continue;
+        }
         const { currentClipName: clip, facingDirection: direction } = pet;
         if (desktop && roam && !moving && !hovering.current && clip === "walk") {
           const id = petId(useProfileStore.getState().petAvatar);
@@ -99,7 +114,7 @@ function PetMainWindowView() {
         const action = tickBehavior(
           pet.idleTimer * rate,
           pet.emotion,
-          id && { pet: id, growth: growthOf(id) },
+          id && { pet: id, growth: growthOf(id), now: proactive ? Date.now() : undefined },
         );
         if (action) pet.playAnimation(action, true);
       }
@@ -143,7 +158,16 @@ function PetMainWindowView() {
               <Icon name="heart" size={17} />
             </button>
             <ChatInput />
-            <button className="toolbar-btn" title="打开设置" onClick={() => openSettings()}>
+            <button
+              className="toolbar-btn"
+              aria-label="打开设置"
+              title={canFocus ? "打开设置 · 右键" + (focus ? "结束专注" : "开始专注") : "打开设置"}
+              onClick={() => openSettings()}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (canFocus) changeFocus(focus ? 0 : useSettingsStore.getState().focusMinutes);
+              }}
+            >
               <Icon name="gear" size={17} />
             </button>
           </div>

@@ -672,3 +672,164 @@ test("an earlier local date keeps the collection visible and waits for the wish 
   await room.getByLabel("骨头 × 1").waitFor();
   assert.deepEqual((await read()).counts, [1, 1, 0]);
 });
+
+async function desktopPet(p, daysAway = 0) {
+  const at = +new Date(2026, 11, 30, 14);
+  await p.evaluate(
+    ({ at, daysAway }) => {
+      const prefs = JSON.parse(localStorage.getItem("aeri_preferences"));
+      prefs.state.size = 150;
+      localStorage.setItem("aeri_preferences", JSON.stringify(prefs));
+      const puppy = JSON.parse(localStorage.getItem("aeri_growth_v1_puppy"));
+      puppy.wish = {
+        day: Math.floor(Date.UTC(2026, 11, 30) / 86400000),
+        activity: "play",
+        counts: [1, 0, 0],
+        reward: 1,
+      };
+      localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(puppy));
+      if (daysAway)
+        localStorage.setItem(
+          "aeri_presence_v1_puppy",
+          JSON.stringify({
+            seen: at - daysAway * 86400000,
+            sessions: 0,
+            minutes: 0,
+            entries: [],
+            signals: [],
+          }),
+        );
+    },
+    { at, daysAway },
+  );
+  const main = await p.context().newPage();
+  await main.setViewportSize({ width: 260, height: 280 });
+  await main.emulateMedia({ reducedMotion: "reduce" });
+  await main.clock.install({ time: new Date(at) });
+  await main.goto(origin + "/?window=main");
+  await main.locator("canvas[data-pet=puppy]").waitFor();
+  await main.waitForFunction(() => !!JSON.parse(localStorage.getItem("aeri_presence_v1_puppy"))?.seen);
+  return { main, at };
+}
+
+test("the desktop offers a real gift, only answering grants growth and fulfills a matching wish", async (t) => {
+  const { p } = await studio(t);
+  const { main } = await desktopPet(p);
+  await main.clock.fastForward(21000);
+  const note = main.locator('[data-signal="gift"]');
+  await note.waitFor();
+  const box = await note.boundingBox();
+  assert.ok(box.y >= 0 && box.width <= 212 && box.height <= 76 && box.x >= 24, JSON.stringify(box));
+  const read = () => main.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
+  assert.equal((await read()).points, 0);
+  await note.getByRole("button", { name: "陪它玩" }).click();
+  await main.getByText(/心愿达成！送你「骨头」/).waitFor();
+  assert.deepEqual((await read()).wish.counts, [1, 1, 0]);
+  assert.equal((await read()).counts.play, 1);
+  await main.reload();
+  await main.clock.fastForward(24000);
+  assert.equal(await note.count(), 0);
+});
+
+test("a week apart is remembered once, then greeting and growth reunion do not double up", async (t) => {
+  const { p } = await studio(t);
+  const { main } = await desktopPet(p, 8);
+  const greeting = main.locator('[data-signal="return"]');
+  await greeting.waitFor();
+  await main.getByRole("button", { name: "摸摸", exact: true }).evaluate((b) => b.click());
+  await main.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.pat === 1);
+  await main.reload();
+  await main.clock.fastForward(9000);
+  assert.equal(await main.locator(".bubble-area button").count(), 0);
+  const entries = await main.evaluate(
+    () => JSON.parse(localStorage.getItem("aeri_presence_v1_puppy")).entries,
+  );
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].days, 8);
+});
+
+test("focus is owned by the live pet, suppresses invites and saves only elapsed minutes once", async (t) => {
+  const { p, initial } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const { main } = await desktopPet(p);
+  const begin = p.getByRole("button", { name: "开始陪伴" });
+  await p.getByRole("button", { name: "15 分钟", exact: true }).click();
+  await begin.click();
+  const clock = main.getByRole("timer");
+  await clock.waitFor();
+  await main.clock.fastForward(30000);
+  assert.equal(await main.locator("[data-signal]").count(), 0);
+  await main.getByRole("button", { name: "结束专注" }).click();
+  await begin.waitFor();
+  const diary = () => main.evaluate(() => JSON.parse(localStorage.getItem("aeri_presence_v1_puppy")));
+  assert.equal((await diary()).sessions, 0);
+  await begin.click();
+  await clock.waitFor();
+  await main.clock.fastForward(901000);
+  await main.getByText(/陪你专注了15分钟/).waitFor();
+  await begin.waitFor();
+  assert.equal((await diary()).minutes, 15);
+  await begin.click();
+  await clock.waitFor();
+  await main.clock.fastForward(185000);
+  await p.getByRole("button", { name: "切换到橘子猫" }).click();
+  await main.locator("canvas[data-pet=cat]").waitFor();
+  await clock.waitFor({ state: "detached" });
+  await begin.waitFor();
+  const d = await diary();
+  assert.deepEqual([d.sessions, d.minutes], [2, 18]);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("aeri_growth_v1_cat")),
+    initial.aeri_growth_v1_cat,
+  );
+  await p.getByRole("button", { name: "切换到小边牧" }).click();
+  await p.getByText("翻看手账", { exact: true }).click();
+  await p
+    .getByText(/一起专注了 15 分钟/)
+    .last()
+    .waitFor();
+});
+
+test("turning off proactive companionship cancels a pending invitation, while manual focus still works", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const { main } = await desktopPet(p);
+  const enabled = p.getByRole("switch", { name: "主动陪伴", exact: true });
+  await enabled.click();
+  await main.waitForFunction(
+    () => JSON.parse(localStorage.getItem("aeri_preferences")).state.proactive === false,
+  );
+  await main.clock.fastForward(45000);
+  assert.equal(await main.locator(".bubble-area button").count(), 0);
+  await main.locator(".pet-interactive-cluster").hover();
+  const gear = main.getByRole("button", { name: "打开设置" });
+  await gear.click({ button: "right" });
+  await main.getByRole("timer").waitFor();
+  await p.getByRole("button", { name: "结束专注" }).waitFor();
+  await main.getByRole("button", { name: "结束专注" }).click();
+  await enabled.click();
+  await main.waitForFunction(
+    () => JSON.parse(localStorage.getItem("aeri_preferences")).state.proactive === true,
+  );
+  await main.clock.fastForward(21500);
+  const invite = main.locator('[data-signal="gift"]');
+  await invite.waitFor();
+  await enabled.click();
+  await invite.waitFor({ state: "detached" });
+  assert.equal(await main.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).points), 0);
+});
+
+test("the desktop never replaces unreadable presence history or speaks from it", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(() => localStorage.setItem("aeri_presence_v1_puppy", "broken"));
+  await p.reload();
+  const main = await p.context().newPage();
+  await main.clock.install();
+  await main.goto(origin + "/?window=main");
+  await main.locator("canvas").waitFor();
+  await main.clock.fastForward(125000);
+  assert.equal(await main.locator("[data-signal]").count(), 0);
+  assert.equal(await main.evaluate(() => localStorage.getItem("aeri_presence_v1_puppy")), "broken");
+  await p.goto(origin + "/#paw");
+  await p.getByText(/陪伴记录暂时无法保存/).waitFor();
+});

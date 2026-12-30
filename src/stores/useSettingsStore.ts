@@ -31,6 +31,8 @@ const defaults = {
   doubleTap: true,
   growthInChat: false,
   growthNotes: true,
+  proactive: true,
+  focusMinutes: 25,
   frequency: "normal" as "often" | "normal" | "rare" | "off",
   sensitivity: 1,
   showName: false,
