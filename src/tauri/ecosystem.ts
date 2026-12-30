@@ -106,7 +106,7 @@ export function ecosystem(hover: { current: boolean }, render: (view: View) => v
 
   async function poll() {
     const { windowPerch, cursorReaction } = useSettingsStore.getState();
-    if (polling || dragStart && !windowPerch) return;
+    if (document.hidden || polling || dragStart && !windowPerch) return;
     if (!flock?.active && !windowPerch && !cursorReaction) {
       scene = undefined;
       return;

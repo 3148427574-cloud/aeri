@@ -1,0 +1,45 @@
+# Aeri 2.0.0 发布手册
+
+## 验收与发布
+
+1. 在干净的 macOS 工作区核对 npm 与 Cargo 清单、锁文件、Tauri 配置和 `src/systems/release/version.ts`。应用标识始终为 `com.maka.aeri`。使用 Node 24、Rust stable、Xcode 命令行工具，运行 `npm ci` 及 `npx playwright install chromium`。
+2. 依次执行 `npm run test:motion`、`npm run test:room`、`npm run build` 和 `cargo test --locked --manifest-path src-tauri/Cargo.toml`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
+3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.0.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
+4. 下载对应架构的 DMG 或应用 ZIP。下载全部附件后执行 `shasum -a 256 -c SHA256SUMS.txt`。核对发布说明，测试断网、无 Release 和有新版的提示。客户端只在主动检查时读取固定仓库的最新版本，下载交给系统浏览器。
+
+## Apple 签名与公证
+
+在 GitHub Actions 的 Secrets 中配置下列项目。证书、私钥和密码不得进入仓库、命令参数或构建日志。
+
+| Secret | 内容 |
+| --- | --- |
+| APPLE_CERTIFICATE | 含 Developer ID Application 证书及私钥的 .p12 文件的 Base64 内容 |
+| APPLE_CERTIFICATE_PASSWORD | .p12 导出密码 |
+| APPLE_SIGNING_IDENTITY | 钥匙串中完整的 Developer ID Application 身份名 |
+| APPLE_ID | 开发者 Apple 账户 |
+| APPLE_PASSWORD | Apple 账户的 App 专用密码 |
+| APPLE_TEAM_ID | 开发团队 ID |
+
+前三项不齐时构建临时签名包。前三项齐全时启用 Developer ID，后三项也齐全时由 Tauri 提交公证，并用 `xcrun stapler validate` 核验应用。签名或公证执行失败会中止发布。公证描述仅适用于验证过的应用，DMG 另行核验。
+
+## Tauri 更新签名
+
+1. 在受保护的离线环境运行 `npx tauri signer generate -w "$HOME/.tauri/aeri.key"`，按提示设置密码。离线保管私钥和恢复副本。Apple 签名与更新签名使用两套独立凭据。
+2. 将私钥内容和密码分别存入 Actions Secrets 的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，公钥文件内容存入 Actions Variables 的 `TAURI_SIGNING_PUBLIC_KEY`。
+3. 公私钥齐全时工作流开启 `bundle.createUpdaterArtifacts`，生成应用压缩包和 .sig。检查 `latest.template.json` 的架构、版本、URL 和签名。未配密钥时模板含占位符，不能作为更新源。若后续启用安装器，还需在客户端集成 updater 插件、固定公钥和 HTTPS 清单地址，并先验证签名失败时拒绝安装。
+
+## 本机临时签名
+
+在未设置 Apple 发布凭据的 shell 运行下列命令。
+
+```sh
+CI=true APPLE_SIGNING_IDENTITY=- npx tauri build --ci --bundles app,dmg -- --locked
+cd src-tauri/target/release/bundle
+codesign -dv --verbose=4 macos/aeri.app
+codesign --verify --deep --strict macos/aeri.app
+codesign --sign - dmg/*.dmg
+codesign --verify --strict dmg/*.dmg
+hdiutil verify dmg/*.dmg
+```
+
+本机无可用的 Developer ID 身份。应用的 `Signature=adhoc` 只表明存在临时签名，未经 Apple 公证。通过网络下载时 Gatekeeper 可能阻止打开。请核对来源和校验和，优先使用已验证公证票据的发布包，不要关闭系统安全检查。临时签名变化可能触发钥匙串重新授权。

@@ -3,6 +3,7 @@ import { pets, type Pet } from "../systems/animation/animations";
 import { companion } from "../systems/companion/growth";
 import {
   durations,
+  validateDiary,
   emptyDiary,
   focusEntry,
   minute,
@@ -19,30 +20,7 @@ function read(pet: Pet): Diary {
   const raw = localStorage.getItem(key(pet));
   if (raw === null) return emptyDiary();
   const d: Diary = JSON.parse(raw);
-  const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
-  if (
-    !Array.isArray(d?.signals) ||
-    !d.signals.every((s) => typeof s === "string") ||
-    d.signals.length > 5 ||
-    !Array.isArray(d.entries) ||
-    d.entries.length > 12 ||
-    ![d.seen, d.day, d.bonus, d.spokenAt, d.reunionDay].every((n) => n === undefined || (count(n) && n <= 8.64e15)) ||
-    !count(d.sessions) ||
-    !count(d.minutes) ||
-    !d.entries.every(
-      (e) =>
-        e &&
-        Number.isSafeInteger(e.at) &&
-        e.at > 0 &&
-        e.at <= 8.64e15 &&
-        (e.kind === "invite"
-          ? [0, 1, 2].includes(e.item)
-          : e.kind === "return"
-            ? count(e.days)
-            : e.kind === "focus" && count(e.minutes) && typeof e.complete === "boolean"),
-    )
-  )
-    throw new Error("Unreadable presence history");
+  validateDiary(d);
   return d;
 }
 function load(pet: Pet) {

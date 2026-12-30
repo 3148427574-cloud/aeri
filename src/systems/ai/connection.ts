@@ -99,3 +99,13 @@ export function parseModels(json: unknown): string[] {
   }
   return [...names];
 }
+
+// Rebuild from known fields only, including for legacy chat-embedded configs.
+export function publicConnection(saved?: Partial<Connection> | null): Connection {
+  const { provider, config, local, city } = restoreConnection(saved);
+  return {
+    provider, city,
+    config: { baseUrl: config.baseUrl, model: config.model, apiKey: "" },
+    local: { preset: local.preset, baseUrl: local.baseUrl, model: local.model },
+  };
+}

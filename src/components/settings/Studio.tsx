@@ -43,6 +43,8 @@ export default function Studio() {
       setOpen(false);
     };
     window.addEventListener("hashchange", update);
+    // Navigation can finish while the lazy settings chunk is mounting.
+    update();
     const remove =
       desktop &&
       listen<string>("settings-page", ({ payload }) => {

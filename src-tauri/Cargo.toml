@@ -1,6 +1,6 @@
 [package]
 name = "aeri"
-version = "0.1.0"
+version = "2.0.0"
 description = "Aeri desktop companion"
 authors = ["you"]
 edition = "2021"
@@ -28,3 +28,13 @@ reqwest = { version = "0.12", features = ["json"] }
 tokio = { version = "1", features = ["full"] }
 serialport = "4.7"
 encoding_rs = "0.8.35"
+semver = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+opt-level = "s"

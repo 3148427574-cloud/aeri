@@ -1,9 +1,104 @@
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
+pub fn ensure_window(
+    app: &AppHandle,
+    label: &str,
+    page: Option<&str>,
+) -> Result<tauri::WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(label) {
+        return Ok(window);
+    }
+    let mut config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == label)
+        .ok_or("找不到窗口配置")?
+        .clone();
+    // The first navigation happens before the settings-page listener mounts.
+    if let Some(page) = page.filter(|p| p.chars().all(|c| c.is_ascii_lowercase())) {
+        config.url = tauri::WebviewUrl::App(format!("/#{page}").into());
+    }
+    tauri::WebviewWindowBuilder::from_config(app, &config)
+        .and_then(|builder| builder.build())
+        .map_err(|e| e.to_string())
+}
+
+// The native file writer is a second boundary after the frontend schema check.
+fn safe_archive(json: &str) -> bool {
+    use serde_json::Value;
+    fn redacted(value: &Value) -> bool {
+        match value {
+            Value::Object(fields) => fields.iter().all(|(key, v)| {
+                if key.eq_ignore_ascii_case("apiKey") {
+                    v == ""
+                } else {
+                    redacted(v)
+                }
+            }),
+            Value::Array(items) => items.iter().all(redacted),
+            _ => true,
+        }
+    }
+    let Ok(archive) = serde_json::from_str::<Value>(json) else {
+        return false;
+    };
+    archive["format"] == "aeri-backup"
+        && archive["version"] == 1
+        && archive["data"]["aeri_connection"]["state"]["config"]["apiKey"] == ""
+        && redacted(&archive)
+}
+
 #[tauri::command]
-pub fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
-    let window = app.get_webview_window("settings").ok_or("找不到设置窗口")?;
+pub async fn save_backup(window: tauri::Window, json: String) -> Result<String, String> {
+    use std::io::Write;
+    if window.label() != "settings" || json.len() > 10 * 1024 * 1024 || !safe_archive(&json) {
+        return Err("备份文件无效".into());
+    }
+    let dir = window
+        .path()
+        .document_dir()
+        .map_err(|_| "无法访问文稿文件夹")?;
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    for n in 0..1000 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let name = format!("aeri-backup-{date}{suffix}.json");
+        let path = dir.join(&name);
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&path) {
+            Ok(mut file) => {
+                if file
+                    .write_all(json.as_bytes())
+                    .and_then(|_| file.sync_all())
+                    .is_err()
+                {
+                    let _ = std::fs::remove_file(path);
+                    return Err("无法完成备份，请检查剩余空间".into());
+                }
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => break,
+        }
+    }
+    Err("无法保存备份，请检查文稿文件夹的写入权限".into())
+}
+
+#[tauri::command]
+pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
+    let window = ensure_window(&app, "settings", page.as_deref())?;
     if let Some(page) = page {
         window
             .emit("settings-page", page)
@@ -64,6 +159,17 @@ pub fn chat_position(
 mod tests {
     use super::chat_position;
     use tauri::{PhysicalPosition as Pos, PhysicalRect, PhysicalSize as Size};
+
+    #[test]
+    fn backup_writer_refuses_nested_keys() {
+        let mut archive = serde_json::json!({
+            "format":"aeri-backup","version":1,
+            "data":{"aeri_connection":{"state":{"config":{"apiKey":""}}}}
+        });
+        assert!(super::safe_archive(&archive.to_string()));
+        archive["data"]["aeri_chat_store"] = serde_json::json!([{"apiKey":"legacy"}]);
+        assert!(!super::safe_archive(&archive.to_string()));
+    }
 
     fn position(x: i32, y: i32, w: u32, h: u32) -> Pos<i32> {
         chat_position(

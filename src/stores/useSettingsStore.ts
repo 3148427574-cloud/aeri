@@ -2,7 +2,13 @@ import type { Pet } from "../systems/animation/animations";
 import type { Layout } from "../systems/companion/room";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { defaultConfig, restoreConnection, type Connection } from "../systems/ai/connection.ts";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  checkCloud,
+  publicConnection,
+  restoreConnection,
+  type Connection,
+} from "../systems/ai/connection.ts";
 
 export const accents = {
   iris: ["鸢尾紫", "#7559ed"],
@@ -58,38 +64,149 @@ export const useSettingsStore = create<
   }),
 );
 
-// Before the standalone settings window, connection details lived alongside chat history.
-function migrateConnection() {
+type Security = "loading" | "secure" | "preview" | "session" | "failed";
+const native = isTauri();
+export const useKeyStatus = create<{ status: Security }>(() => ({ status: native ? "loading" : "preview" }));
+const name = "aeri_connection";
+const chat = "aeri_chat_store";
+const origin = (url: string) => new URL(url).origin;
+
+// A revision also notifies other webviews when only the Keychain value changed.
+function write(connection: Connection) {
+  window.localStorage.setItem(
+    name,
+    JSON.stringify({
+      state: publicConnection(connection),
+      version: 0,
+      revision: crypto.randomUUID(),
+    }),
+  );
+}
+
+function read() {
+  const storage = window.localStorage;
+  const saved = JSON.parse(storage.getItem(name) || "null");
+  const old = saved ? null : JSON.parse(storage.getItem(chat) || "null")?.state;
+  return { connection: restoreConnection(saved?.state ?? old), legacy: !!old?.config };
+}
+
+function forgetLegacy() {
+  const storage = window.localStorage;
+  const entry = JSON.parse(storage.getItem(chat) || "null");
+  if (!entry?.state?.config) return;
+  const { config, city, ...history } = entry.state;
+  storage.setItem(chat, JSON.stringify({ ...entry, state: history }));
+}
+
+function withLock<T>(run: () => Promise<T>): Promise<T> {
+  return globalThis.navigator?.locks ? navigator.locks.request(name, run) : run();
+}
+
+// Bind the secret to its HTTPS origin inside the Keychain too. A changed
+// localStorage record or an interrupted two-store save cannot redirect it.
+function storeKey({ baseUrl, apiKey }: Connection["config"]) {
+  if (!apiKey) return invoke("clear_api_key");
+  return invoke("save_api_key", { key: JSON.stringify({ origin: origin(baseUrl), apiKey }) });
+}
+
+async function loadDesktop() {
+  // Companion windows do not send chat requests and never need a copy of the secret.
+  if (globalThis.location && new URLSearchParams(location.search).get("window") === "companion") {
+    useKeyStatus.setState({ status: "session" });
+    return { state: restoreConnection(), version: 0 };
+  }
+  const { connection, legacy } = read();
+  const { config } = connection;
   try {
-    const { localStorage } = window;
-    const entry = JSON.parse(localStorage.getItem("aeri_chat_store") || "null");
-    if (!entry?.state?.config) return;
-    const { config, city, ...history } = entry.state;
-    if (!localStorage.getItem("aeri_connection")) {
-      const state = { config: { ...defaultConfig, ...config }, city: city || "" };
-      localStorage.setItem("aeri_connection", JSON.stringify({ state, version: 0 }));
+    if (!(await invoke<boolean>("has_secure_storage"))) {
+      useKeyStatus.setState({ status: "session" });
+      return { state: connection, version: 0 };
     }
-    localStorage.setItem("aeri_chat_store", JSON.stringify({ ...entry, state: history }));
+    if (config.apiKey) {
+      await storeKey(config);
+      write(connection);
+    } else {
+      const raw = await invoke<string | null>("load_api_key");
+      if (raw) {
+        const item = JSON.parse(raw);
+        if (typeof item.apiKey !== "string" || item.origin !== origin(config.baseUrl))
+          throw Error("密钥与接口不匹配");
+        config.apiKey = item.apiKey;
+      }
+      if (legacy) write(connection);
+    }
+    forgetLegacy();
+    useKeyStatus.setState({ status: "loading" });
+    return { state: connection, version: 0 };
   } catch {
-    /* Keep unreadable or unwritable history intact. */
+    // Keep the original disk entry recoverable until migration succeeds.
+    useKeyStatus.setState({ status: "failed" });
+    return { state: publicConnection(connection), version: 0 };
   }
 }
 
-migrateConnection();
-
-export const useConnectionStore = create<
-  Connection & {
-    save: (changes: Partial<Connection>) => void;
-  }
->()(
-  persist(
-    (set) => ({
+type ConnectionState = Connection & { save: (changes: Partial<Connection>) => Promise<void> };
+export const useConnectionStore = create<ConnectionState>()(
+  persist<ConnectionState, [], [], Connection>(
+    (set, get) => ({
       ...restoreConnection(),
-      save: (changes) => set(changes),
+      async save(changes) {
+        const before = get().config;
+        const status = useKeyStatus.getState().status;
+        if (status === "failed" || status === "loading") throw Error("请先恢复钥匙串访问权限。");
+        if (changes.config) checkCloud(changes.config, before);
+        if (status !== "secure" || !changes.config || before.apiKey === changes.config.apiKey) {
+          set(changes);
+          return;
+        }
+        const next = changes.config;
+        await withLock(async () => {
+          await storeKey(next);
+          try {
+            set(changes);
+          } catch (error) {
+            await storeKey(before);
+            void useConnectionStore.persist.rehydrate();
+            throw error;
+          }
+        });
+      },
     }),
     {
-      name: "aeri_connection",
-      merge: (saved, current) => ({ ...current, ...restoreConnection(saved as Partial<Connection>) }),
+      name,
+      storage: {
+        getItem() {
+          if (native) {
+            useKeyStatus.setState({ status: "loading" });
+            return withLock(loadDesktop);
+          }
+          const { connection, legacy } = read();
+          if (legacy) {
+            write(connection);
+            forgetLegacy();
+          }
+          return { state: connection, version: 0 };
+        },
+        setItem: (_, entry) => write(entry.state),
+        removeItem: () => window.localStorage.removeItem(name),
+      },
+      partialize: publicConnection,
+      merge: (saved, current) => {
+        const next = restoreConnection(saved as Connection);
+        const status = useKeyStatus.getState().status;
+        if (
+          (status === "preview" || status === "session") &&
+          !next.config.apiKey &&
+          current.config.apiKey &&
+          origin(next.config.baseUrl) === origin(current.config.baseUrl)
+        )
+          next.config.apiKey = current.config.apiKey;
+        return { ...current, ...next };
+      },
+      onRehydrateStorage: () => (_, error) => {
+        if (error) useKeyStatus.setState({ status: "failed" });
+        else if (useKeyStatus.getState().status === "loading") useKeyStatus.setState({ status: "secure" });
+      },
     },
   ),
 );

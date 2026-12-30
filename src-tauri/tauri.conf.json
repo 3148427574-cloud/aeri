@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "aeri",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "identifier": "com.maka.aeri",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,6 +26,7 @@
       },
       {
         "label": "chat",
+        "create": false,
         "title": "Aeri 聊天",
         "width": 360,
         "height": 500,
@@ -42,6 +43,7 @@
       },
       {
         "label": "settings",
+        "create": false,
         "title": "Aeri 设置",
         "width": 1030,
         "height": 760,

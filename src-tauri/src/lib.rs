@@ -3,6 +3,8 @@ mod context;
 mod desktop;
 mod local_ai;
 mod preferences;
+mod secrets;
+mod updater;
 pub mod hardware;
 
 use context::{format_context, gather_context, ContextInfo, SystemInfo, TimeInfo, WeatherInfo};
@@ -171,27 +173,26 @@ fn send_hardware_tts(
 }
 
 #[tauri::command]
-fn toggle_chat_window(app: tauri::AppHandle) -> Result<(), String> {
+async fn toggle_chat_window(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
-    if let Some(chat_win) = app.get_webview_window("chat") {
-        let is_visible = chat_win.is_visible().unwrap_or(false);
-        if is_visible {
-            let _ = chat_win.hide();
-        } else {
-            if let Some(main) = app.get_webview_window("main") {
-                if let (Ok(Some(monitor)), Ok(pos), Ok(pet), Ok(chat)) = (
-                    main.current_monitor(),
-                    main.outer_position(),
-                    main.outer_size(),
-                    chat_win.outer_size(),
-                ) {
-                    let target = preferences::chat_position(*monitor.work_area(), pos, pet, chat);
-                    let _ = chat_win.set_position(target);
-                }
+    let chat_win = preferences::ensure_window(&app, "chat", None)?;
+    let is_visible = chat_win.is_visible().unwrap_or(false);
+    if is_visible {
+        let _ = chat_win.hide();
+    } else {
+        if let Some(main) = app.get_webview_window("main") {
+            if let (Ok(Some(monitor)), Ok(pos), Ok(pet), Ok(chat)) = (
+                main.current_monitor(),
+                main.outer_position(),
+                main.outer_size(),
+                chat_win.outer_size(),
+            ) {
+                let target = preferences::chat_position(*monitor.work_area(), pos, pet, chat);
+                let _ = chat_win.set_position(target);
             }
-            let _ = chat_win.show();
-            let _ = chat_win.set_focus();
         }
+        let _ = chat_win.show();
+        let _ = chat_win.set_focus();
     }
     Ok(())
 }
@@ -236,6 +237,13 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            secrets::has_secure_storage,
+            secrets::load_api_key,
+            secrets::save_api_key,
+            secrets::clear_api_key,
+            updater::check_for_update,
+            updater::open_release,
+            preferences::save_backup,
             preferences::open_settings,
             preferences::autostart,
             preferences::set_pet_on_top,

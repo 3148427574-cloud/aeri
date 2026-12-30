@@ -1,0 +1,343 @@
+import { pets } from "../animation/animations.ts";
+import { isGrowth, kinds, type Growth } from "../companion/growth.ts";
+import { validateDiary, type Diary } from "../companion/presence.ts";
+import { validDecor, type Decor } from "../companion/decor.ts";
+import { readLayout } from "../companion/room.ts";
+import { checkCloud, isLoopbackUrl, publicConnection, type Connection } from "../ai/connection.ts";
+import { appVersion } from "./version.ts";
+
+export const maxBytes = 10 * 1024 * 1024;
+type Data = Record<string, unknown>;
+type Disk = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type Backup = {
+  format: "aeri-backup";
+  version: 1;
+  appVersion: string;
+  exportedAt: string;
+  data: Data;
+};
+
+type Rule = (v: unknown) => boolean;
+type Schema = Record<string, Rule>;
+const text: Rule = (v) => typeof v === "string";
+const bool: Rule = (v) => typeof v === "boolean";
+const range =
+  (min = 0, max = Number.MAX_SAFE_INTEGER): Rule =>
+  (v) =>
+    typeof v === "number" && v >= min && v <= max;
+const count: Rule = (v) => Number.isSafeInteger(v) && range()(v);
+const one =
+  (...values: unknown[]): Rule =>
+  (v) =>
+    values.includes(v);
+const list =
+  (check: Rule): Rule =>
+  (v) =>
+    Array.isArray(v) && v.every(check);
+const object = (v: unknown): v is Data => !!v && typeof v === "object" && !Array.isArray(v);
+const only = (v: unknown, fields: readonly string[]) =>
+  object(v) && Object.keys(v).every((k) => fields.includes(k));
+function fields(schema: Schema, required = Object.keys(schema)): Rule {
+  return (v) =>
+    object(v) &&
+    required.every((k) => Object.hasOwnProperty.call(v, k)) &&
+    Object.entries(v).every(([k, value]) => Object.hasOwnProperty.call(schema, k) && schema[k](value));
+}
+const avatar = one(...pets, "custom");
+const image: Rule = (v) =>
+  typeof v === "string" && /^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/]+=*$/.test(v);
+const message = fields(
+  {
+    id: text,
+    timestamp: count,
+    role: one("user", "assistant", "system"),
+    content: text,
+    avatar,
+  },
+  ["role", "content"],
+);
+const memory = fields(
+  {
+    id: text,
+    category: one("profile", "preference", "habit", "fact", "interaction"),
+    content: text,
+    importance: range(1, 5),
+    createdAt: count,
+    updatedAt: count,
+    lastAccessedAt: count,
+    accessCount: count,
+    source: one("auto", "manual"),
+    avatar,
+  },
+  [
+    "id",
+    "category",
+    "content",
+    "importance",
+    "createdAt",
+    "updatedAt",
+    "lastAccessedAt",
+    "accessCount",
+    "source",
+  ],
+);
+const schemas: Record<string, Schema> = {
+  aeri_chat_store: { messages: list(message) },
+  aeri_memory_palace: {
+    memories: list(memory),
+    enabled: bool,
+    autoExtract: bool,
+    maxInjectCount: range(1, 10),
+  },
+  aeri_preferences: {
+    accent: one("iris", "ocean", "mint", "amber", "rose", "graphite"),
+    size: range(50, 150),
+    opacity: range(20, 100),
+    night: bool,
+    indoors: bool,
+    dayLamp: bool,
+    nightLamp: bool,
+    layouts: (v) => object(v) && only(v, pets) && Object.values(v).every((l) => readLayout(l) === l),
+    onTop: bool,
+    roam: bool,
+    windowPerch: bool,
+    cursorReaction: bool,
+    multiPet: bool,
+    petsAtHome: list(one(...pets)),
+    doubleTap: bool,
+    growthInChat: bool,
+    growthNotes: bool,
+    proactive: bool,
+    focusMinutes: one(15, 25, 45),
+    frequency: one("often", "normal", "rare", "off"),
+    sensitivity: range(0.5, 2),
+    showName: bool,
+    bubbleSeconds: range(0, 60),
+    style: one("friendly", "brief", "calm"),
+    history: bool,
+    water: fields({
+      enabled: bool,
+      intervalSeconds: range(1, 86400),
+      baselineDistance: range(),
+      distanceThreshold: range(),
+    }),
+  },
+  aeri_user_profile: {
+    userName: text,
+    petName: text,
+    petAvatar: avatar,
+    customPet: (v) => v === "" || image(v),
+    userAvatar: (v) => image(v) || (typeof v === "string" && !/^(http|data:)/i.test(v)),
+  },
+  aeri_audio_settings: {
+    ttsEnabled: bool,
+    outputChannel: one("hardware", "pc"),
+    voiceURI: text,
+    volume: range(0, 1),
+    pitch: range(0, 2),
+    rate: range(0.1, 10),
+  },
+  aeri_hardware_settings: { lastConnectedPort: text, baudRate: range(1, 4000000) },
+  aeri_connection: {
+    provider: one("local", "cloud"),
+    city: text,
+    config: fields({ baseUrl: text, model: text, apiKey: one("") }),
+    local: fields({
+      preset: one("ollama", "lmstudio", "custom"),
+      baseUrl: (v) => typeof v === "string" && isLoopbackUrl(v),
+      model: text,
+    }),
+  },
+};
+const growth = "aeri_growth_v1_",
+  presence = "aeri_presence_v1_";
+const keys = [
+  ...Object.keys(schemas),
+  "aeri_decor_v1",
+  ...pets.flatMap((pet) => [growth + pet, presence + pet]),
+];
+
+function valid(key: string, value: unknown) {
+  if (key.startsWith(growth)) {
+    const g = value as Growth;
+    return (
+      isGrowth(g) &&
+      only(g, [
+        "version",
+        "counts",
+        "days",
+        "points",
+        "first",
+        "lastCredit",
+        "scores",
+        "recent",
+        "notes",
+        "mood",
+        "wish",
+      ]) &&
+      only(g.counts, kinds) &&
+      only(g.lastCredit, kinds) &&
+      g.recent.every((m) => only(m, ["at", "kind"])) &&
+      (!g.notes || g.notes.every((n) => only(n, ["at", "reason", "days", "lead"]))) &&
+      (!g.mood || only(g.mood, ["at", "value"])) &&
+      (!g.wish || only(g.wish, ["day", "activity", "reward", "counts", "completedAt"]))
+    );
+  }
+  if (key.startsWith(presence)) {
+    const d = value as Diary;
+    validateDiary(d);
+    return (
+      only(d, [
+        "seen",
+        "bonus",
+        "spokenAt",
+        "reunionDay",
+        "sessions",
+        "minutes",
+        "entries",
+        "day",
+        "signals",
+      ]) &&
+      d.entries.every((e) =>
+        only(e, [
+          "at",
+          "kind",
+          ...(e.kind === "invite" ? ["item"] : e.kind === "return" ? ["days"] : ["minutes", "complete"]),
+        ]),
+      )
+    );
+  }
+  if (key === "aeri_decor_v1") {
+    const decor = value as Decor;
+    return (
+      validDecor(decor) &&
+      only(decor, ["layouts", "owned", "season", "festive"]) &&
+      Object.values(decor.layouts).every((l) => Object.values(l).every((p) => only(p, ["x", "y"])))
+    );
+  }
+  if (!object(value) || value.version !== 0 || !only(value, ["state", "version"]) || !object(value.state))
+    return false;
+  const schema = schemas[key];
+  const required =
+    key === "aeri_connection"
+      ? Object.keys(schema)
+      : key === "aeri_chat_store"
+        ? ["messages"]
+        : key === "aeri_memory_palace"
+          ? ["memories"]
+          : [];
+  if (!fields(schema, required)(value.state)) return false;
+  if (key === "aeri_connection") {
+    const c = value.state as Connection;
+    if (!(c.provider === "local" && isLoopbackUrl(c.config.baseUrl))) checkCloud(c.config);
+  }
+  return true;
+}
+
+export function parseBackup(json: string): Backup {
+  if (new TextEncoder().encode(json).length > maxBytes) throw Error("备份不能超过 10 MB");
+  try {
+    const b = JSON.parse(json);
+    if (
+      !only(b, ["format", "version", "appVersion", "exportedAt", "data"]) ||
+      b.format !== "aeri-backup" ||
+      b.version !== 1 ||
+      b.appVersion !== appVersion ||
+      typeof b.exportedAt !== "string" ||
+      new Date(b.exportedAt).toISOString() !== b.exportedAt ||
+      !object(b.data) ||
+      !b.data.aeri_connection ||
+      !Object.entries(b.data).every(([key, value]) => keys.includes(key) && valid(key, value))
+    )
+      throw Error();
+    return b;
+  } catch {
+    throw Error("备份格式、版本或存档内容无效，未更改本机数据。");
+  }
+}
+
+export function exportBackup(disk: Disk, runtimeKey = "") {
+  const data: Data = {};
+  for (const key of keys) {
+    const raw = disk.getItem(key);
+    if (raw !== null) data[key] = JSON.parse(raw);
+  }
+  const chat = (data.aeri_chat_store as { state: Connection & { messages: unknown[] } })?.state;
+  const connection = (data.aeri_connection as { state: Connection })?.state ?? chat;
+  data.aeri_connection = { version: 0, state: publicConnection(connection) };
+  if (chat) data.aeri_chat_store = { version: 0, state: { messages: chat.messages } };
+  const secrets = [runtimeKey, connection?.config?.apiKey, chat?.config?.apiKey].filter(Boolean);
+  const json = JSON.stringify(
+    {
+      format: "aeri-backup",
+      version: 1,
+      appVersion,
+      exportedAt: new Date().toISOString(),
+      data,
+    },
+    (field, value) => {
+      // Also mask accidental echoes in stored conversation and memory text.
+      if (typeof value === "string") {
+        for (const secret of secrets) {
+          if (field === "content") value = value.split(secret).join("[已隐藏]");
+          else if (value === secret || (secret.length >= 8 && value.includes(secret)))
+            throw Error("其他存档字段中包含密钥，已停止导出。");
+        }
+      }
+      return value;
+    },
+  );
+  parseBackup(json);
+  return json;
+}
+
+export function summary({ data }: Backup) {
+  const memory = data.aeri_memory_palace as { state: { memories: unknown[] } } | undefined;
+  return {
+    pets: pets.filter((p) => data[growth + p] || data[presence + p]).length,
+    memories: memory?.state.memories.length ?? 0,
+    furniture: (data.aeri_decor_v1 as Decor | undefined)?.owned.length ?? 0,
+  };
+}
+
+// Precompute the entire write set. Shrink first so reversing the applied
+// operations also fits within the original quota. Never snapshot unrelated keys.
+export function restoreBackup(disk: Disk, backup: Backup, current?: Connection, defaults: Data = {}) {
+  const { data } = parseBackup(JSON.stringify(backup));
+  const local = JSON.parse(disk.getItem("aeri_connection") || "null")?.state;
+  const before = current ?? local;
+  const incoming = (data.aeri_connection as { state: Connection }).state;
+  if (before?.config?.apiKey) {
+    // Do not pair the local credential with an imported endpoint.
+    if (new URL(before.config.baseUrl).origin !== new URL(incoming.config.baseUrl).origin)
+      incoming.config = publicConnection(before).config;
+  }
+  const changes = keys
+    .map((key) => {
+      const old = disk.getItem(key);
+      // Never copy an unmigrated credential into a newly written record.
+      if (key === "aeri_connection" && local?.config?.apiKey) return { key, old, next: old, delta: 0 };
+      const entry = data[key];
+      const value =
+        defaults[key] && key !== "aeri_connection"
+          ? { version: 0, state: { ...(defaults[key] as Data), ...(entry as { state: Data })?.state } }
+          : entry;
+      const next = value === undefined ? null : JSON.stringify(value);
+      return { key, old, next, delta: (next?.length ?? 0) - (old?.length ?? 0) };
+    })
+    .filter((c) => c.next !== c.old)
+    .sort((a, b) => a.delta - b.delta);
+  const apply = (key: string, value: string | null) =>
+    value === null ? disk.removeItem(key) : disk.setItem(key, value);
+  const done: typeof changes = [];
+  try {
+    for (const change of changes) {
+      apply(change.key, change.next);
+      done.push(change);
+    }
+    disk.setItem("aeri_restore", crypto.randomUUID());
+  } catch {
+    for (const { key, old } of done.reverse()) apply(key, old);
+    throw Error("恢复失败，已回滚。请检查本机存储空间。");
+  }
+}

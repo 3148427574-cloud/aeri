@@ -1,8 +1,10 @@
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { useChatStore } from "../../stores/useChatStore";
-import StandaloneChatWindow from "../chat/StandaloneChatWindow";
+import { lazy, Suspense } from "react";
 import Icon from "../settings/Icon";
+
+const StandaloneChatWindow = lazy(() => import("../chat/StandaloneChatWindow"));
 
 export default function ChatInput() {
   const { showInput, closeChat, toggleInput } = useChatStore();
@@ -18,7 +20,7 @@ export default function ChatInput() {
       {showInput &&
         createPortal(
           <div className="chat-input-overlay" onClick={closeChat}>
-            <StandaloneChatWindow compact />
+            <Suspense fallback={null}><StandaloneChatWindow compact /></Suspense>
           </div>,
           document.body,
         )}

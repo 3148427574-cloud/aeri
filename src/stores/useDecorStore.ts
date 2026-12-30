@@ -25,6 +25,15 @@ export function syncDecor(changed: string | null) {
   }
 }
 syncDecor(key);
+// Only subscribe once a room or chat actually needs the décor catalog.
+const onStorage = (event: StorageEvent) => syncDecor(event.key);
+const onRestore = () => syncDecor(null);
+window.addEventListener("storage", onStorage);
+window.addEventListener("aeri-restored", onRestore);
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  window.removeEventListener("storage", onStorage);
+  window.removeEventListener("aeri-restored", onRestore);
+});
 
 // Always apply changes to the most recent valid local record. Never charge
 // growth directly: the wallet is earned stars minus the owned collection.

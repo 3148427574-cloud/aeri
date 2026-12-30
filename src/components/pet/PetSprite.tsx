@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { actions, cell, sample, sequence, type Action, type Pet } from "../../systems/animation/animations";
 
 import puppy from "../../assets/images/puppy.png";
@@ -35,8 +35,9 @@ export function useReducedMotion() {
 type Props = { pet: Pet; action: Action; name: string };
 
 // Crop at native resolution before scaling. Fractional CSS sizes cannot leak neighbouring cels.
-export default function PetSprite({ pet, action, name, frame }: Props & { frame: number }) {
+const PetSprite = memo(function PetSprite({ pet, action, name, frame }: Props & { frame: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const painted = useRef("");
   const size = pet === "puppy" ? puppySize : cell;
   useLayoutEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
@@ -52,15 +53,21 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
       }
     }
     const draw = () => {
-      if (!sheet.naturalWidth) return;
+      if (!sheet.naturalWidth || document.hidden) return;
+      // Include late paw-sheet readiness so the first walk frame can finish loading.
+      const signature = [pet, action, frame, size, reduced.matches, !!paws?.naturalWidth].join("/");
+      if (painted.current === signature) return;
+      painted.current = signature;
       ctx.clearRect(0, 0, size, size);
       if (dog) paintPuppy(ctx, sheet, paws?.naturalWidth ? paws : undefined, action, frame);
       else ctx.drawImage(sheet, frame * cell, actions.indexOf(action) * cell, cell, cell, 0, 0, cell, cell);
     };
     draw();
+    document.addEventListener("visibilitychange", draw);
     sheet.addEventListener("load", draw);
     paws?.addEventListener("load", draw);
     return () => {
+      document.removeEventListener("visibilitychange", draw);
       sheet.removeEventListener("load", draw);
       paws?.removeEventListener("load", draw);
     };
@@ -86,7 +93,8 @@ export default function PetSprite({ pet, action, name, frame }: Props & { frame:
       }}
     />
   );
-}
+});
+export default PetSprite;
 
 // The picker owns a local clock and never moves the desktop window.
 type PreviewProps = Props & { visible: boolean; onDone?: () => void };

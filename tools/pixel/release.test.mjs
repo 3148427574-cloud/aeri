@@ -1,0 +1,228 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { pets } from "../../src/systems/animation/animations.ts";
+import { grow, newGrowth } from "../../src/systems/companion/growth.ts";
+import { emptyDiary, recordEntry } from "../../src/systems/companion/presence.ts";
+import { freshDecor } from "../../src/systems/companion/decor.ts";
+import { dailyWish } from "../../src/systems/companion/wishes.ts";
+import { restoreConnection } from "../../src/systems/ai/connection.ts";
+import {
+  exportBackup,
+  maxBytes,
+  parseBackup,
+  restoreBackup,
+  summary,
+} from "../../src/systems/release/backup.ts";
+import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
+
+function disk() {
+  const entries = new Map();
+  return {
+    entries,
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: (key) => entries.delete(key),
+    save(key, state) {
+      this.setItem(key, JSON.stringify({ state, version: 0 }));
+    },
+    state(key) {
+      return JSON.parse(this.getItem(key)).state;
+    },
+  };
+}
+function connection(apiKey, baseUrl = "https://cloud.example.org/v1") {
+  return restoreConnection({ config: { apiKey, baseUrl, model: "example" }, city: "上海" });
+}
+function fixture() {
+  const db = disk();
+  db.setItem("foreign", "unrelated");
+  for (const pet of pets) {
+    const g = grow(newGrowth(pet), "pat", 1725300400000);
+    g.wish = dailyWish(pet, g, 20000);
+    db.setItem("aeri_growth_v1_" + pet, JSON.stringify(g));
+    db.setItem(
+      "aeri_presence_v1_" + pet,
+      JSON.stringify(
+        recordEntry(emptyDiary(), {
+          kind: "focus",
+          at: 1725300400000,
+          minutes: 25,
+          complete: true,
+        }),
+      ),
+    );
+  }
+  db.setItem("aeri_decor_v1", JSON.stringify({ ...freshDecor(), season: "winter", owned: ["frame"] }));
+  db.save("aeri_preferences", { night: true, layouts: { cat: [1, 0, 2] } });
+  db.save("aeri_user_profile", { petAvatar: "puppy", userName: "主人" });
+  db.save("aeri_audio_settings", { volume: 0.7, outputChannel: "pc" });
+  db.save("aeri_hardware_settings", { lastConnectedPort: "port", baudRate: 9600 });
+  db.save("aeri_memory_palace", {
+    memories: [undefined, "cat"].map((avatar, i) => ({
+      id: String(i),
+      avatar,
+      category: "profile",
+      content: "主人的名字",
+      importance: 4,
+      createdAt: 1,
+      updatedAt: 1,
+      lastAccessedAt: 1,
+      accessCount: 0,
+      source: "manual",
+    })),
+  });
+  db.save("aeri_chat_store", {
+    config: connection("prior-secret").config,
+    messages: [{ role: "user", content: "test prior-secret" }],
+  });
+  db.save("aeri_connection", { ...connection("fake-secret"), apiKey: "stale-secret" });
+  return db;
+}
+
+test("complete archive covers the five journals, focus, furniture and both memories, never secrets", () => {
+  const json = exportBackup(fixture());
+  assert.doesNotMatch(json, /secret|foreign/);
+  const b = parseBackup(json);
+  assert.equal(Object.keys(b.data).length, 18);
+  assert.equal(b.data.aeri_connection.state.config.apiKey, "");
+  assert.equal(b.data.aeri_connection.state.city, "上海");
+  assert.equal(b.data.aeri_connection.state.local.preset, "ollama");
+  assert.deepEqual(summary(b), { pets: 5, memories: 2, furniture: 1 });
+  assert.equal(b.data.aeri_decor_v1.season, "winter");
+});
+test("malformed, oversized UTF-8, wrong version and unknown keys never reach storage", () => {
+  const json = exportBackup(fixture());
+  assert.throws(() => parseBackup("{"));
+  assert.throws(() => parseBackup("宠".repeat(Math.ceil(maxBytes / 3))), /10 MB/);
+  for (const corrupt of [
+    (b) => b.version++,
+    (b) => (b.appVersion = "2.0.1"),
+    (b) => (b.format = "other"),
+    (b) => (b.exportedAt = "?"),
+    (b) => (b.data.aeri_growth_v1_unknown = {}),
+    (b) => (b.data.aeri_growth_v1_cat.scores = []),
+    (b) => (b.data.aeri_growth_v1_panda.wish.reward = 5),
+    (b) => (b.data.aeri_presence_v1_puppy.entries[0].complete = "true"),
+    (b) => (b.data.aeri_decor_v1.layouts = { cat: { frame: { x: 99, y: 77 } } }),
+    (b) => (b.data.aeri_connection.state.config.apiKey = "unsafe"),
+    (b) => (b.data.aeri_connection.state.local.baseUrl = "https://remote.example"),
+    (b) => (b.data.aeri_preferences.state.update = "overwrite"),
+    (b) => (b.data.aeri_preferences.state.layouts.cat = [1, 1, 1]),
+    (b) => (b.data.aeri_user_profile.state.customPet = "https://tracker.invalid"),
+    (b) => (b.data.aeri_memory_palace.state.memories[0].category = "constructor"),
+    (b) => (b.data.aeri_chat_store.state.messages = [null]),
+    (b) => (b.data.aeri_hardware_settings.state.baudRate = -1),
+    (b) => (b.data.aeri_audio_settings.state.ttsEnabled = 1),
+  ]) {
+    const b = JSON.parse(json);
+    corrupt(b);
+    const target = disk();
+    assert.throws(() => restoreBackup(target, b));
+    assert.equal(target.entries.size, 0);
+  }
+  assert.throws(() => parseBackup(json.replace('"data":{', '"data":{"__proto__":{},')));
+});
+test("restore all five without persisting the runtime key or redirecting it to an imported host", () => {
+  const db = disk(),
+    original = fixture();
+  const current = connection("runtime-secret", "https://local.example.org");
+  db.save("aeri_connection", connection("", current.config.baseUrl));
+  db.setItem("foreign", "keep");
+  restoreBackup(db, parseBackup(exportBackup(original)), current);
+  assert.equal(db.getItem("foreign"), "keep");
+  assert.equal(db.state("aeri_connection").config.baseUrl, current.config.baseUrl);
+  assert.equal(current.config.apiKey, "runtime-secret");
+  assert.doesNotMatch(db.getItem("aeri_connection"), /secret/);
+  for (const pet of pets)
+    for (const prefix of ["aeri_growth_v1_", "aeri_presence_v1_"])
+      assert.equal(db.getItem(prefix + pet), original.getItem(prefix + pet));
+});
+test("quota failure rolls back every affected slot including removals", () => {
+  const target = fixture();
+  const before = new Map(target.entries);
+  const set = target.setItem;
+  target.setItem = (key, value) => {
+    if (key === "aeri_restore") throw Error("quota");
+    set(key, value);
+  };
+  assert.throws(() => restoreBackup(target, parseBackup(exportBackup(disk()))), /回滚/);
+  assert.deepEqual(target.entries, before);
+});
+test("strict SemVer precedence and consistent application versions", () => {
+  for (const tag of ["2.0.1", "v2.1.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
+  for (const tag of ["2.0.0-beta.1", "2.0.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
+    assert.ok(!newer(tag));
+  for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"])
+    assert.equal(JSON.parse(readFileSync(file)).version, appVersion);
+  assert.equal(readFileSync("src-tauri/Cargo.toml", "utf8").match(/^version = "([^"]+)"/m)[1], appVersion);
+});
+test("release URLs require the exact HTTPS repo and a validated tag", () => {
+  const repo = "https://github.com/3148427574-cloud/aeri/releases";
+  assert.ok(allowedRelease(repo));
+  assert.ok(allowedRelease(repo + "/tag/v2.1.0"));
+  for (const url of [
+    repo.replace("https:", "http:"),
+    repo.replace(".com", ".com@evil.org"),
+    repo + "x",
+    repo + "/tag/../",
+    repo + "/tag/v3.0.0%2f",
+    repo + "?q=foo",
+    repo + "/tag/v2.1.0#evil",
+  ])
+    assert.ok(!allowedRelease(url));
+});
+test("desktop migration, retry, origin binding, rotation and clear via in-memory IPC", async (t) => {
+  const db = disk();
+  db.save("aeri_connection", connection("legacy-secret"));
+  let item = null,
+    denied = true;
+  globalThis.isTauri = true;
+  globalThis.window = {
+    localStorage: db,
+    __TAURI_INTERNALS__: {
+      invoke: async (cmd, args) => {
+        switch (cmd) {
+          case "has_secure_storage":
+            return true;
+          case "save_api_key":
+            if (denied) throw Error("denied");
+            item = args.key;
+            return;
+          case "load_api_key":
+            return item;
+          case "clear_api_key":
+            item = null;
+            return;
+          default:
+            throw Error(cmd);
+        }
+      },
+    },
+  };
+  t.after(() => {
+    delete globalThis.isTauri;
+    delete globalThis.window;
+  });
+  const { useConnectionStore: store, useKeyStatus } = await import("../../src/stores/useSettingsStore.ts");
+  await store.persist.rehydrate();
+  assert.equal(useKeyStatus.getState().status, "failed");
+  assert.equal(db.state("aeri_connection").config.apiKey, "legacy-secret");
+  denied = false;
+  await store.persist.rehydrate();
+  assert.equal(useKeyStatus.getState().status, "secure");
+  assert.equal(db.state("aeri_connection").config.apiKey, "");
+  assert.equal(store.getState().config.apiKey, "legacy-secret");
+  await store.getState().save(connection("replacement"));
+  assert.doesNotMatch(db.getItem("aeri_connection"), /replacement/);
+  restoreBackup(db, parseBackup(exportBackup(fixture())), store.getState());
+  await store.persist.rehydrate();
+  assert.equal(store.getState().config.apiKey, "replacement");
+  db.save("aeri_connection", connection("", "https://evil.example"));
+  await store.persist.rehydrate();
+  assert.equal(store.getState().config.apiKey, "");
+  db.save("aeri_connection", connection(""));
+  await store.persist.rehydrate();
+  await store.getState().save(connection(""));
+  assert.equal(item, null);
+});

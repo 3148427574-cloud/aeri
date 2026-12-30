@@ -1,5 +1,18 @@
-import { useEffect, useState } from "react";
-import { useSettingsStore } from "../../stores/useSettingsStore";
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import ConfirmButton from "../ConfirmButton";
+import Icon from "./Icon";
+import { refreshArchive, storageDefaults } from "../../tauri/sync";
+import {
+  exportBackup,
+  maxBytes,
+  parseBackup,
+  restoreBackup,
+  summary,
+  type Backup,
+} from "../../systems/release/backup";
+import { allowedRelease, appVersion, newer, type Update } from "../../systems/release/version";
+import { useSettingsStore, useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { autostart, desktop, setOnTop } from "../../tauri/windows";
 import { Group, Row, Toggle } from "./Controls";
 import s from "./Studio.module.css";
@@ -40,6 +53,8 @@ export default function General() {
           change={(night) => update({ night })}
         />
       </Group>
+      <Archive />
+      <Version />
       <Group title="启动与窗口">
         <Toggle
           title="开机启动"
@@ -69,5 +84,203 @@ export default function General() {
         <Row title="保存偏好">除模型连接外，修改后自动保存到本机</Row>
       </Group>
     </>
+  );
+}
+
+function Archive() {
+  const picker = useRef<HTMLInputElement>(null);
+  const [backup, preview] = useState<Backup>();
+  const [message, notify] = useState("");
+  const [busy, setBusy] = useState(false);
+  const status = useKeyStatus((s) => s.status);
+  const counts = backup && summary(backup);
+  const blocked = status === "failed" || status === "loading";
+
+  async function download() {
+    setBusy(true);
+    try {
+      const json = exportBackup(localStorage, useConnectionStore.getState().config.apiKey);
+      if (desktop) {
+        const name = await invoke<string>("save_backup", { json });
+        notify("已保存到「文稿」 · " + name);
+      } else {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+        link.download = "aeri-backup-" + new Date().toLocaleDateString("sv-SE") + ".json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        notify("已开始下载 · " + link.download);
+      }
+    } catch (e) {
+      notify(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "导出失败，请检查存档内容、10 MB 大小限制和文稿写入权限。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function select(file: File) {
+    preview(undefined);
+    notify("");
+    setBusy(true);
+    try {
+      if (file.size > maxBytes) throw Error("请选择不超过 10 MB 的备份文件。");
+      const json = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      preview(parseBackup(json));
+    } catch (e) {
+      notify(e instanceof Error && e.name === "Error" ? e.message : "无法读取文件，请选择有效的 JSON 备份。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function restore() {
+    if (!backup || blocked) return;
+    try {
+      restoreBackup(localStorage, backup, useConnectionStore.getState(), storageDefaults());
+      refreshArchive();
+      preview(undefined);
+      notify("存档已恢复，本机 API 密钥已保留。");
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "请检查存储权限后重试。");
+    }
+  }
+
+  return (
+    <Group title="数据与备份">
+      <Row
+        title="全部存档"
+        hint={
+          <>
+            包含五宠手账、记忆、<span style={{ whiteSpace: "nowrap" }}>小屋与偏好</span>，不含 API 密钥
+          </>
+        }
+      >
+        <button className={s.secondary} disabled={busy} onClick={download}>
+          导出全部存档
+        </button>
+      </Row>
+      <Row title="恢复存档" hint="选择 JSON 文件，最大 10 MB">
+        <input
+          type="file"
+          hidden
+          ref={picker}
+          accept=".json,application/json"
+          aria-label="选择备份文件"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void select(file);
+          }}
+        />
+        <button className={s.secondary} disabled={busy} onClick={() => picker.current?.click()}>
+          导入备份恢复
+        </button>
+      </Row>
+      {backup && counts && (
+        <div className={s.archive} role="status">
+          <div>
+            <strong>
+              <Icon name="paw" size={16} />
+              备份预览
+            </strong>
+            <time dateTime={backup.exportedAt}>
+              {new Date(backup.exportedAt).toLocaleString("zh-CN", { hour12: false })}
+            </time>
+            <p>
+              {counts.pets} 只宠物档案 · {counts.memories} 条记忆 · {counts.furniture} 件家具
+            </p>
+          </div>
+          <div className={s.inline}>
+            <button className={s.link} onClick={() => preview(undefined)}>
+              取消
+            </button>
+            <ConfirmButton
+              className={s.primary}
+              disabled={blocked}
+              question="用备份替换全部存档和连接设置？本机密钥会保留，已有密钥的云端接口不会跨域更换。"
+              confirm="确认替换"
+              onConfirm={restore}
+            >
+              恢复此备份
+            </ConfirmButton>
+          </div>
+        </div>
+      )}
+      {backup && blocked && <div className={s.notice}>请先在「对话与 AI」中确认钥匙串可用。</div>}
+      {message && (
+        <div role="status" className={s.notice}>
+          {message}
+        </div>
+      )}
+    </Group>
+  );
+}
+
+function Version() {
+  const [busy, setBusy] = useState(false);
+  const [message, notify] = useState("");
+  const [url, setUrl] = useState("");
+  async function check() {
+    if (!desktop) return notify("浏览器预览暂不检查更新，请在桌面端操作。");
+    setBusy(true);
+    setUrl("");
+    try {
+      const result = await invoke<Update>("check_for_update");
+      if (
+        result.hasUpdate &&
+        result.latestVersion &&
+        newer(result.latestVersion) &&
+        allowedRelease(result.releaseUrl)
+      ) {
+        notify("发现新版本 v" + result.latestVersion);
+        setUrl(result.releaseUrl);
+      } else if (result.status === "preview") notify("当前已是最新预览版 v" + appVersion);
+      else if (result.status === "current") notify("当前已是最新版本 v" + appVersion);
+      else if (result.status === "offline") notify("当前离线，联网后可检查更新。");
+      else notify("暂时无法获取版本信息，请稍后再试。");
+    } catch {
+      notify("暂时无法检查更新，请稍后再试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Group title="版本与更新">
+      <Row
+        title={"Aeri v" + appVersion}
+        hint={
+          desktop
+            ? import.meta.env.VITE_AERI_DISTRIBUTION === "developer-id"
+              ? "桌面端 · Developer ID 签名，公证状态见发布页"
+              : "桌面端 · macOS 本地包采用临时签名，未经 Apple 公证"
+            : "浏览器预览"
+        }
+      >
+        <button className={s.secondary} disabled={busy} onClick={check}>
+          <Icon name="reset" size={15} />
+          {busy ? "正在检查…" : "检查更新"}
+        </button>
+      </Row>
+      {message && (
+        <div className={s.notice} role="status">
+          {message}
+          {url && (
+            <button
+              className={s.link}
+              onClick={() =>
+                void invoke("open_release", { url }).catch(() => notify("打开失败，请稍后重试。"))
+              }
+            >
+              前往发布页
+              <Icon name="right" size={13} />
+            </button>
+          )}
+        </div>
+      )}
+    </Group>
   );
 }

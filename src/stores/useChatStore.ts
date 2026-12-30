@@ -4,7 +4,7 @@ import { remember } from "./useGrowthStore";
 import { companion } from "../systems/companion/growth";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { streamChat, type ChatMessage } from "../systems/ai/chat";
+import type { ChatMessage } from "../systems/ai/chat";
 import { useConnectionStore, useSettingsStore } from "./useSettingsStore";
 import { usePetStore } from "./usePetStore";
 import { useMemoryStore } from "./useMemoryStore";
@@ -30,6 +30,14 @@ interface ChatActions {
 
 // A restored message is conversation history, not a new reply for the pet bubble.
 let initialLoad = true;
+let pending: AbortController | undefined;
+let generation = 0;
+export function restoreChat() {
+  generation++;
+  pending?.abort();
+  initialLoad = true;
+  void useChatStore.persist.rehydrate();
+}
 export const useChatStore = create<ChatState & ChatActions>()(
   persist(
     (set, get) => ({
@@ -64,7 +72,9 @@ export const useChatStore = create<ChatState & ChatActions>()(
           currentReply: "",
         });
 
+        const epoch = generation;
         const controller = new AbortController();
+        pending = controller;
         const cancel = () => {
           controller.abort();
           set({ currentReply: "", isStreaming: false });
@@ -76,6 +86,8 @@ export const useChatStore = create<ChatState & ChatActions>()(
           if (!controller.signal.aborted && c.provider !== target.provider) cancel();
         });
         try {
+          const { streamChat } = await import("../systems/ai/chat");
+          if (controller.signal.aborted) return;
           let reply = "";
           for await (const chunk of streamChat(
             target,
@@ -123,7 +135,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
           ) {
             extractMemoriesFromConversation(trimmed, target, avatar, petName)
               .then((newMemories) => {
-                if (!useMemoryStore.getState().enabled || !useMemoryStore.getState().autoExtract) return;
+                if (generation !== epoch || !useMemoryStore.getState().enabled || !useMemoryStore.getState().autoExtract) return;
                 for (const item of newMemories) {
                   memoryStore.addMemory({
                     category: item.category,
@@ -153,6 +165,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
             ],
           });
         } finally {
+          if (pending === controller) pending = undefined;
           stopPet();
           stopProvider();
           if (!controller.signal.aborted) set({ isStreaming: false });
@@ -210,7 +223,8 @@ export const useChatStore = create<ChatState & ChatActions>()(
         return {
           ...current,
           messages,
-          currentReply: !last ? "" : incoming ? last.content : current.currentReply,
+          ...(initialLoad && { isStreaming: false }),
+          currentReply: initialLoad || !last ? "" : incoming ? last.content : current.currentReply,
         };
       },
     },

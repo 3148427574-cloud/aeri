@@ -2,7 +2,7 @@ import { advance, start } from "./systems/animation/controller";
 import type { Pet } from "./systems/animation/animations";
 import { guest, sendHome } from "./tauri/flock";
 import { roster } from "./systems/ecosystem/flock";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ecosystem, initial } from "./tauri/ecosystem";
 import { chatBusy } from "./tauri/motion";
 import { usePetStore } from "./stores/usePetStore";
@@ -21,12 +21,13 @@ import DragLayer from "./components/pet/DragLayer";
 import GrowthNote from "./components/overlays/GrowthNote";
 import SpeechBubble from "./components/overlays/SpeechBubble";
 import ChatInput from "./components/overlays/ChatInput";
-import StandaloneChatWindow from "./components/chat/StandaloneChatWindow";
-import Studio from "./components/settings/Studio";
 import Icon from "./components/settings/Icon";
 import { desktop, openSettings, role } from "./tauri/windows";
 import { syncWindows } from "./tauri/sync";
 import "./App.css";
+
+const Studio = lazy(() => import("./components/settings/Studio"));
+const StandaloneChatWindow = lazy(() => import("./components/chat/StandaloneChatWindow"));
 
 const TICK_INTERVAL = 1000 / 30;
 
@@ -40,9 +41,12 @@ export default function App() {
 
   useEffect(syncWindows, []);
   if (guest) return <CompanionWindow id={guest} />;
-  if (role === "chat") return <StandaloneChatWindow />;
   if (role === "main") return <PetMainWindowView />;
-  return <Studio />;
+  return (
+    <Suspense fallback={null}>
+      {role === "chat" ? <StandaloneChatWindow /> : <Studio />}
+    </Suspense>
+  );
 }
 
 function CompanionWindow({ id }: { id: Pet }) {
@@ -76,8 +80,15 @@ function GuestView({ id }: { id: Pet }) {
       }
       timer = window.setTimeout(tick, active || pet.currentClipName !== "idle" ? 33 : 100);
     }
-    tick();
+    function visibility() {
+      clearTimeout(timer);
+      last = performance.now();
+      if (!document.hidden) tick();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
     return () => {
+      document.removeEventListener("visibilitychange", visibility);
       clearTimeout(timer);
       world.stop();
       eco.current = null;
@@ -169,8 +180,21 @@ function PetMainWindowView() {
       }
       frame = requestAnimationFrame(loop);
     };
-    frame = requestAnimationFrame(loop);
+    function visibility() {
+      cancelAnimationFrame(frame);
+      accumulator = 0;
+      const now = performance.now();
+      if (!document.hidden) {
+        // Preserve the drink reminder without fast-forwarding motion.
+        useWaterStore.getState().tickWater(now - last);
+        frame = requestAnimationFrame(loop);
+      }
+      last = now;
+    }
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
     return () => {
+      document.removeEventListener("visibilitychange", visibility);
       world.stop();
       eco.current = null;
       cancelAnimationFrame(frame);

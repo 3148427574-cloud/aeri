@@ -1,7 +1,7 @@
 import { guest } from "../../tauri/flock";
 import { species } from "../../systems/companion/growth";
 import type { Step } from "../../systems/ecosystem/flock";
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { usePetStore } from "../../stores/usePetStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
@@ -13,7 +13,7 @@ import PetSprite, { useReducedMotion } from "./PetSprite";
 type Surface = { pose: Pose; guide?: number };
 type Sprite = Surface & { pet: Pet; name: string; clip: Action; frame: number };
 
-function PerchedSprite({ pet, name, clip, frame, pose, guide }: Sprite) {
+const PerchedSprite = memo(function PerchedSprite({ pet, name, clip, frame, pose, guide }: Sprite) {
   const sitting = pose === "perch_sit" && clip === "idle";
   const jumping = pose === "flight" || pose === "charge" || pose === "land";
   // The host supplies the entire arc. A walk cel tucks the paws without
@@ -27,7 +27,7 @@ function PerchedSprite({ pet, name, clip, frame, pose, guide }: Sprite) {
       {guide !== undefined && <i className="perch-guide" style={{ top: "calc(100% + " + guide + "px)" }} />}
     </>
   );
-}
+});
 
 export default function PetCanvas({ pose, guide, step }: Surface & { step?: Step }) {
   const reduce = useReducedMotion();

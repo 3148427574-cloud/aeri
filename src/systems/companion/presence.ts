@@ -24,6 +24,33 @@ export type Diary = {
 };
 export const emptyDiary = (): Diary => ({ sessions: 0, minutes: 0, entries: [], signals: [] });
 
+export function validateDiary(d: Diary) {
+  const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  if (
+    !Array.isArray(d?.signals) ||
+    !d.signals.every((s) => typeof s === "string") ||
+    d.signals.length > 5 ||
+    !Array.isArray(d.entries) ||
+    d.entries.length > 12 ||
+    ![d.seen, d.day, d.bonus, d.spokenAt, d.reunionDay].every((n) => n === undefined || (count(n) && n <= 8.64e15)) ||
+    !count(d.sessions) ||
+    !count(d.minutes) ||
+    !d.entries.every(
+      (e) =>
+        e &&
+        Number.isSafeInteger(e.at) &&
+        e.at > 0 &&
+        e.at <= 8.64e15 &&
+        (e.kind === "invite"
+          ? [0, 1, 2].includes(e.item)
+          : e.kind === "return"
+            ? count(e.days)
+            : e.kind === "focus" && count(e.minutes) && typeof e.complete === "boolean"),
+    )
+  )
+    throw new Error("Unreadable presence history");
+}
+
 function entryBonus(e: Entry) {
   return e.kind === "focus" && e.complete ? 10 : e.kind === "return" && e.days >= 3 ? 12 : 0;
 }

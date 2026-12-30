@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useConnectionStore, useSettingsStore } from "../../stores/useSettingsStore";
+import { useConnectionStore, useKeyStatus, useSettingsStore } from "../../stores/useSettingsStore";
 import {
   checkCloud,
   invalidLocal,
@@ -16,6 +16,22 @@ const services = { ollama: "Ollama", lmstudio: "LM Studio", custom: "自定义�
 const serviceIds = Object.keys(services) as LocalConfig["preset"][];
 
 export default function Connection() {
+  const status = useKeyStatus((s) => s.status);
+  if (status === "loading") return <p className={s.note}>正在读取本机连接设置…</p>;
+  if (status === "failed")
+    return (
+      <Group title="模型连接">
+        <Row title="无法安全读取密钥" hint="请检查钥匙串访问权限和本机连接设置，原密钥仍保留。">
+          <button className={s.secondary} onClick={() => void useConnectionStore.persist.rehydrate()}>
+            重新读取
+          </button>
+        </Row>
+      </Group>
+    );
+  return <ConnectionForm security={status} />;
+}
+
+function ConnectionForm({ security }: { security: "secure" | "preview" | "session" }) {
   const { config, city, local, provider, save } = useConnectionStore();
   const { history, style, update } = useSettingsStore();
   const [mode, setMode] = useState(provider);
@@ -25,7 +41,7 @@ export default function Connection() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [models, setModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"scan" | "test">();
+  const [busy, setBusy] = useState<"scan" | "test" | "saving">();
   const [status, setStatus] = useState("");
   const request = useRef(0);
   const offline = mode === "local";
@@ -83,13 +99,15 @@ export default function Connection() {
     }
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy("saving");
     try {
       if (offline) {
         const next = localConfig();
         if (!next.model) throw new Error("请先选择或填写模型名称");
-        save({ provider: mode, local: next });
+        await save({ provider: mode, local: next });
         setDevice(next);
       } else {
         const next = {
@@ -99,7 +117,7 @@ export default function Connection() {
         };
         checkCloud(next, config);
         if (!next.model) throw new Error("请填写模型名称");
-        save({ provider: mode, config: next, city: draft.city.trim() });
+        await save({ provider: mode, config: next, city: draft.city.trim() });
         setDraft({ ...next, city: draft.city.trim() });
         setReveal(false);
       }
@@ -107,6 +125,8 @@ export default function Connection() {
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(undefined);
     }
   }
 
@@ -252,9 +272,21 @@ export default function Connection() {
                   </button>
                 </span>
               </label>
+              <div className={s.keyNotice} data-secure={security === "secure"} role="status">
+                <Icon name={security === "secure" ? "check" : "eye"} size={17} />
+                <span>
+                  {security === "secure" ? (
+                    <>
+                      API 密钥由 macOS 系统钥匙串加密保存，<span>导出备份时不会包含密钥</span>
+                    </>
+                  ) : (
+                    (security === "preview" ? "浏览器预览环境" : "当前平台不支持系统钥匙串") +
+                    "，新密钥仅在本窗口有效，导出备份时不会包含密钥。"
+                  )}
+                </span>
+              </div>
               <p className={s.note}>
-                适用于兼容 OpenAI
-                的服务。密钥以明文保存在本机，请只填写可信的接口地址。更换服务商时，请同步更换密钥。
+                请只填写可信的 OpenAI 兼容接口。<span>更换域名时请更换或清空密钥。</span>
               </p>
               <label>
                 天气城市（可选）
