@@ -13,6 +13,8 @@ export default function Behavior() {
     growthInChat,
     frequency,
     roam,
+    windowPerch,
+    cursorReaction,
     doubleTap,
     bubbleSeconds,
     sensitivity,
@@ -37,6 +39,18 @@ export default function Behavior() {
           hint="散步时在桌面走动，指针靠近时停下"
           value={roam}
           change={(roam) => update({ roam })}
+        />
+        <Toggle
+          title="爬上应用窗口"
+          hint="靠近窗口顶边时落脚漫步、坐下垂腿，并可跨窗跳跃"
+          value={windowPerch}
+          change={(windowPerch) => update({ windowPerch })}
+        />
+        <Toggle
+          title="鼠标靠近反应"
+          hint="指针靠近时转头张望或轻摇尾巴，专注和睡眠时不打扰"
+          value={cursorReaction}
+          change={(cursorReaction) => update({ cursorReaction })}
         />
         <Row title="自主动作频率" hint="关闭后仍可手动互动">
           <select

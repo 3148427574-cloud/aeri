@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import { ecosystem, initial } from "./tauri/ecosystem";
+import { chatBusy } from "./tauri/motion";
 import { usePetStore } from "./stores/usePetStore";
 import { useHardwareStore } from "./stores/useHardwareStore";
 import { useWaterStore } from "./stores/useWaterStore";
@@ -11,7 +12,6 @@ import { companion } from "./systems/companion/growth";
 import { changeFocus, usePresenceStore } from "./stores/usePresenceStore";
 import { tickBehavior } from "./systems/behavior/idle";
 import { useProfileStore } from "./stores/useProfileStore";
-import { petId } from "./systems/animation/animations";
 import PetCanvas from "./components/pet/PetCanvas";
 import DragLayer from "./components/pet/DragLayer";
 import GrowthNote from "./components/overlays/GrowthNote";
@@ -54,6 +54,8 @@ function PetMainWindowView() {
   const bubbleGap = Math.max(8, size * headroom);
   const startup = useRef(false);
   const hovering = useRef(false);
+  const eco = useRef<ReturnType<typeof ecosystem> | null>(null);
+  const [view, setView] = useState(initial);
   const focus = usePresenceStore((s) => s.focus);
   const canFocus = useProfileStore((s) => !!companion(s.petAvatar));
 
@@ -68,7 +70,8 @@ function PetMainWindowView() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = performance.now();
     let accumulator = 0;
-    let moving = false;
+    const world = ecosystem(hovering, setView);
+    eco.current = world;
     let frame = 0;
     const loop = (now: number) => {
       const elapsed = now - last;
@@ -78,10 +81,11 @@ function PetMainWindowView() {
       while (accumulator >= TICK_INTERVAL) {
         accumulator -= TICK_INTERVAL;
         usePetStore.getState().tickStore(TICK_INTERVAL);
+        if (world.tick(TICK_INTERVAL) || chatBusy()) continue;
         const pet = usePetStore.getState();
         const chat = useChatStore.getState();
         if (reduced.matches || pet.currentState !== "IDLE") continue;
-        const { roam, frequency, size, proactive } = useSettingsStore.getState();
+        const { frequency, proactive } = useSettingsStore.getState();
         if (usePresenceStore.getState().noteOpen) continue;
         if (usePresenceStore.getState().focus) {
           if (
@@ -94,19 +98,7 @@ function PetMainWindowView() {
             pet.playAnimation("curious_look", true);
           continue;
         }
-        const { currentClipName: clip, facingDirection: direction } = pet;
-        if (desktop && roam && !moving && !hovering.current && clip === "walk") {
-          const id = petId(useProfileStore.getState().petAvatar);
-          const speed = { puppy: 2.6, cat: 2, bunny: 2.8, panda: 1.4, chick: 3 }[id];
-          const dx = Math.max(1, Math.round((speed * size) / 100));
-          moving = true;
-          invoke<{ direction: 1 | -1 }>("step_pet_window", { dx, dy: 0, direction })
-            .then((res) => pet.setFacingDirection(res.direction))
-            .catch(console.error)
-            .finally(() => {
-              moving = false;
-            });
-        }
+        const clip = pet.currentClipName;
         if (clip !== "idle" || frequency === "off" || chat.showInput || chat.currentReply || chat.isStreaming)
           continue;
         const rate = { often: 1.8, normal: 1, rare: 0.3 }[frequency];
@@ -122,6 +114,8 @@ function PetMainWindowView() {
     };
     frame = requestAnimationFrame(loop);
     return () => {
+      world.stop();
+      eco.current = null;
       cancelAnimationFrame(frame);
     };
   }, []);
@@ -136,6 +130,8 @@ function PetMainWindowView() {
         </div>
         <div
           className="pet-interactive-cluster"
+          data-high-toolbar={view.offsetY > 14}
+          style={{ left: view.offsetX, marginBottom: -view.offsetY }}
           onPointerEnter={() => {
             hovering.current = true;
           }}
@@ -144,10 +140,11 @@ function PetMainWindowView() {
           }}
         >
           <div className="pet-area" style={{ width: size * 0.72 + 16, height: size * 0.72 + 16 }}>
-            <PetCanvas />
-            <DragLayer />
+            <PetCanvas pose={view.pose} guide={view.guide} />
+            <DragLayer drag={(x, y) => eco.current?.drag(x, y) ?? false} finish={() => eco.current?.release()} />
           </div>
-          <div className={"toolbar" + (showInput ? " is-active" : "")}>
+          <div className={"toolbar" + (showInput ? " is-active" : "")}
+            style={{ left: Math.max(-70, Math.min(70, view.offsetX)) - view.offsetX }}>
             <button
               className="toolbar-btn"
               disabled={busy}

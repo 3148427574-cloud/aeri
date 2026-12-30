@@ -231,3 +231,38 @@ body,
 }
 .pet-touch:active { cursor: grabbing; }
 .pet-touch:focus-visible { outline: 2px solid var(--accent); }
+
+.pet-interactive-cluster[data-high-toolbar=true] { padding-bottom: 38px; }
+.pet-interactive-cluster[data-high-toolbar=true] .toolbar { position: absolute; bottom: 100%; padding: 0 0 4px; }
+.pet-interactive-cluster[data-high-toolbar=true] .pet-name { top: auto; bottom: 100%; }
+.pet-body[data-pose=perch_sit] .pet-name { margin-top: 7px; }
+.pet-body:is([data-pose=perch_sit],[data-pose=standing])::before {
+  height: 1px;
+  bottom: -1px;
+  background: linear-gradient(90deg, transparent, #432c2870 25% 75%, transparent);
+}
+.pet-body:is([data-pose=flight],[data-pose=fall])::before { display: none; }
+.pet-body[data-pose=perch_sit] canvas { translate: 0 1px; }
+.pet-body:is([data-pose=charge],[data-pose=land]) canvas { translate: 0 3px; }
+.pet-body canvas { transition: translate 100ms ease-out; }
+.perch-legs { position: absolute; left: 0; top: calc(100% - 3px); overflow: visible; }
+.paw-left, .paw-right { translate: -4px 0; animation: dangle 1400ms steps(1,end) infinite; }
+.paw-right { animation-delay: -700ms; }
+@keyframes dangle { 50% { translate: -4px 1px; } }
+.perch-guide {
+  position: absolute;
+  height: 2px;
+  left: 5%;
+  width: 90%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #f8ba54ce 20% 80%, transparent);
+  box-shadow: 0 1px 4px #ffc44a4d;
+}
+
+.pet-interactive-cluster:has([data-dragging=true]) .toolbar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+.pet-body[data-dragging=true] .pet-name { visibility: hidden; }

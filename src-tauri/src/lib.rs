@@ -1,4 +1,5 @@
 mod context;
+mod desktop;
 mod preferences;
 pub mod hardware;
 
@@ -233,6 +234,8 @@ pub fn run() {
             get_context,
             get_context_text,
             step_pet_window,
+            desktop::get_desktop_scene,
+            desktop::move_pet_window,
             scan_serial_ports,
             connect_serial,
             disconnect_serial,

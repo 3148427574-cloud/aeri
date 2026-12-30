@@ -1,3 +1,4 @@
+import { sendMotion } from "../../tauri/motion";
 import ConfirmButton from "../ConfirmButton";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -51,7 +52,19 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [messages, currentReply]);
 
+  useEffect(() => {
+    if (compact) return;
+    const sync = () => sendMotion(document.hasFocus() && document.activeElement === input.current ? "input-focus" : "input-blur");
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, [compact]);
+
   function close() {
+    if (!compact) sendMotion("input-blur");
     if (compact) closeChat();
     else if (desktop) void invoke("close_chat_window");
     else location.href = "./";
@@ -178,6 +191,8 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
         <input
           ref={input}
           autoFocus={compact}
+          onFocus={() => !compact && sendMotion("input-focus")}
+          onBlur={() => !compact && sendMotion("input-blur")}
           aria-label="输入消息"
           placeholder="输入消息…"
           value={text}

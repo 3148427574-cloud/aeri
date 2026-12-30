@@ -10,7 +10,16 @@ const channel =
     : null;
 if (import.meta.hot) import.meta.hot.dispose(() => channel?.close());
 
+let writing = false;
+let streaming = false;
+export const chatBusy = () => writing || streaming;
+
 function receive(event: string) {
+  if (event === "input-focus" || event === "input-blur") {
+    writing = event === "input-focus";
+    return;
+  }
+  if (event.startsWith("stream-")) streaming = event === "stream-start";
   const pet = usePetStore.getState();
   if (event === "stream-start") {
     pet.changeState("THINKING");

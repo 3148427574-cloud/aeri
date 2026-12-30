@@ -28,6 +28,8 @@ const defaults = {
   layouts: {} as Partial<Record<Pet, Layout>>,
   onTop: true,
   roam: true,
+  windowPerch: true,
+  cursorReaction: true,
   doubleTap: true,
   growthInChat: false,
   growthNotes: true,
