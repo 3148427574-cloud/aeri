@@ -1,6 +1,7 @@
 mod companions;
 mod context;
 mod desktop;
+mod local_ai;
 mod preferences;
 pub mod hardware;
 
@@ -244,6 +245,9 @@ pub fn run() {
             get_system_info,
             get_context,
             get_context_text,
+            local_ai::probe_local_models,
+            local_ai::local_chat_complete,
+            local_ai::local_chat_stream,
             step_pet_window,
             desktop::get_desktop_scene,
             desktop::move_pet_window,

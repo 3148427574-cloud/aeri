@@ -1,3 +1,7 @@
+import { useGrowthStore } from "../../stores/useGrowthStore";
+import { companion } from "../../systems/companion/growth";
+import { personas } from "../../systems/ai/personas";
+import { relationshipLabel } from "../../systems/ai/relationship";
 import { sendMotion } from "../../tauri/motion";
 import ConfirmButton from "../ConfirmButton";
 import { useMemo, useEffect, useRef, useState } from "react";
@@ -35,13 +39,18 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     closeChat,
   } = useChatStore();
   const { userName, userAvatar, petName, petAvatar } = useProfileStore();
+  const pet = companion(petAvatar);
+  const growth = useGrowthStore((s) => pet && s[pet]);
+  const relationship = pet && growth ? relationshipLabel(pet, growth.data) : "自定义伙伴";
   const messages = useMemo(
     () => allMessages.filter((m) => !m.avatar || m.avatar === petAvatar),
     [allMessages, petAvatar],
   );
   const { ttsEnabled, toggleTts, outputChannel, toggleOutputChannel, speak } = useAudioStore();
   const { connected, isConnecting, connect, disconnect, errorMessage } = useHardwareStore();
-  const { config } = useConnectionStore();
+  const { config, provider, local } = useConnectionStore();
+  const isLocal = provider === "local";
+  const greeting = pet ? personas[pet].greet(petName) : userName + "你好，我是 " + petName + "。想聊点什么？";
   const image = useAvatar();
   const [text, setText] = useState("");
   const feed = useRef<HTMLDivElement>(null);
@@ -54,7 +63,10 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
 
   useEffect(() => {
     if (compact) return;
-    const sync = () => sendMotion(document.hasFocus() && document.activeElement === input.current ? "input-focus" : "input-blur");
+    const sync = () =>
+      sendMotion(
+        document.hasFocus() && document.activeElement === input.current ? "input-focus" : "input-blur",
+      );
     window.addEventListener("blur", sync);
     window.addEventListener("focus", sync);
     return () => {
@@ -92,7 +104,15 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
         <button className={s.portrait} title="编辑个人资料" onClick={() => openSettings("user")}>
           <img src={image} alt={petName} />
         </button>
-        <strong data-tauri-drag-region>{petName} 聊天室</strong>
+        <div className={s.identity} data-tauri-drag-region>
+          <strong data-tauri-drag-region>{petName} 聊天室</strong>
+          {!compact && (
+            <div className={s.relationship} data-tauri-drag-region>
+              <span>{relationship}</span>
+              <small data-local={isLocal}>{isLocal ? "本地" : "云端"}</small>
+            </div>
+          )}
+        </div>
         <button title="对话设置" onClick={() => openSettings("chat")}>
           <Icon name="gear" size={17} />
         </button>
@@ -136,7 +156,6 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
         </div>
       )}
       <div className={s.feed} ref={feed} role="log">
-        {!messages.length && <div className={s.empty}>和 {petName} 说句话吧</div>}
         {messages.map((msg, i) => {
           const mine = msg.role === "user";
           const showTime = msg.timestamp && (!i || msg.timestamp - (messages[i - 1].timestamp || 0) > 180000);
@@ -149,11 +168,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
                     <img src={image} alt={petName} />
                   </span>
                 )}
-                <p title={msg.timestamp ? timeLabel(msg.timestamp) : undefined}>
-                  {msg.id === "msg_init_01"
-                    ? userName + "你好呀！我是 " + petName + "，随时准备陪你聊天~"
-                    : msg.content}
-                </p>
+                <p title={msg.timestamp ? timeLabel(msg.timestamp) : undefined}>{msg.content}</p>
                 {mine && (
                   <span title={userName}>
                     {/^(data:image\/|https?:)/.test(userAvatar) ? (
@@ -167,6 +182,14 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             </div>
           );
         })}
+        {!messages.some((m) => m.avatar === petAvatar) && (
+          <div className={s.message}>
+            <span>
+              <img src={image} alt={petName} />
+            </span>
+            <p className={s.greeting}>{greeting}</p>
+          </div>
+        )}
         {isStreaming && (
           <div className={s.message}>
             <span>
@@ -175,9 +198,9 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             <p>{currentReply || "思考中…"}</p>
           </div>
         )}
-        {!config.apiKey && config.baseUrl.startsWith("https://") && (
+        {(isLocal ? !local.model : !config.apiKey) && (
           <button className={s.setup} onClick={() => openSettings("chat")}>
-            设置 API 密钥，开始聊天 <Icon name="right" size={13} />
+            {isLocal ? "选择本地模型，开始聊天" : "设置 API 密钥，开始聊天"} <Icon name="right" size={13} />
           </button>
         )}
         {errorMessage && (

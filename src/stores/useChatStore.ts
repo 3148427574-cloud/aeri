@@ -1,3 +1,4 @@
+import { activeTarget } from "../systems/ai/connection";
 import { useProfileStore } from "./useProfileStore";
 import { remember } from "./useGrowthStore";
 import { companion } from "../systems/companion/growth";
@@ -7,7 +8,7 @@ import { streamChat, type ChatMessage } from "../systems/ai/chat";
 import { useConnectionStore, useSettingsStore } from "./useSettingsStore";
 import { usePetStore } from "./usePetStore";
 import { useMemoryStore } from "./useMemoryStore";
-import { extractMemoriesFromConversation } from "../systems/memory/engine";
+import { extractMemoriesFromConversation, maxMemories } from "../systems/memory/engine";
 import { useAudioStore } from "./useAudioStore";
 
 interface ChatState {
@@ -32,22 +33,16 @@ let initialLoad = true;
 export const useChatStore = create<ChatState & ChatActions>()(
   persist(
     (set, get) => ({
-      messages: [
-        {
-          id: "msg_init_01",
-          role: "assistant",
-          content: "主人你好呀！我是 Aeri，随时准备陪你聊天~ (｡･ω･｡)",
-          timestamp: Date.now() - 3600000,
-        },
-      ],
+      messages: [],
       isStreaming: false,
       currentReply: "",
       showInput: false,
       sendMessage: async (text: string) => {
         const { messages } = get();
-        const avatar = useProfileStore.getState().petAvatar;
+        const { petAvatar: avatar, petName } = useProfileStore.getState();
         const pet = companion(avatar);
-        const { config, city } = useConnectionStore.getState();
+        const connection = useConnectionStore.getState();
+        const target = activeTarget(connection);
         const trimmed = text.trim();
         if (!trimmed || get().isStreaming) return;
 
@@ -69,18 +64,34 @@ export const useChatStore = create<ChatState & ChatActions>()(
           currentReply: "",
         });
 
+        const controller = new AbortController();
+        const cancel = () => {
+          controller.abort();
+          set({ currentReply: "", isStreaming: false });
+        };
+        const stopPet = useProfileStore.subscribe((p) => {
+          if (!controller.signal.aborted && p.petAvatar !== avatar) cancel();
+        });
+        const stopProvider = useConnectionStore.subscribe((c) => {
+          if (!controller.signal.aborted && c.provider !== target.provider) cancel();
+        });
         try {
           let reply = "";
           for await (const chunk of streamChat(
-            config,
-            useSettingsStore.getState().history ? messages.filter((m) => m.avatar === avatar) : [],
+            target,
+            useSettingsStore.getState().history
+              ? messages.filter((m) => m.avatar === avatar && !m.id?.endsWith("_err"))
+              : [],
             trimmed,
-            city || undefined,
+            controller.signal,
+            connection.city || undefined,
           )) {
+            if (controller.signal.aborted) return;
             reply += chunk;
             if (useProfileStore.getState().petAvatar === avatar) set({ currentReply: reply });
           }
 
+          if (controller.signal.aborted) return;
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: "assistant",
@@ -104,8 +115,13 @@ export const useChatStore = create<ChatState & ChatActions>()(
 
           // 异步记忆萃取 (后台运行，不阻塞用户UI体验)
           const memoryStore = useMemoryStore.getState();
-          if (memoryStore.enabled && memoryStore.autoExtract && reply) {
-            extractMemoriesFromConversation(trimmed, reply, config)
+          if (
+            memoryStore.enabled &&
+            memoryStore.autoExtract &&
+            memoryStore.memories.length < maxMemories &&
+            reply
+          ) {
+            extractMemoriesFromConversation(trimmed, target, avatar, petName)
               .then((newMemories) => {
                 if (!useMemoryStore.getState().enabled || !useMemoryStore.getState().autoExtract) return;
                 for (const item of newMemories) {
@@ -113,7 +129,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
                     category: item.category,
                     content: item.content,
                     importance: item.importance,
-                    avatar,
+                    avatar: item.avatar,
                     source: "auto",
                   });
                 }
@@ -121,6 +137,7 @@ export const useChatStore = create<ChatState & ChatActions>()(
               .catch(() => {});
           }
         } catch (err) {
+          if (controller.signal.aborted) return;
           const errMsg = `(出错了: ${String(err)})`;
           set({
             currentReply: useProfileStore.getState().petAvatar === avatar ? errMsg : "",
@@ -136,7 +153,9 @@ export const useChatStore = create<ChatState & ChatActions>()(
             ],
           });
         } finally {
-          set({ isStreaming: false });
+          stopPet();
+          stopProvider();
+          if (!controller.signal.aborted) set({ isStreaming: false });
         }
       },
 
@@ -179,8 +198,9 @@ export const useChatStore = create<ChatState & ChatActions>()(
         messages: state.messages.slice(-80), // 持久化最近 80 条聊天记录
       }),
       merge: (persisted, current) => {
-        const messages = (persisted as { messages?: ChatMessage[] } | null)?.messages;
-        if (!Array.isArray(messages)) return current;
+        const saved = (persisted as { messages?: ChatMessage[] } | null)?.messages;
+        if (!Array.isArray(saved)) return current;
+        const messages = saved.filter((m) => m.id !== "msg_init_01");
         const last = messages[messages.length - 1];
         const incoming =
           !initialLoad &&

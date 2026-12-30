@@ -12,6 +12,8 @@ export type AeriActionType =
   | "WAG_TAIL"
   | "SLEEP"
   | "EXCITED"
+  | "CURIOUS_LOOK"
+  | "HAPPY"
   | "STRETCH";
 
 const lastActionTimes: Partial<Record<AeriActionType, number>> = {};
@@ -80,6 +82,12 @@ export function executeAeriAction(action: AeriActionType) {
       sendMotion("excited");
       break;
 
+    case "CURIOUS_LOOK":
+      sendMotion("curious_look");
+      break;
+    case "HAPPY":
+      sendMotion("happy");
+      break;
     case "STRETCH":
       // 伸懒腰
       sendMotion("stretch");

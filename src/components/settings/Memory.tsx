@@ -1,3 +1,6 @@
+import { avatars } from "../pet/avatars";
+import { useProfileStore } from "../../stores/useProfileStore";
+import { maxMemories } from "../../systems/memory/engine";
 import { companion, species } from "../../systems/companion/growth";
 import ConfirmButton from "../ConfirmButton";
 import { useState } from "react";
@@ -13,10 +16,19 @@ export default function Memory() {
   const memory = useMemoryStore();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
-  const [draft, setDraft] = useState<Pick<MemoryItem, "id" | "category" | "importance" | "content">>();
+  const current = useProfileStore((p) => p.petAvatar);
+  const [scope, setScope] = useState("");
+  const full = memory.memories.length >= maxMemories;
+  const owners = [...avatars];
+  if (current === "custom" || memory.memories.some((m) => m.avatar === "custom"))
+    owners.push({ id: "custom", label: "自定义", image: "" });
+  const [draft, setDraft] =
+    useState<Pick<MemoryItem, "id" | "category" | "importance" | "content" | "avatar">>();
   const visible = memory.memories.filter(
     (m) =>
-      (!filter || m.category === filter) && m.content.toLowerCase().includes(search.trim().toLowerCase()),
+      (!scope || (m.avatar || "shared") === scope) &&
+      (!filter || m.category === filter) &&
+      m.content.toLowerCase().includes(search.trim().toLowerCase()),
   );
   return (
     <>
@@ -48,28 +60,56 @@ export default function Memory() {
         action={
           <button
             className={s.secondary}
-            onClick={() => setDraft({ id: "", category: "preference", importance: 3, content: "" })}
+            onClick={() => {
+              setDraft({
+                id: "",
+                category: "preference",
+                importance: 3,
+                content: "",
+                avatar: scope === "shared" ? undefined : scope || current,
+              });
+            }}
           >
             <Icon name="plus" size={15} />
             添加记忆
           </button>
         }
       >
+        {full && (
+          <p role="alert" className={s.error}>
+            已达 {maxMemories} 条上限，清理后可继续添加和自动归纳。
+          </p>
+        )}
         {draft && (
           <form
             className={s.form}
             onSubmit={(e) => {
               e.preventDefault();
               const { id, category, importance, content } = draft;
-              const item = { category, importance, content: content.trim() };
+              const item = { category, importance, content: content.trim(), avatar: draft.avatar };
               if (!item.content) return;
               if (id) memory.updateMemory(id, item);
-              else memory.addMemory(item);
+              else if (!memory.addMemory(item)) return;
+              setScope("");
               setDraft(undefined);
               setSearch("");
               setFilter("");
             }}
           >
+            <label className={s.scopeSelect}>
+              归属范围
+              <select
+                value={draft.avatar || ""}
+                onChange={(e) => setDraft({ ...draft, avatar: e.target.value || undefined })}
+              >
+                <option value="">所有伙伴共享</option>
+                {owners.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}专属{id === current ? "（当前伙伴）" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
             <textarea
               autoFocus
               aria-label="记忆内容"
@@ -78,7 +118,7 @@ export default function Memory() {
               placeholder="有什么想让我记住的事？"
               onChange={(e) => setDraft({ ...draft, content: e.target.value })}
             />
-            <div className={s.inline}>
+            <div className={s.inline + " " + s.memoryActions}>
               <select
                 aria-label="记忆分类"
                 value={draft.category}
@@ -111,23 +151,39 @@ export default function Memory() {
           </form>
         )}
         {memory.memories.length > 0 && (
-          <div className={s.row}>
-            <input
-              className={s.search}
-              type="search"
-              aria-label="搜索记忆"
-              placeholder="搜索记忆"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select aria-label="筛选记忆" value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="">全部分类</option>
-              {categories.map((k) => (
-                <option key={k} value={k}>
-                  {CATEGORY_LABELS[k].name}
-                </option>
+          <div>
+            <div className={s.pills + " " + s.scopes} role="group" aria-label="按归属筛选">
+              <button aria-pressed={!scope} onClick={() => setScope("")}>
+                全部
+              </button>
+              <button aria-pressed={scope === "shared"} onClick={() => setScope("shared")}>
+                全员共享
+              </button>
+              {owners.map(({ id, label, image }) => (
+                <button key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>
+                  {image && <img src={image} alt="" />}
+                  {label}
+                </button>
               ))}
-            </select>
+            </div>
+            <div className={s.row}>
+              <input
+                className={s.search}
+                type="search"
+                aria-label="搜索记忆"
+                placeholder="搜索记忆"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select aria-label="筛选记忆" value={filter} onChange={(e) => setFilter(e.target.value)}>
+                <option value="">全部分类</option>
+                {categories.map((k) => (
+                  <option key={k} value={k}>
+                    {CATEGORY_LABELS[k].name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
         {!visible.length && !draft && (
@@ -141,9 +197,11 @@ export default function Memory() {
           <div key={m.id} className={s.item}>
             <div>
               <small>
+                <span className={s.owner} data-shared={!m.avatar}>
+                  {m.avatar ? (species[companion(m.avatar)!] ?? "自定义") + "专属" : "全员共享"}
+                </span>
                 {CATEGORY_LABELS[m.category]?.name} · 重要度 {m.importance} ·{" "}
-                {m.source === "manual" ? "手动添加" : "自动归纳"} ·{" "}
-                {m.avatar ? (species[companion(m.avatar)!] ?? "自定义") : "共享"}
+                {m.source === "manual" ? "手动添加" : "自动归纳"}
               </small>
               {m.content}
             </div>

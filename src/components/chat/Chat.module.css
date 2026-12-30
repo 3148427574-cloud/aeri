@@ -67,3 +67,23 @@
 :root[data-night=true] .tools button, :root[data-night=true] .message:not([data-mine=true]) p { background: #30324b; }
 :root[data-night=true] .chat :is(.setup,button[aria-pressed=true]) { color: color-mix(in srgb,var(--accent) 55%,white); }
 :root[data-night=true] .feed time, :root[data-night=true] .empty { color: #b0b2cb; }
+
+.chat[data-compact=false] header { padding-block: 6px; }
+.greeting { text-wrap: balance; }
+.identity { flex: 1; min-width: 0; padding-left: 3px; }
+.identity strong { display: block; line-height: 18px; padding-left: 4px; }
+.relationship {
+  display: flex; gap: 8px; align-items: center; width: fit-content; max-width: 100%;
+  box-sizing: border-box; padding: 1px 7px; margin-top: 2px;
+  border-radius: 99px; background: var(--tint); color: var(--ink);
+  font-size: 10.5px; line-height: 15px; white-space: nowrap;
+}
+.relationship span { overflow: hidden; text-overflow: ellipsis; }
+.relationship small { font: inherit; display: flex; align-items: center; gap: 4px; }
+.relationship small::before { content: ""; width: 6px; height: 6px; background: #9194b1; border-radius: 50%; }
+.relationship small[data-local=true]::before { background: #47c496; }
+:root[data-night=true] .relationship { color: #e5dfff; }
+@media (max-width: 350px) {
+  .chat[data-compact=false] header { padding-inline: 6px; gap: 1px; }
+  .relationship { padding-inline: 4px; gap: 4px; font-size: 10px; }
+}

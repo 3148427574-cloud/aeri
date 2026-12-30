@@ -2,7 +2,7 @@ import type { Pet } from "../systems/animation/animations";
 import type { Layout } from "../systems/companion/room";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ChatConfig } from "../systems/ai/chat";
+import { defaultConfig, restoreConnection, type Connection } from "../systems/ai/connection.ts";
 
 export const accents = {
   iris: ["鸢尾紫", "#7559ed"],
@@ -58,15 +58,10 @@ export const useSettingsStore = create<
   }),
 );
 
-const defaultConfig: ChatConfig = {
-  baseUrl: "https://api.deepseek.com",
-  apiKey: "",
-  model: "deepseek-chat",
-};
-
 // Before the standalone settings window, connection details lived alongside chat history.
 function migrateConnection() {
   try {
+    const { localStorage } = window;
     const entry = JSON.parse(localStorage.getItem("aeri_chat_store") || "null");
     if (!entry?.state?.config) return;
     const { config, city, ...history } = entry.state;
@@ -82,17 +77,19 @@ function migrateConnection() {
 
 migrateConnection();
 
-export const useConnectionStore = create<{
-  config: ChatConfig;
-  city: string;
-  save: (config: ChatConfig, city: string) => void;
-}>()(
+export const useConnectionStore = create<
+  Connection & {
+    save: (changes: Partial<Connection>) => void;
+  }
+>()(
   persist(
     (set) => ({
-      config: defaultConfig,
-      city: "",
-      save: (config, city) => set({ config, city }),
+      ...restoreConnection(),
+      save: (changes) => set(changes),
     }),
-    { name: "aeri_connection" },
+    {
+      name: "aeri_connection",
+      merge: (saved, current) => ({ ...current, ...restoreConnection(saved as Partial<Connection>) }),
+    },
   ),
 );

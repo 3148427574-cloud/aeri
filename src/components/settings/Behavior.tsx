@@ -100,7 +100,7 @@ export default function Behavior() {
         <Toggle
           title="聊天时体现性格"
           hint={
-            memory ? "向模型提供当前伙伴的性格与相处阶段，手账内容留在本机" : "先在记忆管理中开启「使用记忆」"
+            memory ? "向当前模型提供相处阶段、互动偏好、专注与纪念物摘要" : "先在记忆管理中开启「使用记忆」"
           }
           value={growthInChat && memory}
           disabled={!memory}

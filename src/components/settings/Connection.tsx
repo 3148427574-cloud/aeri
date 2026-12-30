@@ -1,57 +1,293 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useConnectionStore, useSettingsStore } from "../../stores/useSettingsStore";
+import {
+  checkCloud,
+  invalidLocal,
+  isLoopbackUrl,
+  presets,
+  type LocalConfig,
+} from "../../systems/ai/connection";
+import { complete, probeLocalModels } from "../../systems/ai/transport";
 import { Group, Row, Toggle } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
 
+const services = { ollama: "Ollama", lmstudio: "LM Studio", custom: "自定义本地" } as const;
+const serviceIds = Object.keys(services) as LocalConfig["preset"][];
+
 export default function Connection() {
-  const { config, city, save } = useConnectionStore();
+  const { config, city, local, provider, save } = useConnectionStore();
   const { history, style, update } = useSettingsStore();
+  const [mode, setMode] = useState(provider);
   const [draft, setDraft] = useState({ ...config, city });
+  const [device, setDevice] = useState(local);
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [busy, setBusy] = useState<"scan" | "test">();
+  const [status, setStatus] = useState("");
+  const request = useRef(0);
+  const offline = mode === "local";
   const dirty =
-    draft.baseUrl !== config.baseUrl ||
-    draft.model !== config.model ||
-    draft.apiKey !== config.apiKey ||
-    draft.city !== city;
+    mode !== provider ||
+    (offline
+      ? device.preset !== local.preset || device.baseUrl !== local.baseUrl || device.model !== local.model
+      : draft.baseUrl !== config.baseUrl ||
+        draft.model !== config.model ||
+        draft.apiKey !== config.apiKey ||
+        draft.city !== city);
+
+  function reset() {
+    request.current++;
+    setBusy(undefined);
+    setStatus("");
+    setSaved(false);
+    setError("");
+  }
+
+  function editLocal(changes: Partial<LocalConfig>) {
+    reset();
+    if (changes.baseUrl !== undefined) setModels([]);
+    setDevice({ ...device, ...changes });
+  }
+
+  function localConfig() {
+    const baseUrl = device.baseUrl.trim().replace(/\/+$/, "");
+    if (!isLoopbackUrl(baseUrl)) throw new Error(invalidLocal);
+    return { ...device, baseUrl, model: device.model.trim() };
+  }
+
+  async function connect(action: "scan" | "test") {
+    reset();
+    const id = request.current;
+    setBusy(action);
+    try {
+      const { baseUrl, model } = localConfig();
+      if (action === "scan") {
+        setModels([]);
+        const result = await probeLocalModels(baseUrl);
+        if (id !== request.current) return;
+        if (!result.ok) throw new Error(result.error || "未发现可用模型");
+        setModels(result.models);
+        if (!model) setDevice({ ...device, model: result.models[0] });
+      } else {
+        const start = performance.now();
+        await complete({ provider: "local", baseUrl, model }, [{ role: "user", content: "只回复 OK" }], 0);
+        if (id === request.current) setStatus("已连接 · " + Math.round(performance.now() - start) + "ms");
+      }
+    } catch (err) {
+      if (id === request.current) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (id === request.current) setBusy(undefined);
+    }
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const baseUrl = draft.baseUrl.trim().replace(/\/+$/, "");
-    const model = draft.model.trim();
-    const apiKey = draft.apiKey.trim();
     try {
-      const url = new URL(baseUrl);
-      if (config.apiKey && apiKey === config.apiKey && new URL(config.baseUrl).origin !== url.origin) {
-        setError("接口域名已改变。请先更换或清空原密钥，避免把它发送给其他服务。");
-        return;
+      if (offline) {
+        const next = localConfig();
+        if (!next.model) throw new Error("请先选择或填写模型名称");
+        save({ provider: mode, local: next });
+        setDevice(next);
+      } else {
+        const next = {
+          baseUrl: draft.baseUrl.trim().replace(/\/+$/, ""),
+          model: draft.model.trim(),
+          apiKey: draft.apiKey.trim(),
+        };
+        checkCloud(next, config);
+        if (!next.model) throw new Error("请填写模型名称");
+        save({ provider: mode, config: next, city: draft.city.trim() });
+        setDraft({ ...next, city: draft.city.trim() });
+        setReveal(false);
       }
-      const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-      if (
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash ||
-        (url.protocol !== "https:" && !(local && url.protocol === "http:"))
-      )
-        throw new Error();
-    } catch {
-      setError("请填写有效的 HTTPS 接口地址。本机服务可使用 HTTP。");
-      return;
+      setSaved(true);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
-    if (!model) {
-      setError("请填写模型名称");
-      return;
-    }
-    const next = { baseUrl, model, apiKey };
-    save(next, draft.city.trim());
-    setDraft({ ...next, city: draft.city.trim() });
-    setReveal(false);
-    setSaved(true);
   }
+
   return (
     <>
+      <Group title="模型连接">
+        <form className={s.form} onSubmit={submit}>
+          <div className={s.providers} role="group" aria-label="模型来源">
+            {(["cloud", "local"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={mode === key}
+                onClick={() => {
+                  reset();
+                  setMode(key);
+                  setReveal(false);
+                }}
+              >
+                <Icon name={key === "cloud" ? "cloud" : "chip"} size={16} />
+                {key === "cloud" ? "云端 API" : "本地模型（隐私离线）"}
+              </button>
+            ))}
+          </div>
+          {offline ? (
+            <>
+              <p className={s.note}>对话与记忆提取均在你的电脑本地完成，无需 API 密钥。</p>
+              <div className={s.pills} role="group" aria-label="本地服务">
+                {serviceIds.map((key) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={device.preset === key}
+                    onClick={() =>
+                      key !== device.preset &&
+                      editLocal(
+                        key === "custom"
+                          ? { preset: key }
+                          : { preset: key, baseUrl: presets[key], model: "" },
+                      )
+                    }
+                  >
+                    {services[key]}
+                  </button>
+                ))}
+              </div>
+              <div className={s.address}>
+                <label>
+                  本机接口地址
+                  <input
+                    value={device.baseUrl}
+                    spellCheck={false}
+                    required
+                    onChange={(e) => editLocal({ preset: "custom", baseUrl: e.target.value })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={s.secondary}
+                  disabled={!!busy}
+                  onClick={() => connect("scan")}
+                >
+                  <Icon name="reset" size={15} />
+                  {busy === "scan" ? "扫描中…" : "扫描本机模型"}
+                </button>
+              </div>
+              <label>
+                模型名称
+                <input
+                  value={device.model}
+                  spellCheck={false}
+                  required
+                  placeholder="扫描后选择，或手动填写模型名"
+                  onChange={(e) => editLocal({ model: e.target.value })}
+                />
+              </label>
+              {models.length > 0 && (
+                <div className={s.pills} role="group" aria-label="扫描结果">
+                  <small>已发现 {models.length} 个</small>
+                  {models.map((model) => (
+                    <button
+                      type="button"
+                      key={model}
+                      aria-pressed={model === device.model}
+                      onClick={() => editLocal({ model })}
+                    >
+                      {model === device.model && <Icon name="check" size={13} />}
+                      {model}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={s.inline}>
+                <button
+                  type="button"
+                  className={s.secondary}
+                  disabled={!!busy}
+                  onClick={() => connect("test")}
+                >
+                  {busy === "test" ? "连接中…" : "测试连接"}
+                </button>
+                <span className={s.connected} role="status">
+                  {status}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className={s.cloudFields} onChange={reset}>
+              <label>
+                接口地址
+                <input
+                  value={draft.baseUrl}
+                  required
+                  spellCheck={false}
+                  onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+                />
+              </label>
+              <label>
+                模型名称
+                <input
+                  value={draft.model}
+                  required
+                  spellCheck={false}
+                  onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                />
+              </label>
+              <label>
+                API 密钥
+                <span className={s.secret}>
+                  <input
+                    value={draft.apiKey}
+                    type={reveal ? "text" : "password"}
+                    placeholder="输入密钥，留空可清除"
+                    autoComplete="off"
+                    onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    aria-label={reveal ? "隐藏密钥" : "显示密钥"}
+                    onClick={() => setReveal(!reveal)}
+                  >
+                    <Icon name={reveal ? "hide" : "eye"} size={18} />
+                  </button>
+                </span>
+              </label>
+              <p className={s.note}>
+                适用于兼容 OpenAI
+                的服务。密钥以明文保存在本机，请只填写可信的接口地址。更换服务商时，请同步更换密钥。
+              </p>
+              <label>
+                天气城市（可选）
+                <input
+                  placeholder="例如 Shanghai"
+                  value={draft.city}
+                  onChange={(e) => setDraft({ ...draft, city: e.target.value })}
+                />
+              </label>
+              <p className={s.note}>桌面版需配置 OWM_API_KEY 才能获取天气。</p>
+            </div>
+          )}
+          {error && (
+            <p role="alert" className={s.error}>
+              {error}
+            </p>
+          )}
+          <div className={s.inline}>
+            <button type="submit" className={s.primary} disabled={!dirty || !!busy}>
+              {mode === provider ? "保存配置" : "保存并切换"}
+            </button>
+            <span role="status" className={s.saveHint}>
+              {saved
+                ? "配置已保存"
+                : mode !== provider
+                  ? "当前仍使用" + (offline ? "云端 API" : "本地模型")
+                  : dirty
+                    ? "修改尚未保存"
+                    : ""}
+            </span>
+          </div>
+        </form>
+      </Group>
       <Group title="聊天偏好">
         <Row title="回复风格">
           <select
@@ -70,80 +306,6 @@ export default function Connection() {
           value={history}
           change={(history) => update({ history })}
         />
-      </Group>
-      <Group title="模型连接">
-        <form
-          className={s.form}
-          onSubmit={submit}
-          onChange={() => {
-            setSaved(false);
-            setError("");
-          }}
-        >
-          <label>
-            接口地址
-            <input
-              value={draft.baseUrl}
-              required
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-              spellCheck={false}
-            />
-          </label>
-          <label>
-            模型名称
-            <input
-              value={draft.model}
-              required
-              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              spellCheck={false}
-            />
-          </label>
-          <label>
-            API 密钥
-            <span className={s.secret}>
-              <input
-                value={draft.apiKey}
-                type={reveal ? "text" : "password"}
-                placeholder="输入密钥，留空可清除"
-                autoComplete="off"
-                onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-              />
-              <button
-                type="button"
-                aria-label={reveal ? "隐藏密钥" : "显示密钥"}
-                onClick={() => setReveal(!reveal)}
-              >
-                <Icon name={reveal ? "hide" : "eye"} size={18} />
-              </button>
-            </span>
-          </label>
-          <p className={s.note}>
-            适用于兼容 OpenAI
-            的服务。密钥以明文保存在本机，请只填写可信的接口地址。更换服务商时，请同步更换密钥。
-          </p>
-          <label>
-            天气城市（可选）
-            <input
-              placeholder="例如 Shanghai"
-              value={draft.city}
-              onChange={(e) => setDraft({ ...draft, city: e.target.value })}
-            />
-          </label>
-          <p className={s.note}>桌面版需配置 OWM_API_KEY 才能获取天气。</p>
-          {error && (
-            <p role="alert" className={s.error}>
-              {error}
-            </p>
-          )}
-          <div className={s.inline}>
-            <button type="submit" className={s.primary} disabled={!dirty}>
-              保存配置
-            </button>
-            <span role="status" className={s.note}>
-              {saved ? "配置已保存" : dirty ? "修改尚未保存" : ""}
-            </span>
-          </div>
-        </form>
       </Group>
     </>
   );
