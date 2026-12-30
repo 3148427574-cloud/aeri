@@ -468,3 +468,12 @@
   :root[data-night] .stage .scene[data-indoors="true"] .live select {color:var(--ink);}
   .scene[data-indoors="true"] :is(.prev,.next) {top:auto;bottom:6px;width:30px;height:30px;}
 }
+
+.scene[data-indoors=true]:has([data-editing=true]) {margin-top:0}
+.scene .pet:disabled {opacity:1;pointer-events:none}
+.scene:has([data-piece]) :is(.prev,.next){z-index:3}
+@container appearance (max-width:736px){
+ .scene:has([data-piece]) :is(.prev,.next){width:26px;height:26px;bottom:28%}
+ .scene:has([data-piece]) .prev{left:3px}
+ .scene:has([data-piece]) .next{right:3px}
+}

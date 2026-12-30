@@ -833,3 +833,162 @@ test("the desktop never replaces unreadable presence history or speaks from it",
   await p.goto(origin + "/#paw");
   await p.getByText(/陪伴记录暂时无法保存/).waitFor();
 });
+
+test("earn, redeem, drag, store and revisit furniture across pets without changing growth", async (t) => {
+  const { p, room, initial } = await studio(t);
+  const btn = (name) => p.getByRole("button", { name, exact: true });
+  const click = (name) => btn(name).click();
+  const read = () => p.evaluate(() => JSON.parse(localStorage.aeri_decor_v1));
+  await click("布置小屋");
+  await p.getByText("156 暖星", { exact: true }).waitFor();
+  await click(/兑换原木软垫窝/);
+  await p.getByText("130 暖星", { exact: true }).waitFor();
+  const bed = room.locator("[data-piece=puppy]");
+  await bed.locator("img").evaluate((img) => img.decode());
+  const box = await room.boundingBox();
+  const drag = async (from, x, y) => {
+    const b = await from.boundingBox();
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(box.x + (box.width * x) / 320, box.y + (box.height * y) / 132, { steps: 12 });
+    await p.mouse.up();
+  };
+  await drag(bed, 48, 104);
+  assert.equal((await read()).layouts.puppy.puppy.x, 48);
+  await bed.press("ArrowRight");
+  assert.equal((await read()).layouts.puppy.puppy.x, 52);
+  await click("收起原木软垫窝");
+  assert.deepEqual((await read()).layouts.puppy, {});
+  await drag(btn("布置原木软垫窝"), 260, 120);
+  assert.equal((await read()).layouts.puppy.puppy.x, 260);
+  await click("恢复默认布局");
+  assert.deepEqual((await read()).layouts.puppy, {});
+  await click("撤销收起");
+  await click("商店");
+  await click(/兑换暮色小画/);
+  await click("完成布置");
+  await p.reload();
+  await click("拜访原木软垫窝");
+  await p.locator("canvas[data-action=walk]").waitFor();
+  await p.locator("canvas[data-action=wag_tail]").waitFor();
+  await click("橘子猫");
+  await click("布置小屋");
+  await click("布置暮色小画");
+  await click("商店");
+  assert.equal(await btn(/原木软垫窝/).count(), 0);
+  await click(/兑换双层猫爬架/);
+  await click("完成布置");
+  await click("拜访双层猫爬架");
+  await p.locator("canvas[data-action=stretch]").waitFor();
+  const data = await read();
+  assert.deepEqual(data.owned, ["puppy", "frame", "cat"]);
+  assert.ok(data.layouts.cat.frame);
+  assert.equal(data.layouts.puppy.puppy.x, 260);
+  assert.equal(data.layouts.cat.puppy, undefined);
+  for (const pet of pets) {
+    const key = "aeri_growth_v1_" + pet;
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), initial[key]);
+  }
+});
+
+test("narrow workshop, persistent season and temporary holiday, locked storage fails safely", async (t) => {
+  const { p, room } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 844 });
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  await click("布置小屋");
+  await click("四季与节日");
+  await p.getByRole("switch", { name: "自动节日装饰" }).click();
+  for (const [label, season] of [
+    ["春", "spring"],
+    ["夏", "summer"],
+    ["秋", "autumn"],
+    ["冬", "winter"],
+  ]) {
+    await click(label);
+    assert.equal(await room.getAttribute("data-season"), season);
+  }
+  await click("中秋圆月");
+  assert.equal(await room.getAttribute("data-holiday"), "moon");
+  await p.getByTitle("切换到夜晚").click();
+  await click("商店");
+  assert.equal(await room.getAttribute("data-holiday"), null);
+  const panel = p.getByRole("region", { name: "小屋装修" });
+  assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await click(/兑换床边读物/);
+  const box = await room.boundingBox();
+  await p.mouse.click(box.x + box.width * 0.15, box.y + box.height * 0.85);
+  await p.keyboard.press("Escape");
+  await p.reload();
+  await room.waitFor();
+  assert.equal(await room.getAttribute("data-season"), "winter");
+  assert.equal(await room.getAttribute("data-holiday"), null);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.aeri_decor_v1).layouts.puppy.books.x), 48);
+  await p.evaluate(() => localStorage.setItem("aeri_decor_v1", "invalid"));
+  await p.reload();
+  await panel.getByRole("alert").waitFor();
+  await click("布置小屋");
+  await click(/兑换床边读物/);
+  assert.equal(await p.evaluate(() => localStorage.aeri_decor_v1), "invalid");
+});
+
+test("furnished rooms keep controls reachable in both previews", async (t) => {
+  const { p, room } = await studio(t);
+  await p.evaluate(() => {
+    localStorage.setItem(
+      "aeri_decor_v1",
+      JSON.stringify({
+        owned: ["vine", "frame", "puppy", "books", "tea", "music", "rug"],
+        layouts: {
+          puppy: {
+            vine: { x: 52, y: 44 },
+            frame: { x: 292, y: 44 },
+            puppy: { x: 228, y: 96 },
+            books: { x: 56, y: 96 },
+            tea: { x: 112, y: 100 },
+            music: { x: 280, y: 96 },
+            rug: { x: 164, y: 128 },
+          },
+        },
+        season: "auto",
+        festive: true,
+      }),
+    );
+  });
+  await p.reload();
+  await p.getByRole("slider").first().press("End");
+  for (const page of ["shirt", "paw"]) {
+    await p.goto(origin + "/#" + page);
+    for (const width of [320, 390, 440, 590, 620, 621, 720, 721, 740, 900, 1030, 1040, 1041, 1240, 1700]) {
+      await p.setViewportSize({ width, height: 760 });
+      await room.scrollIntoViewIfNeeded();
+      const hidden = await room.locator("button:not([data-zone=rug])").evaluateAll((ns) =>
+        ns
+          .filter((n) => {
+            let r = n.getBoundingClientRect();
+            return !n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          })
+          .map((n) => n.getAttribute("aria-label")),
+      );
+      assert.deepEqual(hidden, [], page + width);
+    }
+  }
+});
+
+test("each pet walks to its own furnishing and plays its reaction", async (t) => {
+  const { p, room } = await studio(t);
+  await p.evaluate((pets) => {
+    const layouts = Object.fromEntries(pets.map((pet) => [pet, { [pet]: { x: 244, y: 116 } }]));
+    localStorage.setItem(
+      "aeri_decor_v1",
+      JSON.stringify({ owned: pets, layouts, season: "spring", festive: false }),
+    );
+  }, pets);
+  await p.reload();
+  const actions = { puppy: "wag_tail", cat: "stretch", bunny: "happy", panda: "stretch", chick: "excited" };
+  for (const pet of pets) {
+    await p.getByRole("button", { name: species[pet], exact: true }).click();
+    await room.locator("[data-piece=" + pet + "]").click();
+    await p.locator("canvas[data-pet=" + pet + "][data-action=walk]").waitFor();
+    await p.locator("canvas[data-pet=" + pet + "][data-action=" + actions[pet] + "]").waitFor();
+  }
+});

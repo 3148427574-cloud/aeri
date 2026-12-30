@@ -1,4 +1,6 @@
 import { useRoomVisit } from "./useRoomVisit";
+import { useDecorator, Workshop } from "./Decor";
+import { companion } from "../../systems/companion/growth";
 import { Scenery } from "./Room";
 import ConfirmButton from "../ConfirmButton";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -61,7 +63,13 @@ export default function Appearance() {
   // Switching through a custom image unmounts the preview before onDone runs.
   // Clear its pending action before painting the next companion.
   useLayoutEffect(() => setAction("idle"), [petAvatar]);
-  const trip = useRoomVisit(petAvatar, indoors && action === "idle");
+  const pet = companion(petAvatar);
+  const [editing, setEditing] = useState(false);
+  const trip = useRoomVisit(petAvatar, indoors && action === "idle" && !editing);
+  const editor = useDecorator(pet, indoors, trip.stage, editing, setEditing);
+  useLayoutEffect(() => {
+    if (editing) setAction("idle");
+  }, [editing]);
   const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
 
@@ -77,39 +85,49 @@ export default function Appearance() {
   return (
     <>
       <div ref={trip.stage} className={s.scene} data-night={night} data-indoors={indoors}>
-        <Scenery visible={trip.visible} onVisit={trip.onVisit} />
-        <span className={s.live}>
-          <i />
-          {custom ? (
-            "实时预览"
-          ) : (
-            <select
-              aria-label="预览动作"
-              value={action}
-              onChange={(event) => setAction(event.target.value as Action)}
+        <Scenery
+          visible={trip.visible}
+          onVisit={trip.onVisit}
+          onFurniture={trip.onFurniture}
+          editor={editor.active ? editor : undefined}
+        />
+        {!editor.active && (
+          <>
+            <span className={s.live}>
+              <i />
+              {custom ? (
+                "实时预览"
+              ) : (
+                <select
+                  aria-label="预览动作"
+                  value={action}
+                  onChange={(event) => setAction(event.target.value as Action)}
+                >
+                  {actions.map((id) => (
+                    <option key={id} value={id}>
+                      预览 · {CLIPS[id].label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </span>
+            <button
+              className={s.day}
+              onClick={() => update({ night: !night })}
+              title={night ? "切换到白天" : "切换到夜晚"}
             >
-              {actions.map((id) => (
-                <option key={id} value={id}>
-                  预览 · {CLIPS[id].label}
-                </option>
-              ))}
-            </select>
-          )}
-        </span>
+              <Icon name={night ? "moon" : "sun"} size={18} />
+            </button>
+            <button className={s.prev} onClick={() => cycle(-1)} aria-label="上一个形象">
+              <Icon name="left" />
+            </button>
+            <button className={s.next} onClick={() => cycle(1)} aria-label="下一个形象">
+              <Icon name="right" />
+            </button>
+          </>
+        )}
         <button
-          className={s.day}
-          onClick={() => update({ night: !night })}
-          title={night ? "切换到白天" : "切换到夜晚"}
-        >
-          <Icon name={night ? "moon" : "sun"} size={18} />
-        </button>
-        <button className={s.prev} onClick={() => cycle(-1)} aria-label="上一个形象">
-          <Icon name="left" />
-        </button>
-        <button className={s.next} onClick={() => cycle(1)} aria-label="下一个形象">
-          <Icon name="right" />
-        </button>
-        <button
+          disabled={editor.active}
           ref={trip.actor}
           className={s.pet}
           onClick={() => {
@@ -141,6 +159,7 @@ export default function Appearance() {
           </div>
         </button>
       </div>
+      {pet && indoors && <Workshop key={pet} pet={pet} editor={editor} />}
       <section>
         <div className={s.sectionHead}>
           <h2>宠物形象</h2>

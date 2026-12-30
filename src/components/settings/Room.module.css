@@ -161,7 +161,9 @@ button.item {
   padding: 4px 9px;
   border-radius: 8px;
   background: #282538f5;
-  box-shadow: 0 2px 5px #1c163323, inset 0 0 0 1px #fff3;
+  box-shadow:
+    0 2px 5px #1c163323,
+    inset 0 0 0 1px #fff3;
   color: #fff9ee;
   font: 600 12px/16px var(--font-main);
   white-space: nowrap;
@@ -177,4 +179,91 @@ button.item {
 .item[data-slot="2"] .hint {
   top: calc(100% + 5px);
   bottom: auto;
+}
+
+:root[data-night="false"] .room[data-season="summer"] {
+  background-image: url("../../assets/studio/room-summer-day.png");
+}
+:root[data-night="false"] .room[data-season="summer"]::before {
+  background-image: url("../../assets/studio/room-summer-day-on.png");
+}
+:root[data-night="true"] .room[data-season="summer"] {
+  background-image: url("../../assets/studio/room-summer-night-off.png");
+}
+:root[data-night="true"] .room[data-season="summer"]::before {
+  background-image: url("../../assets/studio/room-summer-night.png");
+}
+:root[data-night="false"] .room[data-season="autumn"] {
+  background-image: url("../../assets/studio/room-autumn-day.png");
+}
+:root[data-night="false"] .room[data-season="autumn"]::before {
+  background-image: url("../../assets/studio/room-autumn-day-on.png");
+}
+:root[data-night="true"] .room[data-season="autumn"] {
+  background-image: url("../../assets/studio/room-autumn-night-off.png");
+}
+:root[data-night="true"] .room[data-season="autumn"]::before {
+  background-image: url("../../assets/studio/room-autumn-night.png");
+}
+:root[data-night="false"] .room[data-season="winter"] {
+  background-image: url("../../assets/studio/room-winter-day.png");
+}
+:root[data-night="false"] .room[data-season="winter"]::before {
+  background-image: url("../../assets/studio/room-winter-day-on.png");
+}
+:root[data-night="true"] .room[data-season="winter"] {
+  background-image: url("../../assets/studio/room-winter-night-off.png");
+}
+:root[data-night="true"] .room[data-season="winter"]::before {
+  background-image: url("../../assets/studio/room-winter-night.png");
+}
+.room[data-editing="true"] button:disabled {
+  opacity: 1;
+}
+.room[data-holiday="moon"]::after {
+  content: "";
+  position: absolute;
+  left: 39%;
+  top: 10%;
+  width: 4.75%;
+  aspect-ratio: 1;
+  background: #fff2b7;
+  clip-path: polygon(
+    29% 0,
+    71% 0,
+    71% 7%,
+    86% 7%,
+    86% 15%,
+    93% 15%,
+    93% 29%,
+    100% 29%,
+    100% 71%,
+    93% 71%,
+    93% 86%,
+    86% 86%,
+    86% 93%,
+    71% 93%,
+    71% 100%,
+    29% 100%,
+    29% 93%,
+    14% 93%,
+    14% 86%,
+    7% 86%,
+    7% 71%,
+    0 71%,
+    0 29%,
+    7% 29%,
+    7% 14%,
+    14% 14%,
+    14% 7%,
+    29% 7%
+  );
+  pointer-events: none;
+}
+@container pet-garden (max-width: 380px) {
+  button.switcher[data-compact="true"]:has(+ .room [data-zone="wall"]) {
+    top: 3px;
+    left: 5px;
+    height: 23px;
+  }
 }

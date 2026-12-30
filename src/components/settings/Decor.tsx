@@ -1,0 +1,483 @@
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useSettingsStore } from "../../stores/useSettingsStore";
+import { species } from "../../systems/companion/growth";
+import type { Pet } from "../../systems/animation/animations";
+import {
+  arrange,
+  balance,
+  basics,
+  buy,
+  catalog,
+  festival,
+  festivals,
+  fitsPet,
+  holidayDates,
+  holidays,
+  items,
+  layer,
+  nearest,
+  resolveSeason,
+  seasons,
+  type Festival,
+  type PieceId,
+  type Point,
+  type Season,
+} from "../../systems/companion/decor";
+import { editDecor, useDecorStore, useEarnings } from "../../stores/useDecorStore";
+import { useLocalDay } from "../pet/useLocalDay";
+import Icon from "./Icon";
+import s from "./Decor.module.css";
+
+const art = import.meta.glob<string>("../../assets/studio/decor-*.png", { eager: true, import: "default" });
+const src = (id: PieceId | "lights" | "fu" | "cakes") => art["../../assets/studio/decor-" + id + ".png"];
+const renderOrder: PieceId[] = ["rug", ...items.filter((id) => id !== "rug")];
+const tabs = ["布置", "商店", "四季与节日"] as const;
+const defaultSpot = (id: PieceId) =>
+  catalog[id].zone === "wall" ? { x: 52, y: id === "vine" ? 44 : 52 } : { x: 244, y: 116 };
+export function useDecorator(
+  pet: Pet | undefined,
+  indoors: boolean,
+  stage: RefObject<HTMLDivElement | null>,
+  open: boolean,
+  setOpen: (v: boolean) => void,
+) {
+  const { data, error } = useDecorStore();
+
+  const [tab, setTab] = useState<(typeof tabs)[number]>("布置");
+  const [selected, select] = useState<PieceId>();
+  const [drag, setDrag] = useState<{ id: PieceId; point: Point }>();
+  const [preview, setPreview] = useState<Festival>();
+  const [message, say] = useState("");
+  const pointer = useRef<{ id: number; start: Point; offset: Point; moved: boolean } | undefined>(undefined);
+  const layout = pet ? (data.layouts[pet] ?? {}) : {};
+  const inventory = data.owned.filter((id) => pet && fitsPet(id, pet));
+  const active = !!pet && open && indoors;
+  function reset() {
+    setOpen(false);
+    select(undefined);
+    setDrag(undefined);
+    setPreview(undefined);
+    say("");
+    pointer.current = undefined;
+  }
+  useEffect(() => reset(), [pet, indoors]);
+  useEffect(() => {
+    if (!active) return;
+    stage.current?.scrollIntoView({ block: "nearest" });
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") reset();
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [active]);
+  function place(id: PieceId, target?: Point) {
+    if (!pet) return;
+    select(target ? id : undefined);
+    const ok = editDecor((d) => arrange(d, pet, id, target));
+    say(ok ? catalog[id].name + (target ? "已摆好" : "已收起") : "这里放不下了，先收起一件吧。");
+  }
+  function point(e: { clientX: number; clientY: number }) {
+    const box = stage.current!.getBoundingClientRect();
+    return { x: ((e.clientX - box.left) * 320) / box.width, y: ((e.clientY - box.top) * 132) / box.height };
+  }
+  function handle(id: PieceId, inventory = false) {
+    function target(e: PointerEvent) {
+      const p = point(e),
+        offset = pointer.current!.offset;
+      return { x: p.x + offset.x, y: p.y + offset.y };
+    }
+    return {
+      onPointerDown(e: PointerEvent<HTMLButtonElement>) {
+        if (!e.isPrimary || e.button !== 0 || !stage.current) return;
+        const start = point(e);
+        const old = inventory ? undefined : layout[id];
+        pointer.current = {
+          id: e.pointerId,
+          start,
+          offset: old ? { x: old.x - start.x, y: old.y - start.y } : { x: 0, y: 0 },
+          moved: false,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        select(id);
+        say("");
+      },
+      onPointerMove(e: PointerEvent<HTMLButtonElement>) {
+        const ptr = pointer.current;
+        if (!ptr || ptr.id !== e.pointerId || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const p = point(e);
+        if (!ptr.moved && Math.hypot(p.x - ptr.start.x, p.y - ptr.start.y) < 2) return;
+        ptr.moved = true;
+        const drop = nearest(id, target(e), layout);
+        if (drop) setDrag({ id, point: drop });
+      },
+      onPointerUp(e: PointerEvent<HTMLButtonElement>) {
+        const ptr = pointer.current;
+        if (!ptr || ptr.id !== e.pointerId) return;
+        if (ptr.moved) {
+          const p = point(e);
+          if (!inventory || (p.x >= 0 && p.x <= 320 && p.y >= 0 && p.y <= 132)) place(id, target(e));
+        } else if (inventory && !layout[id]) place(id, defaultSpot(id));
+        setDrag(undefined);
+        pointer.current = undefined;
+      },
+      onPointerCancel() {
+        setDrag(undefined);
+        pointer.current = undefined;
+      },
+      onClick(e: React.MouseEvent) {
+        if (e.detail === 0) {
+          select(id);
+          if (inventory && !layout[id]) place(id, defaultSpot(id));
+        }
+      },
+      onKeyDown(e: React.KeyboardEvent) {
+        const p = layout[id];
+        if (!p) return;
+        if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault();
+          place(id);
+          return;
+        }
+        const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!arrow || catalog[id].zone === "rug") return;
+        e.preventDefault();
+        for (let i = 4; i <= 320; i += 4) {
+          const to = nearest(id, { x: p.x + arrow[0] * i, y: p.y + arrow[1] * i }, layout);
+          if (to && (to.x !== p.x || to.y !== p.y)) {
+            place(id, to);
+            break;
+          }
+        }
+      },
+    };
+  }
+  return {
+    active,
+    reset,
+    begin: () => {
+      setOpen(true);
+      setTab(inventory.length ? "布置" : "商店");
+    },
+    tab,
+    changeTab: (t: (typeof tabs)[number]) => {
+      setTab(t);
+      say("");
+      setPreview(undefined);
+    },
+    inventory,
+    selected,
+    select,
+    drag,
+    place,
+    handle,
+    point,
+    layout,
+    preview,
+    setPreview,
+    message,
+    say,
+    error,
+  };
+}
+export type Editor = ReturnType<typeof useDecorator>;
+
+function Star() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17" shapeRendering="crispEdges">
+      <path fill="#b2662e" d="M6 0h4v3h1v2h5v4h-2v2h-2v5H9v-2H7v2H4v-5H2V9H0V5h5V3h1z" />
+      <path fill="#ffc24b" d="M7 1h2v3h1v2h5v2h-2v2h-2v4H9v-1H7v1H5v-4H3V8H1V6h5V4h1z" />
+      <path fill="#fff6b0" d="M7 4h1v3H4v1H2V6h4V5h1z" />
+    </svg>
+  );
+}
+export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
+  useLocalDay();
+  const { data } = useDecorStore();
+  const { night, update } = useSettingsStore();
+  const total = useEarnings();
+  const stars = balance(data, total);
+  const today = new Date(),
+    holiday = festival(today);
+  const featured = e.preview ?? holiday;
+  const [undo, setUndo] = useState<typeof e.layout>();
+  useEffect(() => {
+    if (!e.active || Object.keys(e.layout).length) setUndo(undefined);
+  }, [e.active, e.layout]);
+  function redeem(id: PieceId) {
+    let placed = false;
+    const ok = editDecor((d) => {
+      const paid = buy(d, id, total, pet, new Date());
+      if (paid === d) return d;
+      const after = arrange(paid, pet, id, defaultSpot(id));
+      placed = after !== paid;
+      return after;
+    });
+    if (!ok) {
+      e.say("无法兑换，请检查余额或节日日期。");
+      return;
+    }
+    e.changeTab("布置");
+    e.select(id);
+    e.say(catalog[id].name + (placed ? "已摆好" : "已收藏，先收起一件家具再摆放。"));
+  }
+  return (
+    <section className={s.workshop} aria-label="小屋装修">
+      <div className={s.top}>
+        <div className={s.name}>
+          <Icon name="home" size={18} />
+          {species[pet]}的小屋
+        </div>
+        <span className={s.balance} title="五宠共享的暖星">
+          <Star />
+          {stars} 暖星
+        </span>
+        <button className={s.open} aria-expanded={e.active} onClick={e.active ? e.reset : e.begin}>
+          <Icon name={e.active ? "check" : "edit"} size={15} />
+          {e.active ? "完成布置" : "布置小屋"}
+        </button>
+      </div>
+      {e.error && <p role="alert">装修存档暂时无法读写，原有布置未覆盖。</p>}
+      {e.active && (
+        <div className={s.panel}>
+          <div className={s.tabs}>
+            {tabs.map((t) => (
+              <button key={t} aria-pressed={e.tab === t} onClick={() => e.changeTab(t)}>
+                {t}
+              </button>
+            ))}
+            <button
+              className={s.light}
+              title={night ? "切换到白天" : "切换到夜晚"}
+              onClick={() => update({ night: !night })}
+            >
+              <Icon name={night ? "moon" : "sun"} size={16} />
+            </button>
+          </div>
+          {e.tab === "布置" && (
+            <>
+              <div className={s.line}>
+                <span>
+                  {e.selected === "rug"
+                    ? "编织毯铺在房间中央。"
+                    : e.inventory.length
+                      ? "拖动家具，或选中后点房间摆放。"
+                      : "先去商店挑一件家具吧。"}
+                </span>
+                {e.selected && e.layout[e.selected] && (
+                  <button onClick={() => e.place(e.selected!)}>收起{catalog[e.selected].name}</button>
+                )}
+                <button
+                  disabled={!undo && !Object.keys(e.layout).length}
+                  onClick={() => {
+                    if (editDecor((d) => ({ ...d, layouts: { ...d.layouts, [pet]: undo ?? {} } }))) {
+                      setUndo(undo ? undefined : e.layout);
+                      e.select(undefined);
+                      e.say(undo ? "已恢复布置" : "仅收起本屋家具，收藏仍保留。");
+                    }
+                  }}
+                >
+                  {undo ? "撤销收起" : "恢复默认布局"}
+                </button>
+              </div>
+              <div className={s.grid}>
+                {e.inventory.map((id) => (
+                  <button
+                    key={id}
+                    className={s.card}
+                    data-owned="true"
+                    aria-label={"布置" + catalog[id].name}
+                    aria-pressed={e.selected === id}
+                    {...e.handle(id, true)}
+                  >
+                    <img alt="" draggable={false} src={src(id)} />
+                    <span>{catalog[id].name}</span>
+                    <small>{e.layout[id] ? "已摆放" : "摆入小屋"}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {e.tab === "商店" && (
+            <>
+              <div className={s.line}>点击兑换并摆放。五宠共享暖星和通用家具。</div>
+              <div className={s.grid}>
+                {[pet, ...basics, ...(holiday ? [holiday] : [])].map((id) => {
+                  const piece = catalog[id],
+                    owned = data.owned.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      className={s.card}
+                      aria-label={
+                        owned ? piece.name + "已拥有" : "兑换" + piece.name + "，" + piece.price + "暖星"
+                      }
+                      disabled={owned || stars < piece.price}
+                      onClick={() => redeem(id)}
+                    >
+                      <img alt="" draggable={false} src={src(id)} />
+                      <span>{piece.name}</span>
+                      <small>
+                        {owned ? (
+                          "已拥有"
+                        ) : (
+                          <>
+                            <Star />
+                            {piece.price}
+                          </>
+                        )}
+                      </small>
+                      {(id === pet || id === holiday) && <b>{id === pet ? "专属" : "节日"}</b>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className={s.earn}>
+                初次入住送 20 颗。每获成长点 +2，达成心愿 +8，完成专注 +10，相隔 3 天再见 +12。
+              </div>
+            </>
+          )}
+          {e.tab === "四季与节日" && (
+            <>
+              <div className={s.line}>窗外 · {seasons[resolveSeason(data.season, today)]}季</div>
+              <div className={s.options}>
+                {(Object.keys(seasons) as Season[]).map((id) => (
+                  <button
+                    key={id}
+                    aria-pressed={data.season === id}
+                    onClick={() => editDecor((d) => ({ ...d, season: id }))}
+                  >
+                    {seasons[id]}
+                  </button>
+                ))}
+              </div>
+              <div className={s.line}>
+                {e.preview ? (
+                  <>
+                    正在预览 · {festivals[e.preview]}
+                    <button onClick={() => e.setPreview(undefined)}>退出预览</button>
+                  </>
+                ) : (
+                  <>
+                    按日期显示节日装饰
+                    <button
+                      role="switch"
+                      aria-checked={data.festive}
+                      aria-label="自动节日装饰"
+                      onClick={() => {
+                        e.setPreview(undefined);
+                        editDecor((d) => ({ ...d, festive: !d.festive }));
+                      }}
+                    >
+                      {data.festive ? "自动开启" : "自动关闭"}
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className={s.options}>
+                {holidays.map((id) => (
+                  <button
+                    key={id}
+                    aria-pressed={e.preview === id}
+                    onClick={() => e.setPreview(e.preview === id ? undefined : id)}
+                  >
+                    <img src={src(id)} alt="" />
+                    {festivals[id]}
+                  </button>
+                ))}
+              </div>
+              <div className={s.earn}>
+                {featured
+                  ? (e.preview ? "预览 · " : "当季 · ") +
+                    festivals[featured] +
+                    "（" +
+                    holidayDates[featured] +
+                    "）"
+                  : "点选节日装饰预览"}
+                。节日里免费展示，可在商店永久收藏。预览随退出结束。
+              </div>
+            </>
+          )}
+          <div className={s.feedback} role="status">
+            {e.message}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function Furnishings({
+  pet,
+  editor: e,
+  visit,
+  holiday,
+}: {
+  pet: Pet;
+  editor?: Editor;
+  visit: (id: PieceId) => void;
+  holiday?: Festival;
+}) {
+  const layout = useDecorStore((s) => s.data.layouts[pet]);
+  const placed = { ...layout };
+  if (e?.drag) placed[e.drag.id] = e.drag.point;
+  // Preview a full wall without altering the saved collection.
+  let festive = holiday && !placed[holiday] ? nearest(holiday, { x: 52, y: 52 }, placed) : undefined;
+  if (e?.preview && !placed[e.preview] && !festive) {
+    const replace = items.find((id) => placed[id] && catalog[id].zone === "wall");
+    if (replace) {
+      festive = placed[replace];
+      delete placed[replace];
+    }
+  }
+  return (
+    <>
+      {e?.tab === "布置" && (
+        <div
+          className={s.surface}
+          onClick={(ev) => {
+            if (e.selected) e.place(e.selected, e.point(ev));
+          }}
+        />
+      )}
+      {holiday === "moon" && <img className={s.cakes} alt="" src={src("cakes")} />}
+      {holiday === "lantern" && <img className={s.fu} alt="" src={src("fu")} />}
+      {holiday === "wreath" && <img className={s.lights} alt="" src={src("lights")} />}
+      {festive && holiday && (
+        <img
+          className={s.festival}
+          alt={festivals[holiday]}
+          draggable={false}
+          src={src(holiday)}
+          style={{ left: festive.x / 3.2 + "%", top: festive.y / 1.32 + "%" }}
+        />
+      )}
+      {renderOrder.map((id) => {
+        const p = placed[id];
+        if (!p) return null;
+        const item = catalog[id];
+        return (
+          <button
+            key={id}
+            type="button"
+            disabled={!!e && e.tab !== "布置"}
+            className={s.piece}
+            aria-label={(e ? "移动" : "拜访") + item.name}
+            title={item.name}
+            data-piece={id}
+            data-zone={item.zone}
+            data-selected={e?.tab === "布置" && e.selected === id}
+            style={{
+              left: p.x / 3.2 + "%",
+              top: p.y / 1.32 + "%",
+              width: item.width / 3.2 + "%",
+              zIndex: item.zone === "rug" ? 0 : e ? 10 + p.y : layer(id, p),
+            }}
+            {...(e ? e.handle(id) : { onClick: () => visit(id) })}
+          >
+            <img alt="" draggable={false} src={src(id)} />
+          </button>
+        );
+      })}
+    </>
+  );
+}

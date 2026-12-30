@@ -53,3 +53,46 @@
     opacity: 1;
   }
 }
+.flake {
+  animation: snow 7s steps(45) infinite;
+}
+.rain {
+  animation: shower 1.9s linear infinite;
+}
+.firefly {
+  animation: glow 6s steps(15) infinite;
+}
+@keyframes snow {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(5px, 25px);
+  }
+  100% {
+    transform: translate(-3px, 49px);
+    opacity: 0;
+  }
+}
+@keyframes shower {
+  from {
+    transform: translate(4px, -10px);
+  }
+  to {
+    transform: translate(-5px, 50px);
+  }
+}
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 12px);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(6px, 20px);
+  }
+}

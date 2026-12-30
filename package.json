@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "sprites": "node tools/pixel/build.mjs",
     "test:room": "node --test tools/browser/room.test.mjs",
-    "test:motion": "node --test tools/pixel/test.mjs tools/pixel/interaction.test.mjs tools/pixel/growth.test.mjs tools/pixel/wishes.test.mjs tools/pixel/room.test.mjs tools/pixel/presence.test.mjs"
+    "test:motion": "node --test tools/pixel/test.mjs tools/pixel/interaction.test.mjs tools/pixel/growth.test.mjs tools/pixel/wishes.test.mjs tools/pixel/room.test.mjs tools/pixel/presence.test.mjs tools/pixel/decor.test.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

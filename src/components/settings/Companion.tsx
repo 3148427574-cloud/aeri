@@ -54,7 +54,7 @@ export default function Companion() {
   return (
     <section className={s.companion} data-indoors={indoors} aria-label="和桌宠互动">
       <div ref={trip.stage} className={s.garden}>
-        <Scenery compact visible={trip.visible} onVisit={trip.onVisit} />
+        <Scenery compact visible={trip.visible} onVisit={trip.onVisit} onFurniture={trip.onFurniture} />
         <button
           ref={trip.actor}
           className={s.friend}

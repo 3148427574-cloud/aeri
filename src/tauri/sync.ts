@@ -1,3 +1,4 @@
+import { syncDecor } from "../stores/useDecorStore";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useAudioStore } from "../stores/useAudioStore";
 import { useChatStore } from "../stores/useChatStore";
@@ -49,6 +50,7 @@ export function syncWindows() {
   const rehydrate = (e: StorageEvent) => {
     syncGrowth(e.key);
     syncPresence(e.key);
+    syncDecor(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();
   };

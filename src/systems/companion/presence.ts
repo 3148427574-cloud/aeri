@@ -13,6 +13,7 @@ export type Entry = { at: number } & (
 );
 export type Diary = {
   seen?: number;
+  bonus?: number;
   spokenAt?: number;
   reunionDay?: number;
   sessions: number;
@@ -23,8 +24,16 @@ export type Diary = {
 };
 export const emptyDiary = (): Diary => ({ sessions: 0, minutes: 0, entries: [], signals: [] });
 
+function entryBonus(e: Entry) {
+  return e.kind === "focus" && e.complete ? 10 : e.kind === "return" && e.days >= 3 ? 12 : 0;
+}
+export function pastBonus(d: Diary) {
+  return d.bonus ?? d.entries.reduce((n, e) => n + entryBonus(e), 0);
+}
 export function recordEntry(diary: Diary, event: Entry): Diary {
-  const result = { ...diary, entries: [event, ...diary.entries].slice(0, 12) };
+  // Lifetime earnings outlast the short list of recent entries.
+  const bonus = pastBonus(diary) + entryBonus(event);
+  const result = { ...diary, bonus, entries: [event, ...diary.entries].slice(0, 12) };
   if (event.kind === "focus") {
     result.sessions++;
     result.minutes += event.minutes;

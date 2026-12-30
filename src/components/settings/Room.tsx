@@ -7,32 +7,43 @@ import { companion } from "../../systems/companion/growth";
 import { keepsakes } from "../../systems/companion/wishes";
 import Keepsake from "../pet/Keepsake";
 import Icon from "./Icon";
+import { useLocalDay } from "../pet/useLocalDay";
+import { Furnishings, type Editor } from "./Decor";
+import { useDecorStore } from "../../stores/useDecorStore";
+import { festival, resolveSeason, type PieceId } from "../../systems/companion/decor";
 import { WindowView } from "./WindowView";
 import s from "./Room.module.css";
 
-type VisitProps = { visible: boolean; onVisit: (index: number) => void };
+type VisitProps = {
+  onFurniture: (id: PieceId) => void;
+  editor?: Editor;
+  visible: boolean;
+  onVisit: (index: number) => void;
+};
 export function Scenery({ compact = false, ...visit }: VisitProps & { compact?: boolean }) {
   const { indoors, update } = useSettingsStore();
   const destination = indoors ? "樱花草地" : "宠物的家";
   return (
     <>
-      <button
-        className={s.switcher}
-        data-compact={compact}
-        type="button"
-        aria-label={destination}
-        title={"切换到" + destination}
-        onClick={() => update({ indoors: !indoors })}
-      >
-        <Icon name="swap" size={16} />
-        {indoors && compact ? (
-          <span>
-            <span className={s.blossom}>樱花</span>草地
-          </span>
-        ) : (
-          destination
-        )}
-      </button>
+      {!visit.editor && (
+        <button
+          className={s.switcher}
+          data-compact={compact}
+          type="button"
+          aria-label={destination}
+          title={"切换到" + destination}
+          onClick={() => update({ indoors: !indoors })}
+        >
+          <Icon name="swap" size={16} />
+          {indoors && compact ? (
+            <span>
+              <span className={s.blossom}>樱花</span>草地
+            </span>
+          ) : (
+            destination
+          )}
+        </button>
+      )}
       {indoors && <Room {...visit} />}
     </>
   );
@@ -72,7 +83,12 @@ function useRoomHint(pet: string | undefined) {
   return { bind, hint };
 }
 
-function Room({ onVisit, visible }: VisitProps) {
+function Room({ onVisit, visible, editor, onFurniture }: VisitProps) {
+  useLocalDay();
+  const data = useDecorStore((s) => s.data);
+  const date = new Date();
+  const season = resolveSeason(data.season, date);
+  const holiday = editor?.preview ?? (data.festive ? festival(date) : undefined);
   const { night, dayLamp, nightLamp, update } = useSettingsStore();
   const lit = night ? nightLamp : dayLamp;
   const pet = useProfileStore((p) => companion(p.petAvatar));
@@ -80,11 +96,21 @@ function Room({ onVisit, visible }: VisitProps) {
   const layout = useSettingsStore((s) => readLayout(pet && s.layouts?.[pet]));
   const counts = useGrowthStore((s) => pet && s[pet].data.wish?.counts);
   return (
-    <div className={s.room} data-lit={lit} role="group" aria-label="宠物的家">
-      {visible && <WindowView night={night} />}
+    <div
+      className={s.room}
+      data-editing={!!editor}
+      data-season={season}
+      data-holiday={holiday}
+      data-lit={lit}
+      role="group"
+      aria-label="宠物的家"
+    >
+      {visible && <WindowView night={night} season={season} />}
+      {pet && <Furnishings pet={pet} editor={editor} visit={onFurniture} holiday={holiday} />}
       <button
         type="button"
         className={s.lamp}
+        disabled={!!editor}
         role="switch"
         aria-label="小屋台灯"
         aria-checked={lit}
@@ -103,6 +129,7 @@ function Room({ onVisit, visible }: VisitProps) {
               key={pet + index}
               id={"keepsake-" + pet + "-" + index}
               className={s.item}
+              disabled={!!editor}
               data-slot={layout[index]}
               type="button"
               onClick={(event) => {

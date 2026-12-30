@@ -2,7 +2,7 @@
 import { PNG } from "pngjs";
 import { writeFileSync } from "node:fs";
 
-const palette = {
+const spring = {
   line: ["75483e", "201d36"],
   wood: ["b27455", "684761"],
   honey: ["e6a268", "965e65"],
@@ -32,7 +32,50 @@ const palette = {
   pink: ["ffacc2", "bf678d"],
   petal: ["ffe1da", "ffadab"],
 };
-function render(night, lit) {
+// Use the same pixel grid across seasons. Glass, foliage, textiles and the
+// scattered petals change colour, while the furniture and lamp stay registered.
+const seasons = {
+  spring: {},
+  summer: {
+    sky: ["73bad6", "213d63"],
+    mist: ["e6f5ed", "496886"],
+    hill: ["408d89", "23465a"],
+    meadow: ["85bf70", "365761"],
+    blossom: ["3a9864", "215362"],
+    pink: ["75c963", "46887f"],
+    petal: ["d0ee80", "99c079"],
+    sea: ["72c5dc", "487992"],
+    mint: ["c5f4e7", "89c7bc"],
+  },
+  autumn: {
+    sky: ["ffc582", "624174"],
+    mist: ["fff0b2", "ad6377"],
+    hill: ["c46f50", "623b60"],
+    meadow: ["f3ac55", "945366"],
+    blossom: ["c13e32", "92394b"],
+    pink: ["ff8138", "e3674f"],
+    petal: ["ffd86a", "f9ad60"],
+    sea: ["e88853", "a75151"],
+    mint: ["ffdf99", "eaac79"],
+    blue: ["ac4e40", "61354e"],
+    pine: ["7e4a37", "3d2947"],
+  },
+  winter: {
+    sky: ["90bce9", "2c3971"],
+    mist: ["f7fcff", "7f9dd5"],
+    hill: ["95b3d1", "445b92"],
+    meadow: ["effaff", "a7bde0"],
+    blossom: ["92b5d5", "5276a5"],
+    pink: ["c7e7ff", "99b8dd"],
+    petal: ["ffffff", "f0faff"],
+    sea: ["93b0e0", "535493"],
+    mint: ["e0f5ff", "b9c8ef"],
+    blue: ["667da9", "413b71"],
+    pine: ["435577", "232644"],
+  },
+};
+function render(night, lit, season) {
+  const palette = { ...spring, ...seasons[season] };
   const image = new PNG({ width: 320, height: 132 });
   let seed = 74;
   function random(max) {
@@ -138,6 +181,19 @@ function render(night, lit) {
     oval(x, y, 4, 3, ["blossom", "pink", "petal"][i % 3]);
   }
   for (let i = 0; i < 14; i++) rect(78 + random(37), 19 + random(25), 2, 1, "pink");
+  if (season === "winter") {
+    for (const x of [96, 121, 142]) {
+      const base = 55 - (x % 4);
+      for (let i = 0; i < 3; i++) {
+        const y = base - 17 + i * 5;
+        for (let j = 0; j < 6; j++) {
+          rect(x - j - i, y + j, 1 + (j + i) * 2, 1, night ? "424875" : "648eb0");
+          if (j < 4) rect(x - j - i, y + j, 1 + (j + i) * 2, 1, night ? "bbccee" : "ffffff");
+        }
+      }
+    }
+    rect(74, 56, 78, 2, night ? "c4d3fc" : "ffffff");
+  }
   for (const x of [71, 111, 151]) {
     box(x, 7, 5, 54, "honey", "wood");
     rect(x + 1, 8, 1, 51, "rim");
@@ -274,12 +330,16 @@ function render(night, lit) {
   }
   return PNG.sync.write(image);
 }
-for (const night of [false, true]) {
-  for (const lit of [false, true]) {
-    const name = night ? (lit ? "night" : "night-off") : lit ? "day-on" : "day";
-    writeFileSync(
-      new URL("../../src/assets/studio/room-" + name + ".png", import.meta.url),
-      render(night, lit),
-    );
+for (const season of Object.keys(seasons))
+  for (const night of [false, true]) {
+    for (const lit of [false, true]) {
+      const name = night ? (lit ? "night" : "night-off") : lit ? "day-on" : "day";
+      writeFileSync(
+        new URL(
+          "../../src/assets/studio/room-" + (season === "spring" ? "" : season + "-") + name + ".png",
+          import.meta.url,
+        ),
+        render(night, lit, season),
+      );
+    }
   }
-}

@@ -66,7 +66,7 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
       const days = last ? localDay(now) - localDay(last) : 0;
       const saved = saveDiary(id, (d) => {
         const next = { ...d, seen: now };
-        return greeting && last && now - last >= 168 * 60 * minute
+        return greeting && last && now - last >= 72 * 60 * minute
           ? recordEntry(next, { kind: "return", at: now, days })
           : next;
       });

@@ -1,0 +1,186 @@
+import type { Action, Pet } from "../animation/animations";
+import type { Trip } from "./room";
+import { needsRest } from "../emotion/engine.ts";
+import { pastBonus, type Diary } from "./presence.ts";
+import type { Growth } from "./growth";
+
+export const seasons = { auto: "自动", spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+export type Season = keyof typeof seasons;
+export const festivals = { lantern: "新春灯笼", herbs: "端午艾草", moon: "中秋圆月", wreath: "冬日花环" };
+export type Festival = keyof typeof festivals;
+export function resolveSeason(setting: Season, date: Date) {
+  return setting === "auto"
+    ? (["winter", "spring", "summer", "autumn"] as const)[Math.floor(((date.getMonth() + 1) % 12) / 3)]
+    : setting;
+}
+export function festival(date: Date): Festival | undefined {
+  const m = date.getMonth() + 1,
+    d = date.getDate();
+  if ((m === 12 && d >= 20) || (m === 1 && d <= 5)) return "wreath";
+  if (m <= 2) return "lantern";
+  if (m === 5 || m === 6) return "herbs";
+  if (m === 9 || m === 10) return "moon";
+}
+export const holidayDates = {
+  lantern: "1 月 6 日至 2 月末",
+  herbs: "5 至 6 月",
+  moon: "9 至 10 月",
+  wreath: "12 月 20 日至 1 月 5 日",
+};
+type Piece = {
+  name: string;
+  price: number;
+  zone: "wall" | "floor" | "rug";
+  action: Action;
+  width: number;
+  height: number;
+};
+function floor(name: string, price: number, width: number, height: number, action: Action): Piece {
+  return { name, price, width, height, action, zone: "floor" };
+}
+function wall(name: string, price: number): Piece {
+  return { name, price, width: 22, height: 22, action: "curious_look", zone: "wall" };
+}
+export const catalog = {
+  frame: wall("暮色小画", 12),
+  books: floor("床边读物", 14, 26, 17, "thinking"),
+  vine: wall("垂叶吊兰", 16),
+  tea: floor("暖茶矮桌", 18, 28, 24, "stretch"),
+  music: floor("迷你留声机", 20, 28, 28, "happy"),
+  rug: { name: "暖米编织毯", price: 24, width: 134, height: 42, zone: "rug", action: "stretch" } as Piece,
+  puppy: floor("原木软垫窝", 26, 34, 23, "wag_tail"),
+  cat: floor("双层猫爬架", 28, 32, 32, "stretch"),
+  bunny: floor("草编兔窝", 26, 32, 25, "happy"),
+  panda: floor("青竹小榻", 28, 34, 24, "stretch"),
+  chick: floor("暖绒稻草巢", 26, 32, 21, "excited"),
+  lantern: wall(festivals.lantern, 15),
+  herbs: wall(festivals.herbs, 15),
+  moon: wall("中秋玉兔", 15),
+  wreath: wall(festivals.wreath, 15),
+};
+export type PieceId = keyof typeof catalog;
+export const basics: PieceId[] = ["frame", "books", "vine", "tea", "music", "rug"];
+export const holidays = Object.keys(festivals) as Festival[];
+export const items = Object.keys(catalog) as PieceId[];
+export type Point = { x: number; y: number };
+export type Layout = Partial<Record<PieceId, Point>>;
+export type Decor = {
+  owned: PieceId[];
+  layouts: Partial<Record<Pet, Layout>>;
+  season: Season;
+  festive: boolean;
+};
+export const freshDecor = (): Decor => ({ owned: [], layouts: {}, season: "auto", festive: true });
+export const fitsPet = (id: PieceId, pet: Pet) =>
+  basics.includes(id) || Object.prototype.hasOwnProperty.call(festivals, id) || id === pet;
+export const earned = (g: Growth, diary: Diary) =>
+  g.points * 2 + (g.wish?.counts.reduce((a, b) => a + b, 0) ?? 0) * 8 + pastBonus(diary);
+export const balance = (data: Decor, total: number) =>
+  Math.max(0, 20 + total - data.owned.reduce((sum, id) => sum + catalog[id].price, 0));
+export function buy(data: Decor, id: PieceId, total: number, pet: Pet, date: Date): Decor {
+  if (
+    !fitsPet(id, pet) ||
+    data.owned.includes(id) ||
+    balance(data, total) < catalog[id].price ||
+    (Object.prototype.hasOwnProperty.call(festivals, id) && festival(date) !== id)
+  )
+    return data;
+  return { ...data, owned: [...data.owned, id] };
+}
+
+// The anchor is the bottom centre in native room pixels. Leave room for the
+// switch, keepsakes, avatar hit box and the narrow layout's navigation arrows.
+export function layer(id: PieceId, p: Point) {
+  return catalog[id].zone === "rug" ? -1 : p.y > 113 ? 2 : 0;
+}
+function safe(id: PieceId, { x, y }: Point) {
+  const { zone } = catalog[id];
+  if (zone === "rug") return x === 164 && y === 128;
+  if (x % 4 || y % 4) return false;
+  if (zone === "wall")
+    return y >= 44 && y <= 60 && ((x >= 44 && x <= 52) || (x === 172 && y >= 52) || (x >= 292 && x <= 300));
+  if (y > 124 || y < 88) return false;
+  return (x >= 40 && x <= 56 && y >= 96) || (x >= 108 && x <= 112) || (x >= 228 && x <= 280 && y >= 96);
+}
+function overlaps(a: PieceId, p: Point, b: PieceId, q: Point) {
+  return (
+    catalog[a].zone === catalog[b].zone &&
+    Math.abs(q.x - p.x) < (catalog[a].width + catalog[b].width) / 2 + 2 &&
+    p.y > q.y - catalog[b].height - 1 &&
+    q.y > p.y - catalog[a].height - 1
+  );
+}
+export function nearest(id: PieceId, target: Point, layout: Layout): Point | undefined {
+  if (catalog[id].zone === "rug") return { x: 164, y: 128 };
+  const others = items.filter(
+    (other) => other !== id && layout[other] && catalog[other].zone === catalog[id].zone,
+  );
+  let best: Point | undefined,
+    distance = Infinity;
+  for (let y = 44; y <= 124; y += 4)
+    for (let x = 40; x <= 300; x += 4) {
+      if (!safe(id, { x, y })) continue;
+      const score = (x - target.x) ** 2 + (y - target.y) ** 2;
+      if (score >= distance) continue;
+      if (others.some((other) => overlaps(id, { x, y }, other, layout[other]!))) continue;
+      best = { x, y };
+      distance = score;
+    }
+  return best;
+}
+export function arrange(data: Decor, pet: Pet, id: PieceId, target?: Point) {
+  if (!data.owned.includes(id) || !fitsPet(id, pet)) return data;
+  const layout = { ...data.layouts[pet] };
+  if (target) {
+    const point = nearest(id, target, layout);
+    if (!point) return data;
+    layout[id] = point;
+  } else delete layout[id];
+  return { ...data, layouts: { ...data.layouts, [pet]: layout } };
+}
+export function furnitureTrip(id: PieceId, point: Point, energy: number): Trip {
+  const right = point.x > 160;
+  const nap = needsRest(energy) && !basics.includes(id) && catalog[id].zone === "floor";
+  const action = nap ? "stretch" : catalog[id].action;
+  const left =
+    id === "rug"
+      ? 50
+      : right
+        ? Math.min(69, Math.max(56, Math.round(point.x / 3.2) - 15))
+        : Math.max(31, Math.round(point.x / 3.2) + 15);
+  return { stop: { left, face: right || action === "curious_look" ? 1 : -1, action }, nap };
+}
+export function validDecor(value: Decor) {
+  if (
+    !value ||
+    !Array.isArray(value.owned) ||
+    !value.owned.every((id) => items.includes(id)) ||
+    new Set(value.owned).size !== value.owned.length ||
+    typeof value.season !== "string" ||
+    !Object.prototype.hasOwnProperty.call(seasons, value.season) ||
+    typeof value.festive !== "boolean" ||
+    !value.layouts ||
+    Array.isArray(value.layouts) ||
+    typeof value.layouts !== "object"
+  )
+    return false;
+  return Object.entries(value.layouts).every(
+    ([pet, layout]) =>
+      ["puppy", "cat", "bunny", "panda", "chick"].includes(pet) &&
+      layout &&
+      typeof layout === "object" &&
+      !Array.isArray(layout) &&
+      Object.entries(layout).every(([key, p]) => {
+        const id = key as PieceId;
+        return (
+          value.owned.includes(id) &&
+          fitsPet(id, pet as Pet) &&
+          p &&
+          Number.isInteger(p.x) &&
+          Number.isInteger(p.y) &&
+          safe(id, p) &&
+          !items.some((other) => other !== id && layout[other] && overlaps(id, p, other, layout[other]!))
+        );
+      }),
+  );
+}

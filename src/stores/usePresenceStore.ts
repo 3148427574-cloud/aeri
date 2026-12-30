@@ -26,7 +26,7 @@ function read(pet: Pet): Diary {
     d.signals.length > 5 ||
     !Array.isArray(d.entries) ||
     d.entries.length > 12 ||
-    ![d.seen, d.day, d.spokenAt, d.reunionDay].every((n) => n === undefined || (count(n) && n <= 8.64e15)) ||
+    ![d.seen, d.day, d.bonus, d.spokenAt, d.reunionDay].every((n) => n === undefined || (count(n) && n <= 8.64e15)) ||
     !count(d.sessions) ||
     !count(d.minutes) ||
     !d.entries.every(

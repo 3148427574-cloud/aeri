@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PNG } from "pngjs";
+import { pets } from "../../src/systems/animation/animations.ts";
+import { newGrowth } from "../../src/systems/companion/growth.ts";
+import { emptyDiary, recordEntry, pastBonus } from "../../src/systems/companion/presence.ts";
+import {
+  arrange,
+  balance,
+  buy,
+  catalog,
+  earned,
+  festival,
+  freshDecor,
+  furnitureTrip,
+  items,
+  layer,
+  nearest,
+  resolveSeason,
+  validDecor,
+} from "../../src/systems/companion/decor.ts";
+const date = (month, day = 1) => new Date(2028, month - 1, day);
+test("warm stars are derived without changing growth and survive diary truncation", () => {
+  const g = Object.freeze({ ...newGrowth("puppy"), points: 3, wish: { counts: [1, 2, 0] } });
+  const old = {
+    ...emptyDiary(),
+    entries: [
+      { kind: "focus", complete: true, minutes: 15, at: 1 },
+      { kind: "return", days: 3, at: 2 },
+    ],
+  };
+  assert.equal(earned(g, old), 52);
+  let d = recordEntry(old, { kind: "focus", complete: false, at: 3, minutes: 4 });
+  d = recordEntry(d, { kind: "return", days: 1, at: 4 });
+  d = recordEntry(d, { kind: "focus", complete: true, minutes: 25, at: 5 });
+  for (let i = 6; i < 23; i++) d = recordEntry(d, { kind: "invite", item: 1, at: i });
+  assert.equal(pastBonus(d), 32);
+  assert.equal(earned(g, d), 62);
+  assert.equal(old.entries.length, 2);
+});
+test("single purchase, enough stars, correct species and holiday only", () => {
+  const start = freshDecor(),
+    pay = (id) => buy(start, id, 0, "puppy", date(3));
+  assert.equal(balance(start, 0), 20);
+  assert.equal(pay("puppy"), start);
+  assert.equal(pay("herbs"), start);
+  assert.equal(buy(start, "cat", 80, "puppy", date(2)), start);
+  assert.deepEqual(buy(start, "herbs", 0, "cat", date(5)).owned, ["herbs"]);
+  const music = pay("music");
+  assert.equal(balance(music, 0), 0);
+  assert.equal(buy(music, "music", 50, "puppy", date(3)), music);
+  assert.equal(buy(music, "vine", 0, "puppy", date(3)), music);
+  assert.deepEqual(start.owned, []);
+});
+test("independent rooms, correct assets, reactions and rest", () => {
+  let d = { ...freshDecor(), owned: [...pets, "frame"] };
+  for (const [i, pet] of pets.entries()) {
+    d = arrange(d, pet, pet, { x: 232 + i * 8, y: 116 });
+    d = arrange(d, pet, "frame", { x: 44, y: 44 });
+    const point = d.layouts[pet][pet];
+    assert.equal(furnitureTrip(pet, point, 1).stop.action, catalog[pet].action);
+    assert.equal(furnitureTrip(pet, point, 0.1).nap, true);
+  }
+  d = arrange(d, "cat", "frame");
+  assert.equal(d.layouts.cat.frame, undefined);
+  assert.ok(d.layouts.bunny.frame);
+  assert.equal(arrange(d, "cat", "puppy", { x: 256, y: 120 }), d);
+  assert.ok(validDecor(JSON.parse(JSON.stringify(d))));
+  for (const id of items) {
+    const { width, height } = PNG.sync.read(
+      readFileSync(new URL("../../src/assets/studio/decor-" + id + ".png", import.meta.url)),
+    );
+    assert.deepEqual([width, height], [catalog[id].width, catalog[id].height], id);
+  }
+});
+test("native grid, depth, collision avoidance and corrupt layout rejection", () => {
+  const spot = nearest("cat", { x: 900, y: 900 }, {});
+  assert.deepEqual(spot, { x: 280, y: 124 });
+  assert.deepEqual(nearest("books", { x: -200, y: -300 }, {}), { x: 40, y: 96 });
+  assert.deepEqual(nearest("frame", { x: 51, y: 51 }, {}), { x: 52, y: 52 });
+  assert.deepEqual(nearest("rug", spot, {}), { x: 164, y: 128 });
+  assert.ok(layer("cat", spot) > layer("books", { x: 240, y: 96 }));
+  assert.ok(layer("rug", spot) < layer("books", spot));
+  const d = { ...freshDecor(), owned: ["cat", "books"], layouts: { cat: { cat: spot } } };
+  const moved = arrange(d, "cat", "books", spot);
+  assert.notDeepEqual(moved.layouts.cat.books, spot);
+  assert.ok(validDecor(moved));
+  for (const bad of [
+    null,
+    { ...d, owned: ["cat", "cat"] },
+    { ...d, owned: [] },
+    { ...d, layouts: { cat: { books: spot, cat: spot } } },
+    { ...d, layouts: { cat: { books: { x: 162, y: 124 } } } },
+  ])
+    assert.ok(!validDecor(bad));
+});
+test("local seasons and festival boundaries include leap day and New Year", () => {
+  assert.deepEqual(
+    Array.from({ length: 12 }, (_, i) => resolveSeason("auto", date(i + 1))),
+    [
+      "winter",
+      "winter",
+      "spring",
+      "spring",
+      "spring",
+      "summer",
+      "summer",
+      "summer",
+      "autumn",
+      "autumn",
+      "autumn",
+      "winter",
+    ],
+  );
+  assert.equal(resolveSeason("spring", date(12)), "spring");
+  for (const [m, d, id] of [
+    [1, 5, "wreath"],
+    [1, 6, "lantern"],
+    [2, 29, "lantern"],
+    [3, 1],
+    [5, 1, "herbs"],
+    [6, 30, "herbs"],
+    [7, 1],
+    [9, 1, "moon"],
+    [10, 31, "moon"],
+    [11, 1],
+    [12, 19],
+    [12, 20, "wreath"],
+  ])
+    assert.equal(festival(date(m, d)), id);
+});
