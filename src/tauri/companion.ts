@@ -11,13 +11,25 @@ import { isGesture, type Gesture } from "../systems/companion/interaction";
 import { usePresenceStore, changeFocus, ownFocus } from "../stores/usePresenceStore";
 import { durations, focusEntry } from "../systems/companion/presence";
 import { desktop, role } from "./windows";
+import { canTossToy } from "../systems/companion/toy";
+import type { Pet } from "../systems/animation/animations";
+
+type Target = { x: number; y: number };
+export type Toss = { pet: Pet; id: number; sound: boolean; target?: Target };
+// One live play surface per window. A later mount or periodic sync must never replay a toss.
+let showToss: ((toss: Toss) => void) | undefined;
+export function listenForToss(show: (toss: Toss) => void) {
+  showToss = show;
+  return () => { showToss = undefined; };
+}
 
 // The desktop owns the clock. Mirror only the fields needed by the studio.
 type Cue = "note" | "focus_done" | "pat" | "play";
-function status(cue?: Cue) {
+function status(cue?: Cue, toss?: Toss) {
   const { emotion, currentState, currentClipName, interactionId } = usePetStore.getState();
   return {
     cue,
+    toss,
     focus: usePresenceStore.getState().focus,
     avatar: useProfileStore.getState().petAvatar,
     emotion,
@@ -31,21 +43,38 @@ let browser: BroadcastChannel | undefined;
 let lastDesktopUpdate = -Infinity;
 const standalone = () => performance.now() - lastDesktopUpdate > 2500;
 
+function publish(cue?: Cue, toss?: Toss) {
+  if (desktop) void emitTo("settings", "pet-mood", status(cue, toss)).catch(console.error);
+  else browser?.postMessage(status(cue, toss));
+}
+
 // Only sound an accepted gesture. Wake has already left SLEEPING at this point.
-function interact(gesture: Gesture, sound: (cue: Cue) => void) {
+function interact(gesture: Gesture, target?: Target, remote = false) {
   const before = usePetStore.getState();
+  const pet = companion(useProfileStore.getState().petAvatar);
   before.interact(gesture);
   const after = usePetStore.getState();
   if (after.interactionId === before.interactionId || gesture === "sleep") return;
   if (gesture === "play" && after.currentClipName === "stretch") return;
+  // Test the same pre-debit energy as reaction(), including exactly 25%.
+  if (gesture === "play" && pet && canTossToy({
+    pet, state: before.currentState, energy: before.emotion.energy, focus: !!usePresenceStore.getState().focus,
+  })) {
+    const toss = { pet, id: after.interactionId, target, sound: !remote };
+    if (role === "main") publish(undefined, { ...toss, sound: remote });
+    if (showToss && !document.hidden) showToss(toss);
+    else if (!remote && !document.hidden) playSfx("play");
+    return;
+  }
+  const sound = remote ? publish : playSfx;
   sound(gesture === "play" ? "play" : "pat");
 }
 
-export async function requestInteraction(gesture: Gesture) {
-  if (role === "main") return interact(gesture, playSfx);
-  const touch = { gesture, avatar: useProfileStore.getState().petAvatar };
+export async function requestInteraction(gesture: Gesture, target?: Target) {
+  if (role === "main") return interact(gesture);
+  const touch = { gesture, target, avatar: useProfileStore.getState().petAvatar };
   if (desktop) return emitTo("main", "pet-touch", touch);
-  if (standalone()) interact(gesture, playSfx);
+  if (standalone()) interact(gesture, target);
   else browser?.postMessage(touch);
 }
 
@@ -76,11 +105,6 @@ export function syncCompanion() {
   let stopFocus: (() => void) | undefined;
   const owner = () => role === "main" || (!desktop && standalone());
   const release = ownFocus(owner);
-
-  function publish(cue?: Cue) {
-    if (desktop) void emitTo("settings", "pet-mood", status(cue)).catch(console.error);
-    else channel?.postMessage(status(cue));
-  }
 
   // A gesture in Settings cannot unlock the desktop webview. Route each
   // notification to just one context and never replay it on a later sync.
@@ -130,7 +154,11 @@ export function syncCompanion() {
       if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))
         return changeFocus(Number(value.minutes));
       if (!("gesture" in value)) return;
-      if (isGesture(value.gesture)) interact(value.gesture, publish);
+      const point = "target" in value ? value.target : undefined;
+      const target = point && typeof point === "object" && "x" in point && "y" in point &&
+        typeof point.x === "number" && typeof point.y === "number" &&
+        Number.isFinite(point.x) && Number.isFinite(point.y) ? { x: point.x, y: point.y } : undefined;
+      if (isGesture(value.gesture)) interact(value.gesture, target, true);
     }
     if (desktop) off = listen("pet-touch", ({ payload }) => receive(payload));
     else if (channel) channel.onmessage = ({ data }) => receive(data);
@@ -149,12 +177,16 @@ export function syncCompanion() {
     if (channel) timer = window.setInterval(publish, 1000);
     publish();
   } else {
-    function receive({ avatar, cue, focus, emotion, currentState, currentClipName, interactionId }: Status) {
+    function receive({ avatar, cue, toss, focus, emotion, currentState, currentClipName, interactionId }: Status) {
       if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
       usePresenceStore.setState({ focus });
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
       if (cue) localCue(cue);
+      if (toss && !document.hidden) {
+        if (showToss) showToss(toss);
+        else if (toss.sound) localCue("play");
+      }
     }
     if (desktop) {
       off = listen<Status>("pet-mood", ({ payload }) => receive(payload));

@@ -8,7 +8,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { petId, type Action, type Pet } from "../../systems/animation/animations";
 import type { Pose } from "../../systems/ecosystem/perch";
 import PerchLegs from "./PerchLegs";
-import PetSprite, { useReducedMotion } from "./PetSprite";
+import PetSprite, { PreviewSprite, useReducedMotion } from "./PetSprite";
 
 type Surface = { pose: Pose; guide?: number };
 type Sprite = Surface & { pet: Pet; name: string; clip: Action; frame: number };
@@ -29,8 +29,9 @@ const PerchedSprite = memo(function PerchedSprite({ pet, name, clip, frame, pose
   );
 });
 
-export default function PetCanvas({ pose, guide, step }: Surface & { step?: Step }) {
+export default function PetCanvas({ pose, guide, step, toyAction }: Surface & { step?: Step; toyAction?: Action }) {
   const reduce = useReducedMotion();
+  const tossId = usePetStore((s) => toyAction && s.interactionId);
   const frame = usePetStore((s) => (reduce ? 0 : step?.frame ?? s.currentFrameIndex));
   const clip = usePetStore((s) => step?.action ?? s.currentClipName);
   const direction = usePetStore((s) => step?.facing ?? s.facingDirection);
@@ -71,6 +72,8 @@ export default function PetCanvas({ pose, guide, step }: Surface & { step?: Step
       <div ref={sprite} style={{ transform: "scaleX(" + facing + ")", scale: scale < 1 ? scale : undefined, transformOrigin: "center bottom" }}>
         {!guest && petAvatar === "custom" && customPet ? (
           <img src={customPet} data-motion={clip} alt={petName} draggable={false} />
+        ) : toyAction ? (
+          <PreviewSprite key={toyAction + tossId} pet={petId(petAvatar)} name={petName} action={toyAction} visible />
         ) : (
           <PerchedSprite pet={guest ?? petId(petAvatar)} name={guest ? species[guest] : petName} clip={clip} frame={frame}
             pose={active} guide={state === "DRAGGED" ? guide : undefined} />

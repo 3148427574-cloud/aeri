@@ -198,6 +198,8 @@ test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsa
   await p.goto(origin + "/#paw");
   await p.getByText(/自定义形象不记录成长/).waitFor();
   await p.getByRole("button", { name: "摸摸", exact: true }).click();
+  await p.getByRole("button", { name: "逗玩", exact: true }).click();
+  assert.equal(await p.locator("[data-toy]").count(), 0);
   assert.equal(await room.locator("[data-slot]").count(), 0);
   await p.getByRole("button", { name: "切换到小边牧" }).click();
   await room.getByLabel("飞盘 × 2").waitFor();
@@ -250,6 +252,7 @@ test("a tired companion interrupts a visit without crediting play until it has r
   await room.getByLabel("飞盘 × 1").click();
   await p.locator("canvas[data-action=walk]").waitFor();
   await button("逗玩").click();
+  assert.equal(await p.locator("[data-toy]").count(), 0);
   await p.locator("canvas[data-action=stretch]").waitFor();
   assert.deepEqual(await read(), record);
   await wish.getByText("先哄睡").click();
@@ -723,6 +726,7 @@ test("the desktop offers a real gift, only answering grants growth and fulfills 
   const read = () => main.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
   assert.equal((await read()).points, 0);
   await note.getByRole("button", { name: "陪它玩" }).click();
+  assert.equal(await main.locator('[data-desktop-toy="飞盘"]').count(), 1);
   await main.getByText(/心愿达成！送你「骨头」/).waitFor();
   assert.deepEqual((await read()).wish.counts, [1, 1, 0]);
   assert.equal((await read()).counts.play, 1);
@@ -1175,4 +1179,175 @@ test("STC-B calibration, vibration and drink credit survive reload and roll over
   assert.equal(j.bonus, 8);
   const diary = await p.evaluate(() => JSON.parse(localStorage.getItem("aeri_presence_v1_puppy")));
   assert.equal(diary.entries.filter((e) => e.kind === "water").length, 1);
+});
+
+// Retrying a locator click during the hover transition can scroll the button
+// to the top and hide the entire stage. Click its visible centre like a pointer.
+async function clickPlay(p) {
+  const panel = p.getByRole("region", { name: "和桌宠互动" });
+  await panel.scrollIntoViewIfNeeded();
+  const box = await panel.getByRole("button", { name: "逗玩", exact: true }).boundingBox();
+  await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+test("toy play catches once, leaves room controls reachable and preserves the growth cooldown", async (t) => {
+  const { p, room } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const toy = p.locator('[data-toy="飞盘"]');
+  const lamp = room.getByRole("switch", { name: "小屋台灯" });
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")));
+  await lamp.click();
+  await room.getByLabel("骨头 × 1").click();
+  assert.equal((await read()).counts.play, 0);
+  await clickPlay(p);
+  await toy.waitFor();
+  assert.equal(await toy.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  assert.equal(await toy.locator("svg").getAttribute("width"), "24");
+  await p.locator("canvas[data-action=bounce]").waitFor();
+  await lamp.click();
+  assert.equal(await lamp.isChecked(), false);
+  await p.waitForFunction(() => document.querySelectorAll(".toy-spark").length === 3);
+  assert.equal(await toy.count(), 0);
+  await p.locator("canvas[data-action=wag_tail]").waitFor();
+  await p.locator(".toy-layer").waitFor({ state: "detached" });
+  const first = await read();
+  assert.equal(first.counts.play, 1);
+  await room.click({ position: { x: 14, y: 100 } });
+  await toy.waitFor();
+  const box = await room.boundingBox();
+  assert.ok((await toy.boundingBox()).x < box.x + box.width / 2);
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.play === 2);
+  const second = await read();
+  assert.equal(second.counts.play, 2);
+  assert.equal(second.points, first.points);
+  assert.ok(second.mood.value.energy < first.mood.value.energy);
+  await p.getByRole("button", { name: "摸摸", exact: true }).click();
+  assert.equal(await p.locator(".toy-layer").count(), 0);
+});
+
+test("toy flights are cancelled by sleep, switching, focus and page hiding", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const click = name => p.getByRole("button", { name, exact: true }).click();
+  const layer = p.locator(".toy-layer");
+  const toss = async name => {
+    await clickPlay(p);
+    await p.locator('[data-toy="' + name + '"]').waitFor();
+  };
+  await toss("飞盘");
+  await click("哄睡");
+  assert.equal(await layer.count(), 0);
+  await click("叫醒");
+  await toss("飞盘");
+  await click("切换到橘子猫");
+  assert.equal(await layer.count(), 0);
+  await toss("毛线球");
+  await click("开始陪伴");
+  assert.equal(await layer.count(), 0);
+  await click("逗玩");
+  assert.equal(await layer.count(), 0);
+  await click("结束专注");
+  await click("樱花草地");
+  assert.equal(await layer.count(), 0);
+  await toss("毛线球");
+  const hide = hidden => p.evaluate(value => {
+    Object.defineProperty(document, "hidden", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await hide(true);
+  assert.equal(await layer.count(), 0);
+  await hide(false);
+  assert.equal(await layer.count(), 0);
+});
+
+test("reduced motion shows a static toy beside the pet and skips sparks", async (t) => {
+  const { p } = await studio(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.goto(origin + "/#paw");
+  const play = p.getByRole("button", { name: "逗玩", exact: true });
+  await play.waitFor();
+  const time = Date.now();
+  await p.clock.install({ time });
+  await p.clock.pauseAt(time + 1000);
+  await play.evaluate(b => b.click());
+  const toy = p.locator("[data-toy]");
+  const start = await toy.boundingBox();
+  assert.ok(start);
+  await p.clock.runFor(256);
+  assert.deepEqual(await toy.boundingBox(), start);
+  await p.clock.runFor(64);
+  assert.equal(await p.locator(".toy-layer").count(), 0);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.play), 1);
+});
+
+test("desktop toy stays within 260x280 and mirrors accepted plays in both directions", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const main = await p.context().newPage();
+  await main.setViewportSize({ width: 260, height: 280 });
+  await main.goto(origin + "/?window=main");
+  await main.locator(".pet-area").hover();
+  const heart = main.getByRole("button", { name: "摸摸", exact: true });
+  assert.equal(await heart.getAttribute("title"), "摸摸 · 右键抛玩具逗玩");
+  const toy = main.locator('.pet-area [data-desktop-toy="飞盘"]');
+  await heart.click({ button: "right" });
+  await toy.waitFor();
+  await p.locator('[data-toy="飞盘"]').waitFor();
+  const samples = await main.evaluate(async () => {
+    const boxes = [];
+    const deadline = performance.now() + 2500;
+    while (document.querySelector(".toy-layer") && performance.now() < deadline) {
+      for (const el of document.querySelectorAll(".toy-layer > *")) {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        boxes.push({ left, top, right, bottom, spark: el.matches(".toy-spark") });
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    return boxes;
+  });
+  assert.equal(await main.locator(".toy-layer").count(), 0);
+  assert.ok(samples.some(s => s.spark) && samples.some(s => !s.spark));
+  for (const box of samples)
+    assert.ok(box.left >= 0 && box.top >= 0 && box.right <= 260 && box.bottom <= 280, JSON.stringify(box));
+  await clickPlay(p);
+  await toy.waitFor();
+  await p.getByRole("button", { name: "哄睡", exact: true }).click();
+  await main.locator("canvas[data-action=sleep]").waitFor();
+  assert.equal(await main.locator(".toy-layer").count(), 0);
+  assert.equal(await main.evaluate(() => JSON.parse(localStorage.getItem("aeri_growth_v1_puppy")).counts.play), 2);
+});
+
+test("all five toy catches use the matching action, then celebrate and chime once", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const play = p.getByRole("button", { name: "逗玩", exact: true });
+  await play.waitFor();
+  await p.evaluate(() => {
+    window.playChimes = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      if (this.frequency.value === 440) window.playChimes++;
+      return start.apply(this, args);
+    };
+  });
+  const chimes = () => p.evaluate(() => window.playChimes);
+  const stages = [
+    ["飞盘", "bounce", "wag_tail"],
+    ["毛线球", "excited", "happy"],
+    ["胡萝卜", "bounce", "happy"],
+    ["竹笋", "walk", "happy"],
+    ["羽毛", "curious_look", "excited"],
+  ];
+  for (const [index, pet] of pets.entries()) {
+    const [name, action, celebration] = stages[index];
+    if (index) await p.getByRole("button", { name: "切换到" + species[pet], exact: true }).click();
+    await clickPlay(p);
+    await p.locator('[data-toy="' + name + '"]').waitFor();
+    assert.equal(await p.locator("canvas").getAttribute("data-action"), action);
+    assert.equal(await chimes(), index);
+    await p.waitForFunction(() => document.querySelectorAll(".toy-spark").length === 3);
+    assert.equal(await p.locator("canvas").getAttribute("data-action"), celebration);
+    await p.locator(".toy-layer").waitFor({ state: "detached" });
+    assert.equal(await chimes(), index + 1);
+  }
 });

@@ -5,6 +5,8 @@ import { PNG } from "pngjs";
 import { pets, actions, cell, sample, sequence } from "../../src/systems/animation/animations.ts";
 import { paintPuppy, puppyPose, puppySize } from "../../src/systems/animation/puppy.ts";
 import { start, play, advance, transition } from "../../src/systems/animation/controller.ts";
+import { canTossToy, clampStageLanding, sampleToyArc, signatureToy } from "../../src/systems/companion/toy.ts";
+import { keepsakes } from "../../src/systems/companion/wishes.ts";
 
 test("the original dog's face and ear region uses a single unscaled source for all poses", () => {
   const original = PNG.sync.read(readFileSync("src/assets/images/puppy.png"));
@@ -144,5 +146,45 @@ test("all 65 preview timelines schedule the next change at the end of the curren
       assert.equal(start, duration);
       assert.equal(sample(pet, action, duration).remaining, frames[0]);
     }
+  }
+});
+
+test("each companion tosses a distinct, existing keepsake with its own catch and celebration", () => {
+  const toys = pets.map(signatureToy);
+  assert.deepEqual(toys.map(t => t.name), ["飞盘", "毛线球", "胡萝卜", "竹笋", "羽毛"]);
+  assert.deepEqual(toys.map(t => t.style), ["glide", "roll", "hop", "tumble", "flutter"]);
+  assert.deepEqual(toys.map(t => t.ms), [920, 980, 880, 1020, 1060]);
+  for (const [i, toy] of toys.entries()) {
+    assert.equal(keepsakes[pets[i]][toy.item], toy.name);
+    assert.ok(actions.includes(toy.catchAction) && actions.includes(toy.celebrateAction));
+  }
+});
+
+test("toy arcs clamp time, reach the target and keep integer pixels and bounded shadows", () => {
+  for (const { style } of pets.map(signatureToy)) {
+    const at = t => sampleToyArc(style, t, 57.2, 30.3, 184.8, 120);
+    for (const t of [0, 0.25, 0.5, 0.85, 1]) {
+      const frame = at(t);
+      assert.ok(Number.isInteger(frame.x) && Number.isInteger(frame.y));
+      assert.ok(Number.isFinite(frame.rotateDeg) && frame.scale > 0);
+      assert.ok(frame.shadowScale >= 0.45 && frame.shadowScale <= 1);
+      assert.equal(frame.landed, t === 1);
+    }
+    assert.deepEqual(at(-1), at(0));
+    assert.deepEqual(at(2), at(1));
+    assert.deepEqual([at(0).x, at(0).y, at(1).x, at(1).y, at(1).shadowScale], [57, 30, 185, 120, 1]);
+  }
+  const roll = t => sampleToyArc("roll", t, 0, 40, 100, 100);
+  assert.deepEqual([0.45, 0.615, 0.78, 0.89, 1].map(t => roll(t).y), [100, 82, 100, 93, 100]);
+  assert.deepEqual(clampStageLanding(-1, -1, 320, 132), { x: 58, y: 84 });
+  assert.deepEqual(clampStageLanding(999, 999, 320, 132), { x: 262, y: 108 });
+});
+
+test("only an idle built-in pet with at least 25% energy outside focus can toss", () => {
+  const ready = { pet: "puppy", energy: 0.25, state: "IDLE", focus: false };
+  for (const pet of pets) assert.equal(canTossToy({ ...ready, pet }), true);
+  for (const patch of [{ pet: undefined }, { pet: "custom" }, { state: "SLEEPING" }, { state: "DRAGGED" },
+    { state: "TALKING" }, { energy: 0.2499 }, { focus: true }]) {
+    assert.equal(canTossToy({ ...ready, ...patch }), false);
   }
 });

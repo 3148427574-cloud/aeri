@@ -292,3 +292,20 @@ body,
 }
 @media (prefers-reduced-motion: reduce) { .flock-heart { display: none; } }
 @keyframes flock-float { 50% { translate: 0 -3px; } }
+
+.toy-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.toy-layer > * { position: absolute; pointer-events: none; }
+.toy-piece { width: 24px; height: 24px; }
+.toy-piece svg { display: block; shape-rendering: crispEdges; }
+.toy-shadow {
+  height: 4px;
+  background: rgba(80, 52, 74, 0.22);
+  clip-path: polygon(20% 0,80% 0,80% 25%,100% 25%,100% 75%,80% 75%,80% 100%,20% 100%,20% 75%,0 75%,0 25%,20% 25%);
+}
+.toy-spark { width: 2px; height: 2px; }

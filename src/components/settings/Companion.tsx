@@ -10,6 +10,10 @@ import { canInteract, type Gesture } from "../../systems/companion/interaction";
 import { requestInteraction } from "../../tauri/companion";
 import CompanionIcon from "../pet/CompanionIcon";
 import { PreviewSprite } from "../pet/PetSprite";
+import { useToyPlay } from "../pet/ToyOverlay";
+import { usePresenceStore } from "../../stores/usePresenceStore";
+import { companion } from "../../systems/companion/growth";
+import { canTossToy } from "../../systems/companion/toy";
 import s from "./Studio.module.css";
 
 const labels = { pat: "摸摸", play: "逗玩", sleep: "哄睡", wake: "叫醒" };
@@ -25,7 +29,10 @@ export default function Companion() {
   const action = usePetStore((p) => p.currentClipName);
   const state = usePetStore((p) => p.currentState);
   const trip = useRoomVisit(petAvatar, indoors && state === "IDLE" && action === "idle");
+  const play = useToyPlay(trip.visible, trip.actor);
+  const focus = usePresenceStore(s => !!s.focus);
   const emotion = usePetStore((p) => p.emotion);
+  const ready = canTossToy({ pet: companion(petAvatar), state, energy: emotion.energy, focus });
   const count = usePetStore((p) => p.interactionId);
   const [error, setError] = useState(false);
   const sleeping = state === "SLEEPING";
@@ -37,23 +44,27 @@ export default function Companion() {
   const status =
     state === "DRAGGED"
       ? "移动中"
-      : action !== "idle"
-        ? CLIPS[action].label
+      : play || action !== "idle"
+        ? CLIPS[play?.action ?? action].label
         : tired
           ? "累啦，先哄睡"
           : preview;
   const buttons: Gesture[] = ["pat", "play", sleeping ? "wake" : "sleep"];
-  async function touch(gesture: Gesture) {
+  async function touch(gesture: Gesture, target?: { x: number; y: number }) {
     setError(false);
     try {
-      await requestInteraction(gesture);
+      await requestInteraction(gesture, target);
     } catch {
       setError(true);
     }
   }
   return (
     <section className={s.companion} data-indoors={indoors} aria-label="和桌宠互动">
-      <div ref={trip.stage} className={s.garden}>
+      <div ref={trip.stage} className={s.garden} onClick={(event) => {
+        if (!ready || (event.target as Element).closest("button")) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        void touch("play", { x: event.clientX - box.left, y: event.clientY - box.top });
+      }}>
         <Scenery compact visible={trip.visible} onVisit={trip.onVisit} onFurniture={trip.onFurniture} />
         <button
           ref={trip.actor}
@@ -69,13 +80,14 @@ export default function Companion() {
           ) : (
             <PreviewSprite
               visible={trip.visible}
-              key={trip.key ?? petAvatar + action + count}
+              key={play ? petAvatar + play.action + count : trip.key ?? petAvatar + action + count}
               pet={petId(petAvatar)}
-              action={trip.action ?? action}
+              action={play?.action ?? trip.action ?? action}
               name={petName}
             />
           )}
         </button>
+        {play?.overlay}
       </div>
       <div className={s.companionInfo}>
         <div className={s.petTitle}>

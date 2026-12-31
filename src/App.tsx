@@ -18,6 +18,7 @@ import { changeFocus, usePresenceStore } from "./stores/usePresenceStore";
 import { tickBehavior } from "./systems/behavior/idle";
 import { useProfileStore } from "./stores/useProfileStore";
 import PetCanvas from "./components/pet/PetCanvas";
+import { useToyPlay } from "./components/pet/ToyOverlay";
 import DragLayer from "./components/pet/DragLayer";
 import GrowthNote from "./components/overlays/GrowthNote";
 import SpeechBubble from "./components/overlays/SpeechBubble";
@@ -113,10 +114,12 @@ function GuestView({ id }: { id: Pet }) {
 }
 
 function PetMainWindowView() {
+  const play = useToyPlay();
   const showInput = useChatStore((s) => s.showInput);
   const size = useSettingsStore((s) => s.size);
   const busy = usePetStore((s) => !canInteract(s.currentState));
-  const clipName = usePetStore((s) => s.currentClipName);
+  const clip = usePetStore((s) => s.currentClipName);
+  const clipName = play?.action ?? clip;
   const headroom =
     clipName === "bounce"
       ? 0.26
@@ -219,17 +222,22 @@ function PetMainWindowView() {
           }}
         >
           <div className="pet-area" style={{ width: size * 0.72 + 16, height: size * 0.72 + 16 }}>
-            <PetCanvas pose={view.pose} guide={view.guide} step={view.step} />
+            <PetCanvas pose={view.pose} guide={view.guide} step={view.step} toyAction={play?.action} />
             <DragLayer drag={(x, y) => eco.current?.drag(x, y) ?? false} finish={() => eco.current?.release()} />
+            {play?.overlay}
           </div>
           <div className={"toolbar" + (showInput ? " is-active" : "")}
             style={{ left: Math.max(-70, Math.min(70, view.offsetX)) - view.offsetX }}>
             <button
               className="toolbar-btn"
               disabled={busy}
-              title={busy ? "等一下再摸摸" : "摸摸"}
+              title={busy ? "等一下再互动" : "摸摸 · 右键抛玩具逗玩"}
               aria-label="摸摸"
               onClick={() => requestInteraction("pat")}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                void requestInteraction("play");
+              }}
             >
               <Icon name="heart" size={17} />
             </button>
