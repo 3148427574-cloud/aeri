@@ -1,0 +1,57 @@
+.card,
+button.entry {
+  margin-top: 18px;
+}
+button.entry,
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+  color: var(--coffee);
+  font-size: 13px;
+  font-weight: 550;
+}
+button.entry:hover,
+.actions button:hover:enabled {
+  background: var(--seam);
+}
+.preview:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 840 / 520;
+  border-radius: 8px;
+  box-shadow: 0 2px 7px #482e261a;
+}
+.preview[aria-busy="true"] {
+  visibility: hidden;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.actions button:first-child {
+  background: var(--coffee);
+  color: var(--paper);
+  border-color: transparent;
+}
+.actions button:first-child:hover:enabled {
+  background: color-mix(in srgb, var(--coffee) 85%, var(--ink));
+}
+.actions button:last-child {
+  margin-left: auto;
+  border-color: transparent;
+}
+@media (max-width: 530px) {
+  .actions button {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}

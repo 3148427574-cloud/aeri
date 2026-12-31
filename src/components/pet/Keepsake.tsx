@@ -253,12 +253,27 @@ function tile(rows: string[]) {
     }),
   );
   return {
+    outlines: Object.entries(paths),
     paths: Object.entries(paths).map(([color, d]) => <path key={color} d={d} fill={ink[color]} />),
     // Leave one pixel below the art for a shadow when placed in the room.
     drop: 15 - (top + height),
   };
 }
 const tiles = new Map(Object.entries(art).map(([name, rows]) => [name, tile(rows)]));
+
+export function drawKeepsake(
+  ctx: CanvasRenderingContext2D, pet: Pet, index: number, x: number, y: number, scale: number,
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  for (const [color, d] of tiles.get(keepsakes[pet][index])!.outlines) {
+    ctx.fillStyle = ink[color];
+    ctx.fill(new Path2D(d));
+  }
+  ctx.restore();
+}
+
 type Props = { pet: Pet; index: number; size?: number; grounded?: boolean };
 export default function Keepsake({ pet, index, size = 32, grounded = false }: Props) {
   const icon = tiles.get(keepsakes[pet][index])!;

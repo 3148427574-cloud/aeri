@@ -1,10 +1,13 @@
+import { readFileSync } from "node:fs";
+import { PNG } from "pngjs";
+import { rollJournal, week } from "../../src/systems/water/journal.ts";
 import { createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { pets } from "../../src/systems/animation/animations.ts";
-import { newGrowth, species } from "../../src/systems/companion/growth.ts";
+import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
 
 let server, browser, origin;
@@ -1516,4 +1519,142 @@ test("ambient invalid local preferences fall back safely and the first shortcut 
   assert.match(await shortcut.innerText(), /跟随季节/);
   await checkAmbientLayout(shortcut);
   await beds(p, 1);
+});
+
+test("postcard paints local stats, original sprites and independent paper, then downloads the same PNG", async (t) => {
+  const { p, initial } = await studio(t);
+  const now = new Date(2026, 11, 31, 12);
+  await p.clock.setFixedTime(now);
+  const journal = rollJournal(undefined, +now);
+  journal.history = { [week(journal.day)[0]]: 6, [journal.day]: 3 };
+  const storage = {
+    aeri_water_v1: journal,
+    aeri_decor_v1: { owned: [], layouts: {}, season: "auto", festive: true, accessories: ["sakura_clip"], wearing: { cat: "sakura_clip" } },
+  };
+  for (const pet of ["puppy", "cat"]) {
+    let g = JSON.parse(initial["aeri_growth_v1_" + pet]);
+    const days = pet === "puppy" ? 12 : 5;
+    for (let i = days - 1; i >= 0; i--) {
+      g = grow(g, "pat", +new Date(2026, 11, 31 - i, 9));
+      g = grow(g, "play", +new Date(2026, 11, 31 - i, 10));
+    }
+    storage["aeri_growth_v1_" + pet] = g;
+    storage["aeri_presence_v1_" + pet] = { sessions: days, minutes: days * 25, entries: [], signals: [] };
+  }
+  await p.evaluate((entries) => {
+    for (const [key, data] of Object.entries(entries)) localStorage.setItem(key, JSON.stringify(data));
+  }, storage);
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const book = p.getByRole("region", { name: "成长手账" });
+  const generate = book.getByRole("button", { name: "生成陪伴明信片" });
+  const card = book.getByRole("region", { name: "陪伴明信片" });
+  const canvas = card.locator('canvas[role=img][aria-busy=false]');
+  const shot = async (name) => {
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    if (process.env.AERI_P7C_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p7c-postcard-" + name + ".png" });
+  };
+  const pixels = () => canvas.evaluate((el) => {
+    const ctx = el.getContext("2d");
+    const rgba = (x, y) => [...ctx.getImageData(x, y, 1, 1).data];
+    return { size: [el.width, el.height], paper: rgba(24, 24), room: rgba(70, 60),
+      pet: rgba(230, 200), clip: rgba(198, 140), smoothing: ctx.imageSmoothingEnabled };
+  });
+  await book.waitFor();
+  assert.equal(await generate.count(), 0);
+  await book.getByText("翻看手账").click();
+  await generate.click();
+  assert.match(await canvas.getAttribute("aria-label"), /小边牧 · 冬，相伴 12 天，近7日互动 14 次，专注 300 分钟，近7日喝水 9 杯/);
+  const day = await pixels();
+  assert.deepEqual(day.size, [840, 520]);
+  assert.equal(day.smoothing, false);
+  assert.deepEqual(day.paper, [253, 248, 240, 255]);
+  assert.notDeepEqual(day.room, day.paper);
+  assert.notDeepEqual(day.pet, day.room);
+  await shot("puppy-day");
+  const download = p.waitForEvent("download");
+  await card.getByText("保存 PNG").click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), "aeri-postcard-puppy-20261231.png");
+  const png = PNG.sync.read(readFileSync(await file.path()));
+  assert.deepEqual([png.width, png.height], [840, 520]);
+  const preview = await canvas.evaluate((el) => el.toDataURL().split(",")[1]);
+  assert.deepEqual(png.data, PNG.sync.read(Buffer.from(preview, "base64")).data);
+  if (process.env.AERI_P7C_SHOTS) await file.saveAs("tmp/p7c-postcard-export.png");
+
+  await card.getByText("切换夜间纸色").click();
+  const night = await pixels();
+  assert.deepEqual(night.paper, [35, 33, 54, 255]);
+  assert.notDeepEqual(night.room, day.room);
+  assert.deepEqual(night.pet, day.pet);
+  assert.equal(await p.locator("html").getAttribute("data-night"), "false");
+  const pick = (pet) => book.getByRole("button", { name: "切换到" + species[pet] }).click();
+  await pick("cat");
+  assert.match(await canvas.getAttribute("aria-label"), /橘子猫 · 冬，相伴 5 天，近7日互动 10 次，专注 125 分钟/);
+  const cat = await pixels();
+  assert.notDeepEqual(cat.pet, night.pet);
+  assert.deepEqual(cat.clip, [255, 182, 206, 255]);
+  const appearance = await p.context().newPage();
+  await appearance.goto(origin + "/#shirt");
+  await appearance.getByTitle("切换到夜晚").click();
+  await p.locator('html[data-night=true]').waitFor();
+  await p.bringToFront();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await shot("cat-night");
+  assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth && el.closest("main").scrollWidth <= el.closest("main").clientWidth));
+  const box = await canvas.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390 && Math.abs(box.width * 520 / 840 - box.height) < 1);
+  await appearance.getByRole("button", { name: "布置小屋" }).click();
+  await appearance.getByRole("button", { name: "四季与节日" }).click();
+  await appearance.getByRole("button", { name: "夏", exact: true }).click();
+  await card.getByRole("img", { name: /橘子猫 · 夏/ }).waitFor();
+  assert.notDeepEqual((await pixels()).room, cat.room);
+  await card.getByText("收起").click();
+  await generate.waitFor();
+  assert.equal(await card.count(), 0);
+});
+
+test("postcard cancels late images on pet switch or collapse and handles failed exports", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const book = p.getByRole("region", { name: "成长手账" });
+  await book.getByText("翻看手账").click();
+  const card = book.getByRole("region", { name: "陪伴明信片" });
+  const ready = card.locator('canvas[role=img][aria-busy=false]');
+  await p.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    const pending = new Promise((resolve) => { window.release = resolve; });
+    HTMLImageElement.prototype.decode = function () {
+      return this.src.includes("puppy.png") ? pending : decode.call(this);
+    };
+  });
+  await book.getByText("生成陪伴明信片").click();
+  await card.locator('canvas[aria-busy=true]').waitFor({ state: "attached" });
+  await card.getByText("收起").click();
+  await book.getByText("生成陪伴明信片").click();
+  await card.locator('canvas[aria-busy=true]').waitFor({ state: "attached" });
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  const cat = await ready.evaluate((el) => el.toDataURL());
+  await p.evaluate(() => window.release());
+  assert.ok(await ready.evaluate((el, expected) => el.toDataURL() === expected, cat));
+  await ready.evaluate((el) => { el.toBlob = (callback) => callback(null); });
+  await card.getByText("保存 PNG").click();
+  await card.getByRole("alert").waitFor();
+  // Check the centre of every opaque block against the first native idle cel.
+  for (const pet of pets.slice(1)) {
+    await book.getByRole("button", { name: "切换到" + species[pet] }).click();
+    const encoded = await ready.evaluate((el) => el.toDataURL().split(",")[1]);
+    const actual = PNG.sync.read(Buffer.from(encoded, "base64"));
+    const atlas = PNG.sync.read(readFileSync(`src/assets/motion/${pet}.png`));
+    for (let y = 0; y < 48; y++) {
+      for (let x = 0; x < 48; x++) {
+        const src = 4 * (y * atlas.width + x);
+        if (atlas.data[src + 3] !== 255) continue;
+        const dest = 4 * ((46 + y * 5) * actual.width + 110 + x * 5);
+        assert.equal(actual.data.readUInt32BE(dest), atlas.data.readUInt32BE(src), pet + " pixel " + x + "," + y);
+      }
+    }
+  }
+  await book.getByRole("button", { expanded: true }).click();
+  assert.equal(await card.count(), 0);
 });
