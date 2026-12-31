@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { countdown, type Focus } from "../../systems/companion/presence";
+import { countdown, focusTagLabels, type Focus } from "../../systems/companion/presence";
 
 export function Hourglass() {
   return (
@@ -19,5 +19,5 @@ export function FocusTime({ focus }: { focus: Focus }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return <time role="timer">{countdown(focus, now)}</time>;
+  return <time role="timer">{focus.tag && focusTagLabels[focus.tag] + " · "}{countdown(focus, now)}</time>;
 }

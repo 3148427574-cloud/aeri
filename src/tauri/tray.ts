@@ -8,7 +8,7 @@ import { useProfileStore } from "../stores/useProfileStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { useWaterStore } from "../stores/useWaterStore";
 import { pets } from "../systems/animation/animations";
-import { durations, minute } from "../systems/companion/presence";
+import { durations, isFocusTag, minute } from "../systems/companion/presence";
 import { roster } from "../systems/ecosystem/flock";
 
 export function setMultiPet(multiPet: boolean) {
@@ -42,15 +42,15 @@ function apply(action: string) {
 
 // Resume only time spent running. Closing the app never earns offline minutes.
 // Keep the live session outside exported diaries and invalidate it on restore.
-function persistFocus() {
+export function persistFocus() {
   const key = "aeri_focus_v1";
   function save() {
     try {
       const { focus } = usePresenceStore.getState();
       if (!focus) return localStorage.removeItem(key);
-      const { pet, minutes, start } = focus;
+      const { pet, minutes, start, tag } = focus;
       localStorage.setItem(key, JSON.stringify({
-        pet, minutes, elapsed: Date.now() - start, archive: localStorage.getItem("aeri_restore"),
+        pet, minutes, tag, elapsed: Date.now() - start, archive: localStorage.getItem("aeri_restore"),
       }));
     } catch (error) {
       console.error(error);
@@ -59,11 +59,13 @@ function persistFocus() {
   try {
     const raw = localStorage.getItem(key);
     if (raw && !usePresenceStore.getState().focus) {
-      const { pet, minutes, elapsed, archive } = JSON.parse(raw);
+      const { pet, minutes, elapsed, archive, tag } = JSON.parse(raw);
       if (archive === localStorage.getItem("aeri_restore") && pet === useProfileStore.getState().petAvatar &&
           pets.includes(pet) && durations.includes(minutes) && Number.isSafeInteger(elapsed) &&
           elapsed >= 0 && elapsed < minutes * minute) {
-        usePresenceStore.setState({ focus: { pet, minutes, start: Date.now() - elapsed } });
+        usePresenceStore.setState({
+          focus: { pet, minutes, start: Date.now() - elapsed, tag: isFocusTag(tag) ? tag : undefined },
+        });
       } else localStorage.removeItem(key);
     }
   } catch (error) {
@@ -119,7 +121,6 @@ export function connectTray() {
     sync();
   });
   const stops = [
-    persistFocus(),
     useSettingsStore.subscribe(sync),
     useProfileStore.subscribe(sync),
     useAudioStore.subscribe((state, prev) => { if (state.ambientMode !== prev.ambientMode) sync(); }),

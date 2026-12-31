@@ -1,4 +1,4 @@
-import { connectTray } from "./tray";
+import { connectTray, persistFocus } from "./tray";
 import { guest } from "./flock";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useAudioStore } from "../stores/useAudioStore";
@@ -107,6 +107,7 @@ export function syncWindows() {
       useChatStore.getState().clearReply();
   });
   const stopCompanion = syncCompanion();
+  const stopFocus = role === "main" ? persistFocus() : undefined;
   const stopTray = desktop && role === "main" ? connectTray() : undefined;
   const stopMotion =
     role === "main"
@@ -173,6 +174,7 @@ export function syncWindows() {
     unsubscribe();
     stopMotion?.();
     stopTray?.();
+    stopFocus?.();
     stopCompanion?.();
     stopSwitch();
     stopReply();

@@ -6,10 +6,12 @@ import {
   validateDiary,
   emptyDiary,
   focusEntry,
+  isFocusTag,
   minute,
   recordEntry,
   type Diary,
   type Focus,
+  type FocusTag,
 } from "../systems/companion/presence";
 import { useProfileStore } from "./useProfileStore";
 import { usePetStore } from "./usePetStore";
@@ -60,16 +62,17 @@ export function saveDiary(pet: Pet, change: (data: Diary) => Diary) {
 
 // Only the live desktop (or standalone browser preview) owns a timer.
 // A closed app must never award sessions for time it didn't spend with you.
-export function changeFocus(minutes: number) {
+export function changeFocus(minutes: number, tag?: FocusTag) {
   const pet = companion(useProfileStore.getState().petAvatar);
   const focus = usePresenceStore.getState().focus;
   if (minutes === 0) {
     if (!focus) return;
     const event = focusEntry(focus, Date.now());
-    usePresenceStore.setState({ focus: undefined });
+    // The completion note reads the live tag when the entry is saved.
     if (event) saveDiary(focus.pet, (d) => recordEntry(d, event));
+    usePresenceStore.setState({ focus: undefined });
   } else if (pet && !focus && durations.some((m) => m === minutes)) {
-    usePresenceStore.setState({ focus: { pet, start: Date.now(), minutes } });
+    usePresenceStore.setState({ focus: { pet, start: Date.now(), minutes, tag: isFocusTag(tag) ? tag : undefined } });
     const p = usePetStore.getState();
     if (
       p.currentState === "IDLE" &&

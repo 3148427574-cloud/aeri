@@ -100,8 +100,9 @@
   justify-content: center;
   gap: 6px;
   height: 22px;
-  width: 74px;
-  padding: 0;
+  min-width: 74px;
+  padding: 0 10px;
+  white-space: nowrap;
   color: #6b482f;
   border: 1px solid #dbbd92;
   border-radius: 13px;

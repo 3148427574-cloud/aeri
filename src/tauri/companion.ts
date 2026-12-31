@@ -10,7 +10,7 @@ import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { isGesture, type Gesture } from "../systems/companion/interaction";
 import { usePresenceStore, changeFocus, ownFocus } from "../stores/usePresenceStore";
-import { durations, focusEntry } from "../systems/companion/presence";
+import { durations, focusEntry, isFocusTag, type FocusTag } from "../systems/companion/presence";
 import { desktop, role } from "./windows";
 import { canTossToy } from "../systems/companion/toy";
 import type { Pet } from "../systems/animation/animations";
@@ -99,11 +99,11 @@ export function tickAmbient() {
   ambient?.tick();
 }
 
-export async function requestFocus(minutes: number) {
-  const command = { avatar: useProfileStore.getState().petAvatar, minutes };
-  if (role === "main") return changeFocus(minutes);
+export async function requestFocus(minutes: number, tag?: FocusTag) {
+  const command = { avatar: useProfileStore.getState().petAvatar, minutes, tag };
+  if (role === "main") return changeFocus(minutes, tag);
   if (desktop) return emitTo("main", "pet-touch", command);
-  if (standalone()) changeFocus(minutes);
+  if (standalone()) changeFocus(minutes, tag);
   else browser?.postMessage(command);
 }
 
@@ -167,7 +167,7 @@ export function syncCompanion() {
         return;
       }
       if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))
-        return changeFocus(Number(value.minutes));
+        return changeFocus(Number(value.minutes), "tag" in value && isFocusTag(value.tag) ? value.tag : undefined);
       if (!("gesture" in value)) return;
       const point = "target" in value ? value.target : undefined;
       const target = point && typeof point === "object" && "x" in point && "y" in point &&
@@ -196,6 +196,7 @@ export function syncCompanion() {
       if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
       ambient?.refresh();
+      if (focus?.tag !== undefined && !isFocusTag(focus.tag)) focus = { ...focus, tag: undefined };
       usePresenceStore.setState({ focus });
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
       if (cue) localCue(cue);

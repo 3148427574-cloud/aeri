@@ -13,7 +13,7 @@ import { companion } from "../../systems/companion/growth";
 import { noteAction, noteText } from "../../systems/companion/notes";
 import { petId, type Action, type Pet } from "../../systems/animation/animations";
 import { dailyWish, keepsakes, localDay, wishText } from "../../systems/companion/wishes";
-import { minute, period, recordEntry, reunion, suggest, type Signal } from "../../systems/companion/presence";
+import { focusFinishText, minute, period, recordEntry, reunion, suggest, type Signal } from "../../systems/companion/presence";
 import { openSettings } from "../../tauri/windows";
 import Keepsake from "../pet/Keepsake";
 import { FocusTime, Hourglass } from "../pet/FocusTime";
@@ -105,7 +105,7 @@ export default function GrowthNote({ clearance, occupied }: { clearance: number;
                 pet,
                 at: event.at,
                 finished: true,
-                text: "陪你专注了" + event.minutes + "分钟，松松肩吧。",
+                text: focusFinishText(event.minutes, s.focus?.pet === pet ? s.focus.tag : undefined),
                 action: "happy",
               },
         );

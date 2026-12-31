@@ -1,12 +1,20 @@
 import { goals } from "../water/journal.ts";
-import type { Action, Pet } from "../animation/animations";
+import { pets, type Action, type Pet } from "../animation/animations.ts";
 import type { EmotionState } from "../emotion/types";
 import type { Growth } from "./growth";
 import { keepsakes, localDay } from "./wishes.ts";
 
 export const minute = 60_000;
 export const durations = [15, 25, 45] as const;
-export type Focus = { pet: Pet; start: number; minutes: number };
+export const focusTags = ["study", "write", "code", "read"] as const;
+export type FocusTag = (typeof focusTags)[number];
+export const focusTagLabels: Record<FocusTag, string> = {
+  study: "学习", write: "写作", code: "编码", read: "阅读",
+};
+export function isFocusTag(v: unknown): v is FocusTag {
+  return focusTags.some((tag) => tag === v);
+}
+export type Focus = { pet: Pet; start: number; minutes: number; tag?: FocusTag };
 export type Entry = { at: number } & (
   | { kind: "focus"; minutes: number; complete: boolean }
   | { kind: "water"; cups: number }
@@ -71,6 +79,25 @@ export function recordEntry(diary: Diary, event: Entry): Diary {
     result.minutes += event.minutes;
   }
   return result;
+}
+
+export function focusFinishText(minutes: number, tag?: FocusTag) {
+  return "陪你" + (tag ? focusTagLabels[tag] : "专注") + "了" + minutes + "分钟，松松肩吧。";
+}
+
+export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
+  const day = localDay(now);
+  let minutes = 0;
+  let sessions = 0;
+  for (const pet of pets) {
+    for (const entry of diaries[pet].entries) {
+      if (entry.kind !== "focus" || !Number.isSafeInteger(entry.at) || entry.at <= 0 || entry.at > now) continue;
+      if (localDay(entry.at) !== day) continue;
+      minutes += entry.minutes;
+      sessions++;
+    }
+  }
+  return { minutes, sessions };
 }
 
 export function focusEntry(focus: Focus, now: number): Entry | undefined {

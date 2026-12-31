@@ -8,6 +8,10 @@ import {
   emptyDiary,
   countdown,
   focusEntry,
+  focusFinishText,
+  focusTags,
+  isFocusTag,
+  todayFocusSummary,
   recordEntry,
   period,
   familiarTime,
@@ -18,6 +22,35 @@ import {
 const noon = +new Date(2026, 11, 30, 12);
 const hour = 60 * minute;
 const mood = { energy: 0.6, joy: 0.5 };
+
+test("only preset focus tags personalize the finish note and never enter the diary", () => {
+  assert.deepEqual(focusTags, ["study", "write", "code", "read"]);
+  for (const v of [undefined, null, "", "学习", "Study", "constructor", "__proto__", ["study"], 1])
+    assert.equal(isFocusTag(v), false);
+  assert.equal(focusFinishText(25), "陪你专注了25分钟，松松肩吧。");
+  for (const [i, tag] of focusTags.entries()) {
+    assert.ok(isFocusTag(tag));
+    assert.equal(focusFinishText(15, tag), "陪你" + ["学习", "写作", "编码", "阅读"][i] + "了15分钟，松松肩吧。");
+    const entry = focusEntry({ pet: "cat", start: noon, minutes: 15, tag }, noon + 15 * minute);
+    assert.deepEqual(entry, { kind: "focus", at: noon + 15 * minute, minutes: 15, complete: true });
+  }
+});
+
+test("today sums every pet's retained focus entries by local finish day, including partial sessions", () => {
+  const diaries = Object.fromEntries(pets.map((pet) => [pet, emptyDiary()]));
+  const midnight = +new Date(2027, 0, 1);
+  assert.deepEqual(todayFocusSummary(diaries, midnight), { minutes: 0, sessions: 0 });
+  const entry = (at) => ({ kind: "focus", at, minutes: 15, complete: true });
+  for (const pet of pets) diaries[pet] = recordEntry(diaries[pet], entry(midnight));
+  diaries.cat.entries.push(
+    entry(midnight), entry(midnight - 1), entry(midnight + 1), entry(midnight + 24 * hour),
+    { ...entry(midnight), minutes: 3, complete: false }, { kind: "stretch", at: midnight },
+    ...[NaN, Infinity, -1, null, "bad", midnight - 0.5, 9e15].map(entry),
+  );
+  assert.deepEqual(todayFocusSummary(diaries, midnight - 1), { minutes: 15, sessions: 1 });
+  assert.deepEqual(todayFocusSummary(diaries, midnight), { minutes: 93, sessions: 7 });
+  assert.deepEqual(todayFocusSummary(diaries, midnight + 1), { minutes: 108, sessions: 8 });
+});
 
 test("local time distinguishes bedtime and learns only from separate interaction days", () => {
   assert.deepEqual(

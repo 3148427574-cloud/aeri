@@ -799,6 +799,102 @@ test("focus is owned by the live pet, suppresses invites and saves only elapsed 
     .waitFor();
 });
 
+test("focus tags survive a desktop reload, personalize the break and refresh today's summary", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const { main } = await desktopPet(p);
+  const tags = p.getByRole("group", { name: "专注主题" });
+  const study = tags.getByRole("button", { name: "学习" });
+  const pressed = tags.locator('[aria-pressed="true"]');
+  const empty = p.getByText("今日还没开始专注，选个时长一起静静吧");
+  await empty.waitFor();
+  assert.deepEqual(await tags.getByRole("button").allTextContents(), ["学习", "写作", "编码", "阅读"]);
+  assert.equal(await pressed.count(), 0);
+  await tags.getByText("编码").click();
+  await study.click();
+  assert.deepEqual(await pressed.allTextContents(), ["学习"]);
+  await study.click();
+  assert.equal(await pressed.count(), 0);
+  await study.click();
+  await p.getByRole("button", { name: "25 分钟", exact: true }).click();
+  await p.getByRole("button", { name: "开始陪伴" }).click();
+  const timer = main.getByRole("timer");
+  await timer.waitFor();
+  await p.getByText("小边牧正在安静陪你学习，切换伙伴会结束本次专注。").waitFor();
+  await main.clock.fastForward(2000);
+  assert.match(await timer.innerText(), /^学习 · 24:\d\d$/);
+  const badge = main.getByRole("button", { name: "结束专注" });
+  const box = await badge.boundingBox();
+  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 260 && box.y + box.height <= 280);
+  assert.ok(await badge.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+  if (process.env.AERI_P9A_SHOTS)
+    await main.screenshot({ animations: "disabled", path: "tmp/p9a-desktop-focus-tag.png" });
+  await main.clock.fastForward(65000);
+  const saved = await main.evaluate(() => JSON.parse(localStorage.aeri_focus_v1));
+  assert.equal(saved.tag, "study");
+  assert.ok(saved.elapsed >= 60000);
+  await main.reload();
+  await timer.waitFor();
+  assert.match(await timer.innerText(), /^学习 · 23:\d\d$/);
+  await main.clock.fastForward(25 * 60000 - saved.elapsed + 1000);
+  const note = main.locator('[data-signal="focus-done"]');
+  await note.getByText(/陪你学习了25分钟，松松肩吧。/).waitFor();
+  for (const name of ["一起伸懒腰", "喝口水"]) await note.getByRole("button", { name }).waitFor();
+  assert.equal(await main.evaluate(() => localStorage.getItem("aeri_focus_v1")), null);
+  const summary = p.getByText("今日已专注 25 分钟 · 1 次");
+  await summary.waitFor();
+  await tags.waitFor();
+  assert.equal(await pressed.count(), 0);
+  await study.click();
+  await tags.evaluate(el => el.closest("section").scrollIntoView({ block: "center" }));
+  if (process.env.AERI_P9A_SHOTS)
+    await p.screenshot({ animations: "disabled", path: "tmp/p9a-presence-tags.png" });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(origin + "/#gear");
+  await p.getByRole("switch", { name: "深色模式" }).click();
+  await p.locator('html[data-night="true"]').waitFor();
+  await p.goto(origin + "/#paw");
+  await study.click();
+  assert.ok(await tags.evaluate(el => {
+    const buttons = Array.from(el.children);
+    const section = el.closest("section");
+    return section.scrollWidth <= section.clientWidth && buttons.every(button =>
+      button.offsetTop === buttons[0].offsetTop && button.scrollWidth <= button.clientWidth &&
+      button.scrollHeight <= button.clientHeight);
+  }));
+  assert.ok(await summary.evaluate(el => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))));
+  await p.getByRole("button", { name: "开始陪伴" }).click();
+  await p.getByRole("timer").waitFor();
+  assert.ok(await p.getByRole("timer").evaluate(el => {
+    const section = el.closest("section");
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines = new Set(Array.from(range.getClientRects(), rect => rect.top));
+    return section.scrollWidth <= section.clientWidth && lines.size === 1;
+  }));
+  await badge.click();
+  await tags.waitFor();
+  await main.clock.fastForward(10 * 3600000);
+  await empty.waitFor();
+});
+
+test("legacy and invalid stored tags resume as plain focus without losing elapsed time", async (t) => {
+  const { p } = await studio(t);
+  const { main } = await desktopPet(p);
+  for (const tag of [undefined, "constructor"]) {
+    await main.evaluate(tag => {
+      localStorage.aeri_focus_v1 = JSON.stringify({ pet: "puppy", minutes: 15, elapsed: 70000, archive: null, tag });
+    }, tag);
+    await main.reload();
+    const timer = main.getByRole("timer");
+    await timer.waitFor();
+    assert.match(await timer.innerText(), /^13:\d\d$/);
+    assert.equal(await main.evaluate(() => "tag" in JSON.parse(localStorage.aeri_focus_v1)), false);
+    await main.getByRole("button", { name: "结束专注" }).click();
+    await timer.waitFor({ state: "detached" });
+  }
+});
+
 test("focus break fits the desktop and only explicit stretch or drink earns credit", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#paw");
