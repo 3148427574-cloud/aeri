@@ -89,7 +89,7 @@ export function syncWindows() {
     // commit marker once, including when a restore removed a whole journal.
     if (restored !== restoreMarker()) return refreshArchive();
     syncGrowth(e.key);
-    if (guest && e.key !== "aeri_preferences" && e.key !== "aeri_user_profile") return;
+    if (guest && e.key !== "aeri_preferences" && e.key !== "aeri_user_profile" && e.key !== "aeri_audio_settings") return;
     syncPresence(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();

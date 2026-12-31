@@ -1,3 +1,4 @@
+import { requestInteraction } from "../../tauri/companion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChatStore } from "../../stores/useChatStore";
 import { useGrowthStore } from "../../stores/useGrowthStore";
@@ -281,7 +282,7 @@ function NoteButton({
     ) {
       const p = usePetStore.getState();
       if (p.currentState !== "IDLE") return;
-      p.interact(gesture);
+      void requestInteraction(gesture);
       saveDiary(pet, (d) => recordEntry(d, { at: Date.now(), kind: "invite", item }));
     }
   }

@@ -992,3 +992,99 @@ test("each pet walks to its own furnishing and plays its reaction", async (t) =>
     await p.locator("canvas[data-pet=" + pet + "][data-action=" + actions[pet] + "]").waitFor();
   }
 });
+
+test("wardrobe previews stay local, purchases follow each pet across windows and reload", async (t) => {
+  const { p } = await studio(t);
+  const main = await p.context().newPage();
+  const guest = await p.context().newPage();
+  await main.goto(origin + "/?window=main");
+  await guest.goto(origin + "/?window=companion&pet=puppy");
+  await p.bringToFront();
+  await p.setViewportSize({ width: 390, height: 844 });
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  const accessory = (page, id) => page.locator("canvas[data-accessory=" + id + "]");
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("aeri_decor_v1")));
+  await click("布置小屋");
+  await click("配饰");
+  await click("试戴迷你小皇冠");
+  await accessory(p, "crown").waitFor();
+  assert.equal(await read(), null);
+  assert.equal(await accessory(main, "crown").count(), 0);
+  await click("结束试戴");
+  await click(/兑换像素小墨镜/);
+  for (const page of [main, guest, p]) await accessory(page, "shades").waitFor();
+  await click("橘子猫");
+  await click("佩戴像素小墨镜");
+  await click(/兑换暖红小围巾/);
+  for (const page of [main, p]) await accessory(page, "red_scarf").waitFor();
+  await accessory(guest, "shades").waitFor();
+  assert.deepEqual((await read()).wearing, { puppy: "shades", cat: "red_scarf" });
+  await click("卸下暖红小围巾");
+  await accessory(main, "red_scarf").waitFor({ state: "detached" });
+  await click("小边牧");
+  await click("完成布置");
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  await accessory(p, "shades").waitFor();
+  await click("哄睡");
+  for (const page of [p, main]) {
+    await page.locator("canvas[data-action=sleep]").waitFor();
+    assert.equal(await accessory(page, "shades").count(), 0);
+  }
+  await click("叫醒");
+  await accessory(p, "shades").waitFor();
+  assert.deepEqual((await read()).accessories, ["shades", "red_scarf"]);
+});
+
+test("voice settings control real Web Audio independently of TTS, focus and sleep mute interactions", async (t) => {
+  const { p, room } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(origin + "/#sound");
+  const observe = () => p.evaluate(() => {
+    window.tones = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.tones.push(this.frequency.value);
+      return start.apply(this, args);
+    };
+  });
+  await observe();
+  const tones = () => p.evaluate(() => window.tones);
+  const preview = p.getByRole("button", { name: "试听交互音效" });
+  const volume = p.getByRole("slider", { name: "音效音量" });
+  assert.equal(await volume.inputValue(), "35");
+  await preview.evaluate((button) => button.click());
+  assert.deepEqual(await tones(), []);
+  await p.getByRole("switch", { name: "朗读回复" }).click();
+  await preview.click();
+  assert.deepEqual(await tones(), [523, 659, 784]);
+  await volume.press("End");
+  await p.getByRole("switch", { name: "开启交互音效" }).click();
+  assert.ok(await preview.isDisabled());
+  await p.goto(origin + "/#paw");
+  const lamp = room.getByRole("switch", { name: "小屋台灯" });
+  await lamp.click();
+  assert.equal((await tones()).length, 3);
+  await p.goto(origin + "/#sound");
+  const toggle = p.getByRole("switch", { name: "开启交互音效" });
+  await p.reload();
+  assert.equal(await volume.inputValue(), "100");
+  assert.ok(!(await toggle.isChecked()));
+  await toggle.click();
+  assert.ok(!(await p.getByRole("switch", { name: "朗读回复" }).isChecked()));
+  await p.goto(origin + "/#paw");
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  await observe();
+  await click("开始陪伴");
+  await lamp.click();
+  await click("结束专注");
+  await click("哄睡");
+  await lamp.click();
+  assert.deepEqual(await tones(), []);
+  await click("叫醒");
+  // Waking also earns the first growth note. Wait for its separate chime.
+  await p.waitForFunction(() => window.tones.length >= 5);
+  assert.deepEqual(await tones(), [587, 740, 523, 659, 784]);
+  await lamp.click();
+  assert.deepEqual((await tones()).slice(-2), [830, 494]);
+});

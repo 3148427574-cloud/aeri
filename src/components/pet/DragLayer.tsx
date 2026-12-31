@@ -1,4 +1,6 @@
-import { guest } from "../../tauri/flock";
+import { requestInteraction } from "../../tauri/companion";
+import { playSfx } from "../../stores/useAudioStore";
+import { guest, quietGuest } from "../../tauri/flock";
 import { patGuest } from "../../stores/useGrowthStore";
 import type { Drag } from "../../tauri/ecosystem";
 import { useEffect, useRef, type PointerEvent } from "react";
@@ -12,6 +14,7 @@ import { openSettings, desktop } from "../../tauri/windows";
 function tap() {
   if (guest) {
     patGuest(guest);
+    if (!quietGuest()) playSfx("pat");
     usePetStore.getState().playAnimation(guest === "puppy" || guest === "cat" ? "wag_tail" : "happy");
     return;
   }
@@ -89,7 +92,7 @@ export default function DragLayer({ drag, finish }: { drag: Drag; finish: () => 
     if (!doubleTap) return tap();
     if (pending.current !== null) {
       cancel();
-      usePetStore.getState().interact("pat");
+      void requestInteraction("pat");
     } else {
       pending.current = window.setTimeout(() => {
         pending.current = null;

@@ -1,3 +1,4 @@
+import { playSfx } from "../stores/useAudioStore";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { useProfileStore } from "../stores/useProfileStore";
@@ -18,6 +19,8 @@ export function sendHome(id: Pet) {
 }
 
 type Packet = { report: Pet; members: Member[]; pairs: Pair[]; focus: boolean; at: number };
+let guestQuiet = desktop;
+export const quietGuest = () => guestQuiet;
 let pending = Promise.resolve();
 
 // Serialize native changes even when several pills are toggled during webview startup.
@@ -51,6 +54,7 @@ export function connectFlock(read: () => Member | undefined, reduce: MediaQueryL
     if (state.pairs.length || (now >= nextMeeting && members.length === ids.length + Number(main !== "custom"))) {
       const hour = new Date(now).getHours();
       state = advanceFlock(state, members, now, night || hour >= 18 || hour < 6, Math.random(), muted);
+      if (state.pairs.some((pair) => pair.start === now && pair.kind !== "snuggle")) playSfx("flock");
       nextMeeting = now + (frequency === "often" ? 1200 : frequency === "rare" ? 9000 : 3500);
     }
     // One plan and at most one rotating response per 250ms across all windows.
@@ -99,6 +103,7 @@ export function connectFlock(read: () => Member | undefined, reduce: MediaQueryL
     listeners.push(listen<Packet>("flock-plan", ({ payload }) => {
       if (packet && packet.at >= payload.at) return;
       packet = payload;
+      guestQuiet = payload.focus || payload.pairs.some((p) => p.kind === "snuggle" && includesPet(p, guest));
       if (payload.report !== guest) return;
       const member = read();
       if (member) void emitTo("main", "flock-member", member).catch(console.error);

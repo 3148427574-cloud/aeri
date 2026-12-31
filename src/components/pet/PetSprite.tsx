@@ -1,3 +1,5 @@
+import PetAccessory from "./PetAccessory";
+import type { Accessory } from "../../systems/companion/accessories";
 import { memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { actions, cell, sample, sequence, type Action, type Pet } from "../../systems/animation/animations";
 
@@ -32,10 +34,10 @@ export function useReducedMotion() {
   return useSyncExternalStore(subscribe, () => reduced.matches);
 }
 
-type Props = { pet: Pet; action: Action; name: string };
+type Props = { preview?: Accessory; pet: Pet; action: Action; name: string };
 
 // Crop at native resolution before scaling. Fractional CSS sizes cannot leak neighbouring cels.
-const PetSprite = memo(function PetSprite({ pet, action, name, frame }: Props & { frame: number }) {
+const PetSprite = memo(function PetSprite({ pet, action, name, frame, preview }: Props & { frame: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const painted = useRef("");
   const size = pet === "puppy" ? puppySize : cell;
@@ -72,33 +74,36 @@ const PetSprite = memo(function PetSprite({ pet, action, name, frame }: Props & 
       paws?.removeEventListener("load", draw);
     };
   }, [pet, action, frame, size]);
+  const style = {
+    position: "absolute",
+    pointerEvents: "none",
+    width: "150%",
+    height: "150%",
+    left: "-25%",
+    bottom: "-9.375%",
+  } as const;
   return (
-    <canvas
-      ref={canvas}
-      width={size}
-      height={size}
-      role="img"
-      aria-label={name}
-      data-pet={pet}
-      data-action={action}
-      data-frame={frame}
-      style={{
-        position: "absolute",
-        pointerEvents: "none",
-        width: "150%",
-        height: "150%",
-        left: "-25%",
-        bottom: "-9.375%",
-        imageRendering: pet === "puppy" ? "auto" : "pixelated",
-      }}
-    />
+    <>
+      <canvas
+        ref={canvas}
+        width={size}
+        height={size}
+        role="img"
+        aria-label={name}
+        data-pet={pet}
+        data-action={action}
+        data-frame={frame}
+        style={{ ...style, imageRendering: pet === "puppy" ? "auto" : "pixelated" }}
+      />
+      <PetAccessory {...{ pet, action, frame, size, style, preview }} />
+    </>
   );
 });
 export default PetSprite;
 
 // The picker owns a local clock and never moves the desktop window.
 type PreviewProps = Props & { visible: boolean; onDone?: () => void };
-export function PreviewSprite({ pet, action, name, visible, onDone }: PreviewProps) {
+export function PreviewSprite({ pet, action, name, visible, onDone, preview }: PreviewProps) {
   const [frame, setFrame] = useState(0);
   const reduce = useReducedMotion();
   // Both preview hosts key the sprite by pet and action. Preserve the local
@@ -128,5 +133,5 @@ export function PreviewSprite({ pet, action, name, visible, onDone }: PreviewPro
       elapsed.current = performance.now() - started;
     };
   }, [pet, action, reduce, onDone, visible]);
-  return <PetSprite pet={pet} action={action} name={name} frame={reduce ? 0 : frame} />;
+  return <PetSprite preview={preview} pet={pet} action={action} name={name} frame={reduce ? 0 : frame} />;
 }

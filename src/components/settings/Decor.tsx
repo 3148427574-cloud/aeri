@@ -1,3 +1,6 @@
+import { AccessoryIcon } from "../pet/PetAccessory";
+import { accessories, accessoryIds, type Accessory } from "../../systems/companion/accessories";
+import { playSfx } from "../../stores/useAudioStore";
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { species } from "../../systems/companion/growth";
@@ -7,6 +10,8 @@ import {
   balance,
   basics,
   buy,
+  buyAccessory,
+  wear,
   catalog,
   festival,
   festivals,
@@ -31,7 +36,7 @@ import s from "./Decor.module.css";
 const art = import.meta.glob<string>("../../assets/studio/decor-*.png", { eager: true, import: "default" });
 const src = (id: PieceId | "lights" | "fu" | "cakes") => art["../../assets/studio/decor-" + id + ".png"];
 const renderOrder: PieceId[] = ["rug", ...items.filter((id) => id !== "rug")];
-const tabs = ["布置", "商店", "四季与节日"] as const;
+const tabs = ["布置", "商店", "配饰", "四季与节日"] as const;
 const defaultSpot = (id: PieceId) =>
   catalog[id].zone === "wall" ? { x: 52, y: id === "vine" ? 44 : 52 } : { x: 244, y: 116 };
 export function useDecorator(
@@ -47,6 +52,7 @@ export function useDecorator(
   const [selected, select] = useState<PieceId>();
   const [drag, setDrag] = useState<{ id: PieceId; point: Point }>();
   const [preview, setPreview] = useState<Festival>();
+  const [trial, tryOn] = useState<Accessory>();
   const [message, say] = useState("");
   const pointer = useRef<{ id: number; start: Point; offset: Point; moved: boolean } | undefined>(undefined);
   const layout = pet ? (data.layouts[pet] ?? {}) : {};
@@ -54,13 +60,21 @@ export function useDecorator(
   const active = !!pet && open && indoors;
   function reset() {
     setOpen(false);
+    tryOn(undefined);
     select(undefined);
     setDrag(undefined);
     setPreview(undefined);
     say("");
     pointer.current = undefined;
   }
-  useEffect(() => reset(), [pet, indoors]);
+  useEffect(() => {
+    if (!active || tab !== "配饰") reset();
+    else {
+      tryOn(undefined);
+      say("");
+      select(undefined);
+    }
+  }, [pet, indoors]);
   useEffect(() => {
     if (!active) return;
     stage.current?.scrollIntoView({ block: "nearest" });
@@ -74,6 +88,7 @@ export function useDecorator(
     if (!pet) return;
     select(target ? id : undefined);
     const ok = editDecor((d) => arrange(d, pet, id, target));
+    if (ok && target) playSfx("place");
     say(ok ? catalog[id].name + (target ? "已摆好" : "已收起") : "这里放不下了，先收起一件吧。");
   }
   function point(e: { clientX: number; clientY: number }) {
@@ -159,7 +174,10 @@ export function useDecorator(
       setTab(inventory.length ? "布置" : "商店");
     },
     tab,
+    trial,
+    tryOn,
     changeTab: (t: (typeof tabs)[number]) => {
+      tryOn(undefined);
       setTab(t);
       say("");
       setPreview(undefined);
@@ -216,6 +234,7 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
       e.say("无法兑换，请检查余额或节日日期。");
       return;
     }
+    if (placed) playSfx("place");
     e.changeTab("布置");
     e.select(id);
     e.say(catalog[id].name + (placed ? "已摆好" : "已收藏，先收起一件家具再摆放。"));
@@ -336,6 +355,7 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
               </div>
             </>
           )}
+          {e.tab === "配饰" && <Wardrobe pet={pet} editor={e} total={total} />}
           {e.tab === "四季与节日" && (
             <>
               <div className={s.line}>窗外 · {seasons[resolveSeason(data.season, today)]}季</div>
@@ -403,6 +423,64 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
         </div>
       )}
     </section>
+  );
+}
+
+function Wardrobe({ pet, editor: e, total }: { pet: Pet; editor: Editor; total: number }) {
+  const data = useDecorStore((s) => s.data);
+  const current = data.wearing?.[pet];
+  const stars = balance(data, total);
+
+  function equip(id: Accessory, owned: boolean) {
+    const remove = current === id;
+    const ok = editDecor((before) => {
+      const paid = owned ? before : buyAccessory(before, id, total);
+      return wear(paid, pet, remove ? undefined : id);
+    });
+    if (!ok) return e.say("库存或余额有变化，请再试一次。");
+    e.tryOn(undefined);
+    if (!remove) playSfx("place");
+    e.say((remove ? "已卸下" : owned ? "已戴上" : "已兑换并戴上") + accessories[id].name);
+  }
+
+  return (
+    <>
+      <div className={s.line}>
+        {e.trial ? (
+          <>
+            <span>试戴中 · {accessories[e.trial].name}</span>
+            <button onClick={() => e.tryOn(undefined)}>结束试戴</button>
+          </>
+        ) : "点图试戴，兑换后五宠共享，各自佩戴。"}
+      </div>
+      <div className={s.wardrobe}>
+        {accessoryIds.map((id) => {
+          const { name, price } = accessories[id];
+          const owned = !!data.accessories?.includes(id);
+          const worn = current === id;
+          const trying = e.trial === id;
+          const label = worn ? "卸下" : owned ? "佩戴" : "兑换";
+          return (
+            <div className={s.item} key={id} data-worn={worn} data-trying={trying}>
+              <button className={s.try} aria-label={"试戴" + name} aria-pressed={trying}
+                onClick={() => {
+                  e.say("");
+                  e.tryOn(trying || worn ? undefined : id);
+                }}>
+                <AccessoryIcon id={id} />
+                {name}
+                {worn && <b>已佩戴</b>}
+              </button>
+              <button className={s.equip} disabled={!owned && stars < price}
+                aria-label={label + name + (owned ? "" : "，" + price + "暖星并佩戴")}
+                onClick={() => equip(id, owned)}>
+                {label}{!owned && <><Star />{price}</>}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

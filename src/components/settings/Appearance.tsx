@@ -1,3 +1,4 @@
+import { playSfx } from "../../stores/useAudioStore";
 import { useRoomVisit } from "./useRoomVisit";
 import { useDecorator, Workshop } from "./Decor";
 import { companion } from "../../systems/companion/growth";
@@ -132,6 +133,7 @@ export default function Appearance() {
           className={s.pet}
           onClick={() => {
             if (!custom) setAction("bounce");
+            if ((trip.action ?? action) !== "sleep") playSfx("play");
             setJump((v) => v + 1);
           }}
           title="点击跳跃"
@@ -148,6 +150,7 @@ export default function Appearance() {
               <img src={image} alt={petName} draggable={false} data-custom />
             ) : (
               <PreviewSprite
+                preview={editor.active ? editor.trial : undefined}
                 visible={trip.visible}
                 key={trip.key ?? action}
                 pet={petId(petAvatar)}

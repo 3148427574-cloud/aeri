@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAudioStore } from "../../stores/useAudioStore";
+import { playSfx, useAudioStore } from "../../stores/useAudioStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { ttsEngine } from "../../systems/audio/tts";
@@ -23,7 +23,22 @@ export default function Voice() {
   const available = pc ? Boolean(window.speechSynthesis) : connected;
   return (
     <>
-      <Group title="语音播放">
+      <Group
+        title="交互音效"
+        action={
+          <button className={s.secondary} aria-label="试听交互音效"
+            disabled={!audio.sfxEnabled || !audio.sfxVolume} onClick={() => playSfx("note")}>
+            <Icon name="sound" size={16} />
+            试听
+          </button>
+        }
+      >
+        <Toggle title="开启交互音效" hint="专注和睡觉时保持安静" value={audio.sfxEnabled}
+          change={audio.setSfxEnabled} />
+        <Slider title="音效音量" min={0} max={100} value={Math.round(audio.sfxVolume * 100)}
+          change={(v) => audio.setSfxVolume(v / 100)} />
+      </Group>
+      <Group title="语音朗读 (TTS)">
         <Toggle title="朗读回复" value={audio.ttsEnabled} change={audio.setTtsEnabled} />
         <Row title="输出设备">
           <select

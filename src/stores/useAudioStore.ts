@@ -1,3 +1,5 @@
+import { createSfx } from "../systems/audio/sfx";
+import { usePresenceStore } from "./usePresenceStore";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { ttsEngine } from "../systems/audio/tts";
@@ -7,6 +9,10 @@ import { usePetStore } from "./usePetStore";
 export type AudioOutputChannel = "hardware" | "pc";
 
 interface AudioStoreState {
+  sfxEnabled: boolean;
+  sfxVolume: number;
+  setSfxEnabled: (enabled: boolean) => void;
+  setSfxVolume: (volume: number) => void;
   ttsEnabled: boolean;
   outputChannel: AudioOutputChannel; // "hardware" (STC-B SM语音模块) 或 "pc" (电脑扬声器/耳机)
   volume: number;
@@ -31,6 +37,10 @@ interface AudioStoreState {
 export const useAudioStore = create<AudioStoreState>()(
   persist(
     (set, get) => ({
+      sfxEnabled: true,
+      sfxVolume: 0.35,
+      setSfxEnabled: (sfxEnabled) => set({ sfxEnabled }),
+      setSfxVolume: (sfxVolume) => set({ sfxVolume }),
       ttsEnabled: true,
       outputChannel: "hardware", // 默认优先走硬件 SM 语音合成模块
       volume: 1.0,
@@ -130,6 +140,8 @@ export const useAudioStore = create<AudioStoreState>()(
     {
       name: "aeri_audio_settings",
       partialize: (state) => ({
+        sfxEnabled: state.sfxEnabled,
+        sfxVolume: state.sfxVolume,
         ttsEnabled: state.ttsEnabled,
         outputChannel: state.outputChannel,
         volume: state.volume,
@@ -140,3 +152,23 @@ export const useAudioStore = create<AudioStoreState>()(
     }
   )
 );
+
+export const effects = createSfx(() => {
+  const { sfxEnabled, sfxVolume } = useAudioStore.getState();
+  const pet = usePetStore.getState();
+  return {
+    enabled: sfxEnabled,
+    volume: sfxVolume,
+    focus: !!usePresenceStore.getState().focus,
+    sleeping: pet.currentState === "SLEEPING" || pet.currentClipName === "sleep",
+  };
+});
+export const playSfx = effects.play;
+
+export function listenForAudioGesture() {
+  const events = ["pointerdown", "keydown", "click"];
+  for (const name of events) window.addEventListener(name, effects.unlock, true);
+  return () => {
+    for (const name of events) window.removeEventListener(name, effects.unlock, true);
+  };
+}

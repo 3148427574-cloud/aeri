@@ -1,4 +1,5 @@
-import type { Action, Pet } from "../animation/animations";
+import { pets, type Action, type Pet } from "../animation/animations.ts";
+import { accessories, accessoryIds, type Accessory } from "./accessories.ts";
 import type { Trip } from "./room";
 import { needsRest } from "../emotion/engine.ts";
 import { pastBonus, type Diary } from "./presence.ts";
@@ -66,6 +67,8 @@ export type Point = { x: number; y: number };
 export type Layout = Partial<Record<PieceId, Point>>;
 export type Decor = {
   owned: PieceId[];
+  accessories?: Accessory[];
+  wearing?: Partial<Record<Pet, Accessory>>;
   layouts: Partial<Record<Pet, Layout>>;
   season: Season;
   festive: boolean;
@@ -76,7 +79,26 @@ export const fitsPet = (id: PieceId, pet: Pet) =>
 export const earned = (g: Growth, diary: Diary) =>
   g.points * 2 + (g.wish?.counts.reduce((a, b) => a + b, 0) ?? 0) * 8 + pastBonus(diary);
 export const balance = (data: Decor, total: number) =>
-  Math.max(0, 20 + total - data.owned.reduce((sum, id) => sum + catalog[id].price, 0));
+  Math.max(0, 20 + total
+    - data.owned.reduce((sum, id) => sum + catalog[id].price, 0)
+    - (data.accessories ?? []).reduce((sum, id) => sum + accessories[id].price, 0));
+
+export function buyAccessory(data: Decor, id: Accessory, total: number): Decor {
+  const owned = data.accessories ?? [];
+  if (!accessoryIds.includes(id) || owned.includes(id) || balance(data, total) < accessories[id].price)
+    return data;
+  return { ...data, accessories: [...owned, id] };
+}
+
+export function wear(data: Decor, pet: Pet, id?: Accessory): Decor {
+  if (!pets.includes(pet) || data.wearing?.[pet] === id ||
+      (id !== undefined && !data.accessories?.includes(id))) return data;
+  const wearing = { ...data.wearing };
+  if (id) wearing[pet] = id;
+  else delete wearing[pet];
+  return { ...data, wearing };
+}
+
 export function buy(data: Decor, id: PieceId, total: number, pet: Pet, date: Date): Decor {
   if (
     !fitsPet(id, pet) ||
@@ -164,9 +186,16 @@ export function validDecor(value: Decor) {
     typeof value.layouts !== "object"
   )
     return false;
+  const owned = value.accessories === undefined ? [] : value.accessories;
+  if (!Array.isArray(owned) || !owned.every((id) => accessoryIds.includes(id)) ||
+      new Set(owned).size !== owned.length) return false;
+  const wearing = value.wearing;
+  if (wearing !== undefined && (!wearing || typeof wearing !== "object" || Array.isArray(wearing) ||
+      !Object.entries(wearing).every(([pet, id]) => pets.includes(pet as Pet) && owned.includes(id))))
+    return false;
   return Object.entries(value.layouts).every(
     ([pet, layout]) =>
-      ["puppy", "cat", "bunny", "panda", "chick"].includes(pet) &&
+      pets.includes(pet as Pet) &&
       layout &&
       typeof layout === "object" &&
       !Array.isArray(layout) &&

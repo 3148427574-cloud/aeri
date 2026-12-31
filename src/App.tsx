@@ -1,3 +1,5 @@
+import { listenForAudioGesture } from "./stores/useAudioStore";
+import { requestInteraction } from "./tauri/companion";
 import { advance, start } from "./systems/animation/controller";
 import type { Pet } from "./systems/animation/animations";
 import { guest, sendHome } from "./tauri/flock";
@@ -40,6 +42,7 @@ export default function App() {
   }, [accent, night]);
 
   useEffect(syncWindows, []);
+  useEffect(listenForAudioGesture, []);
   if (guest) return <CompanionWindow id={guest} />;
   if (role === "main") return <PetMainWindowView />;
   return (
@@ -231,7 +234,7 @@ function PetMainWindowView() {
               disabled={busy}
               title={busy ? "等一下再摸摸" : "摸摸"}
               aria-label="摸摸"
-              onClick={() => usePetStore.getState().interact("pat")}
+              onClick={() => requestInteraction("pat")}
             >
               <Icon name="heart" size={17} />
             </button>

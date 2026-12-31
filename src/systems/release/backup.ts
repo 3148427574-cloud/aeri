@@ -130,6 +130,8 @@ const schemas: Record<string, Schema> = {
     userAvatar: (v) => image(v) || (typeof v === "string" && !/^(http|data:)/i.test(v)),
   },
   aeri_audio_settings: {
+    sfxEnabled: bool,
+    sfxVolume: range(0, 1),
     ttsEnabled: bool,
     outputChannel: one("hardware", "pc"),
     voiceURI: text,
@@ -211,7 +213,7 @@ function valid(key: string, value: unknown) {
     const decor = value as Decor;
     return (
       validDecor(decor) &&
-      only(decor, ["layouts", "owned", "season", "festive"]) &&
+      only(decor, ["layouts", "owned", "season", "festive", "accessories", "wearing"]) &&
       Object.values(decor.layouts).every((l) => Object.values(l).every((p) => only(p, ["x", "y"])))
     );
   }

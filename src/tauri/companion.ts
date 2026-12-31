@@ -1,15 +1,21 @@
+import { effects, playSfx } from "../stores/useAudioStore";
+import { useGrowthStore } from "../stores/useGrowthStore";
+import { companion } from "../systems/companion/growth";
+import { useSettingsStore } from "../stores/useSettingsStore";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useProfileStore } from "../stores/useProfileStore";
 import { usePetStore } from "../stores/usePetStore";
 import { isGesture, type Gesture } from "../systems/companion/interaction";
 import { usePresenceStore, changeFocus, ownFocus } from "../stores/usePresenceStore";
-import { durations } from "../systems/companion/presence";
+import { durations, focusEntry } from "../systems/companion/presence";
 import { desktop, role } from "./windows";
 
 // The desktop owns the clock. Mirror only the fields needed by the studio.
-function status() {
+type Cue = "note" | "focus_done" | "pat" | "play";
+function status(cue?: Cue) {
   const { emotion, currentState, currentClipName, interactionId } = usePetStore.getState();
   return {
+    cue,
     focus: usePresenceStore.getState().focus,
     avatar: useProfileStore.getState().petAvatar,
     emotion,
@@ -23,11 +29,21 @@ let browser: BroadcastChannel | undefined;
 let lastDesktopUpdate = -Infinity;
 const standalone = () => performance.now() - lastDesktopUpdate > 2500;
 
+// Only sound an accepted gesture. Wake has already left SLEEPING at this point.
+function interact(gesture: Gesture, sound: (cue: Cue) => void) {
+  const before = usePetStore.getState();
+  before.interact(gesture);
+  const after = usePetStore.getState();
+  if (after.interactionId === before.interactionId || gesture === "sleep") return;
+  if (gesture === "play" && after.currentClipName === "stretch") return;
+  sound(gesture === "play" ? "play" : "pat");
+}
+
 export async function requestInteraction(gesture: Gesture) {
-  if (role === "main") return usePetStore.getState().interact(gesture);
+  if (role === "main") return interact(gesture, playSfx);
   const touch = { gesture, avatar: useProfileStore.getState().petAvatar };
   if (desktop) return emitTo("main", "pet-touch", touch);
-  if (standalone()) usePetStore.getState().interact(gesture);
+  if (standalone()) interact(gesture, playSfx);
   else browser?.postMessage(touch);
 }
 
@@ -48,13 +64,49 @@ export function syncCompanion() {
   let stop: (() => void) | undefined;
   let timer: number | undefined;
   let stopFocus: (() => void) | undefined;
-  const release = ownFocus(() => role === "main" || (!desktop && standalone()));
+  const owner = () => role === "main" || (!desktop && standalone());
+  const release = ownFocus(owner);
+
+  function publish(cue?: Cue) {
+    if (desktop) void emitTo("settings", "pet-mood", status(cue)).catch(console.error);
+    else channel?.postMessage(status(cue));
+  }
+
+  // A gesture in Settings cannot unlock the desktop webview. Route each
+  // notification to just one context and never replay it on a later sync.
+  let chime: number | undefined;
+  function localCue(cue: Cue) {
+    if (cue !== "note") return playSfx(cue);
+    // The same pat can earn a note and a keepsake. Let the touch finish
+    // first, without deferring a muted event until a later gesture.
+    if (!effects.canPlay()) return;
+    const avatar = useProfileStore.getState().petAvatar;
+    window.clearTimeout(chime);
+    chime = window.setTimeout(() => {
+      if (useProfileStore.getState().petAvatar === avatar) playSfx("note");
+    }, 220);
+  }
+  function notify(cue: Cue) {
+    if (role === "main" && !effects.ready()) publish(cue);
+    else localCue(cue);
+  }
+  const growthSound = useGrowthStore.subscribe((s, prev) => {
+    if (!owner() || !useSettingsStore.getState().growthNotes) return;
+    const pet = companion(useProfileStore.getState().petAvatar);
+    if (!pet || s[pet] === prev[pet]) return;
+    const { notes, wish } = s[pet].data;
+    const old = prev[pet].data;
+    const at = wish?.completedAt !== old.wish?.completedAt ? wish?.completedAt
+      : notes?.[0]?.at !== old.notes?.[0]?.at ? notes?.[0]?.at : undefined;
+    if (at && Math.abs(Date.now() - at) < 2000) notify("note");
+  });
+  const focusSound = usePresenceStore.subscribe((s, prev) => {
+    if (!owner() || !prev.focus || s.focus) return;
+    const session = focusEntry(prev.focus, Date.now());
+    if (session?.kind === "focus" && session.complete) notify("focus_done");
+  });
 
   if (role === "main") {
-    function publish() {
-      if (desktop) void emitTo("settings", "pet-mood", status()).catch(console.error);
-      else channel?.postMessage(status());
-    }
     function receive(value: unknown) {
       if (value === "sync") return publish();
       if (!value || typeof value !== "object" || !("avatar" in value)) return;
@@ -62,7 +114,7 @@ export function syncCompanion() {
       if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))
         return changeFocus(Number(value.minutes));
       if (!("gesture" in value)) return;
-      if (isGesture(value.gesture)) usePetStore.getState().interact(value.gesture);
+      if (isGesture(value.gesture)) interact(value.gesture, publish);
     }
     if (desktop) off = listen("pet-touch", ({ payload }) => receive(payload));
     else if (channel) channel.onmessage = ({ data }) => receive(data);
@@ -81,11 +133,12 @@ export function syncCompanion() {
     if (channel) timer = window.setInterval(publish, 1000);
     publish();
   } else {
-    function receive({ avatar, focus, emotion, currentState, currentClipName, interactionId }: Status) {
+    function receive({ avatar, cue, focus, emotion, currentState, currentClipName, interactionId }: Status) {
       if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
       usePresenceStore.setState({ focus });
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
+      if (cue) localCue(cue);
     }
     if (desktop) {
       off = listen<Status>("pet-mood", ({ payload }) => receive(payload));
@@ -104,6 +157,9 @@ export function syncCompanion() {
     }
   }
   return () => {
+    window.clearTimeout(chime);
+    growthSound();
+    focusSound();
     stop?.();
     stopFocus?.();
     release?.();

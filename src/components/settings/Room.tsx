@@ -1,3 +1,4 @@
+import { playSfx } from "../../stores/useAudioStore";
 import { useEffect, useState } from "react";
 import { useGrowthStore } from "../../stores/useGrowthStore";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -115,7 +116,10 @@ function Room({ onVisit, visible, editor, onFurniture }: VisitProps) {
         aria-label="小屋台灯"
         aria-checked={lit}
         {...bind("lamp")}
-        onClick={() => update(night ? { nightLamp: !lit } : { dayLamp: !lit })}
+        onClick={() => {
+          update(night ? { nightLamp: !lit } : { dayLamp: !lit });
+          playSfx("lamp");
+        }}
       >
         {hint("lamp", lit ? "关掉台灯" : "点亮台灯")}
       </button>
