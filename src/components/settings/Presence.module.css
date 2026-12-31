@@ -102,3 +102,23 @@
     justify-content: space-between;
   }
 }
+.focus .ambient {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  height: 27px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--soft);
+  background: var(--pale);
+  white-space: nowrap;
+}
+.focus .ambient svg {
+  color: inherit;
+}
+.focus .ambient[aria-pressed="true"],
+.focus .ambient:hover {
+  color: var(--deep);
+  background: var(--wash);
+}

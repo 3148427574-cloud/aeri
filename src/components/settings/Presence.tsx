@@ -1,3 +1,7 @@
+import { useAudioStore } from "../../stores/useAudioStore";
+import { ambientLabels } from "../../systems/audio/ambient";
+import { useSeasonSound } from "./useSeasonSound";
+import Icon from "./Icon";
 import { useState } from "react";
 import { durations, familiarTime } from "../../systems/companion/presence";
 import { companion, species } from "../../systems/companion/growth";
@@ -15,6 +19,10 @@ export default function Presence() {
   const pet = useProfileStore((s) => companion(s.petAvatar));
   const focus = usePresenceStore((s) => s.focus);
   const growth = useGrowthStore((s) => pet && s[pet].data);
+  const mode = useAudioStore((s) => s.ambientMode);
+  const lastMode = useAudioStore((s) => s.lastAmbientMode);
+  const seasonal = useSeasonSound();
+  const enabled = mode !== "off";
   const [error, setError] = useState(false);
   const now = Date.now();
   const hint = !pet
@@ -41,6 +49,12 @@ export default function Presence() {
               ? species[focus.pet] + "在安静陪你，切换伙伴会结束本次专注。"
               : "暂时收起纸条，停止漫游。满 3 分钟记入手账。"}
           </small>
+          <button type="button" className={s.ambient} aria-pressed={enabled}
+            title={enabled ? "关闭环境音" : "开启环境音 · " + ambientLabels[lastMode]}
+            onClick={() => useAudioStore.getState().setAmbientMode(enabled ? "off" : lastMode)}>
+            <Icon name="sound" size={14} />
+            环境音：{ambientLabels[mode]}{mode === "auto" && " · " + seasonal}
+          </button>
         </div>
         <div className={s.actions}>
           {focus ? (

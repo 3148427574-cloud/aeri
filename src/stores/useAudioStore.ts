@@ -1,3 +1,6 @@
+import {
+  ambientDefaults, isAmbientMode, isAmbientVolume, type AmbientMode, type AmbientPreferences,
+} from "../systems/audio/ambient";
 import { createSfx } from "../systems/audio/sfx";
 import { usePresenceStore } from "./usePresenceStore";
 import { create } from "zustand";
@@ -8,7 +11,11 @@ import { usePetStore } from "./usePetStore";
 
 export type AudioOutputChannel = "hardware" | "pc";
 
-interface AudioStoreState {
+interface AudioStoreState extends AmbientPreferences {
+  lastAmbientMode: Exclude<AmbientMode, "off">;
+  setAmbientMode: (mode: AmbientMode) => void;
+  setAmbientVolume: (volume: number) => void;
+  setAmbientFocusOnly: (only: boolean) => void;
   sfxEnabled: boolean;
   sfxVolume: number;
   setSfxEnabled: (enabled: boolean) => void;
@@ -37,6 +44,18 @@ interface AudioStoreState {
 export const useAudioStore = create<AudioStoreState>()(
   persist(
     (set, get) => ({
+      ...ambientDefaults,
+      lastAmbientMode: "auto",
+      setAmbientMode: (ambientMode) => {
+        if (isAmbientMode(ambientMode))
+          set(ambientMode === "off" ? { ambientMode } : { ambientMode, lastAmbientMode: ambientMode });
+      },
+      setAmbientVolume: (ambientVolume) => {
+        if (isAmbientVolume(ambientVolume)) set({ ambientVolume });
+      },
+      setAmbientFocusOnly: (ambientFocusOnly) => {
+        if (typeof ambientFocusOnly === "boolean") set({ ambientFocusOnly });
+      },
       sfxEnabled: true,
       sfxVolume: 0.35,
       setSfxEnabled: (sfxEnabled) => set({ sfxEnabled }),
@@ -139,7 +158,21 @@ export const useAudioStore = create<AudioStoreState>()(
     }),
     {
       name: "aeri_audio_settings",
+      merge: (saved, current) => {
+        const prefs = saved as Partial<AmbientPreferences> | undefined;
+        const mode = isAmbientMode(prefs?.ambientMode) ? prefs.ambientMode : "off";
+        return {
+          ...current, ...prefs,
+          ambientMode: mode,
+          lastAmbientMode: mode === "off" ? current.lastAmbientMode : mode,
+          ambientVolume: isAmbientVolume(prefs?.ambientVolume) ? prefs.ambientVolume : ambientDefaults.ambientVolume,
+          ambientFocusOnly: typeof prefs?.ambientFocusOnly === "boolean" ? prefs.ambientFocusOnly : true,
+        };
+      },
       partialize: (state) => ({
+        ambientMode: state.ambientMode,
+        ambientVolume: state.ambientVolume,
+        ambientFocusOnly: state.ambientFocusOnly,
         sfxEnabled: state.sfxEnabled,
         sfxVolume: state.sfxVolume,
         ttsEnabled: state.ttsEnabled,

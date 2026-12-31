@@ -1,6 +1,12 @@
+import { ambientLabels, type AmbientMode } from "../../systems/audio/ambient";
+import { requestAmbientPreview } from "../../tauri/companion";
+import { previewMs } from "../../tauri/ambient";
+import { desktop } from "../../tauri/windows";
+import { useSeasonSound } from "./useSeasonSound";
 import { useEffect, useState } from "react";
 import { playSfx, useAudioStore } from "../../stores/useAudioStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
+import { usePetStore } from "../../stores/usePetStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { ttsEngine } from "../../systems/audio/tts";
 import { Group, Row, Slider, Toggle } from "./Controls";
@@ -9,6 +15,20 @@ import s from "./Studio.module.css";
 
 export default function Voice() {
   const audio = useAudioStore();
+  const seasonal = useSeasonSound();
+  const [preview, setPreview] = useState(false);
+  const sleeping = usePetStore((p) => p.currentState === "SLEEPING" || p.currentClipName === "sleep");
+  const muted = sleeping || audio.ambientMode === "off" || !audio.ambientVolume;
+  useEffect(() => {
+    if (muted) setPreview(false);
+    if (!preview || muted) return;
+    requestAmbientPreview(true);
+    const timer = window.setTimeout(() => setPreview(false), previewMs);
+    return () => {
+      window.clearTimeout(timer);
+      requestAmbientPreview(false);
+    };
+  }, [preview, muted]);
   const connected = useHardwareStore((h) => h.connected);
   const [voices, setVoices] = useState(() => ttsEngine.getVoices());
   useEffect(() => {
@@ -37,6 +57,29 @@ export default function Voice() {
           change={audio.setSfxEnabled} />
         <Slider title="音效音量" min={0} max={100} value={Math.round(audio.sfxVolume * 100)}
           change={(v) => audio.setSfxVolume(v / 100)} />
+      </Group>
+      <Group title="环境轻音" action={
+        <button className={s.secondary} disabled={muted} aria-pressed={preview}
+          aria-label={preview ? "停止试听环境轻音" : "试听环境轻音"}
+          onClick={() => setPreview(!preview)}>
+          <Icon name="sound" size={16} />
+          {preview ? "停止试听" : "试听"}
+        </button>
+      }>
+        <Row title="声景" hint={sleeping ? "伙伴睡着了，醒来后可试听" : desktop && "首次播放前，轻触一下桌宠"}>
+          <select className={s.ambientMode} aria-label="声景" value={audio.ambientMode}
+            onChange={(e) => audio.setAmbientMode(e.target.value as AmbientMode)}>
+            {(Object.keys(ambientLabels) as AmbientMode[]).map((id) => (
+              <option key={id} value={id}>
+                {id === "auto" ? `跟随季节（当前：${seasonal}）` : ambientLabels[id]}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Toggle title="仅专注陪伴时播放" hint="开启后仅在专注计时期间柔和响起，平时保持安静"
+          value={audio.ambientFocusOnly} change={audio.setAmbientFocusOnly} />
+        <Slider title="环境音量" min={0} max={100} value={Math.round(audio.ambientVolume * 100)}
+          change={(v) => audio.setAmbientVolume(v / 100)} />
       </Group>
       <Group title="语音朗读 (TTS)">
         <Toggle title="朗读回复" value={audio.ttsEnabled} change={audio.setTtsEnabled} />

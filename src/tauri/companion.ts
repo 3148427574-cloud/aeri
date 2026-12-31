@@ -1,3 +1,4 @@
+import { ownAmbient } from "./ambient";
 import { useWaterStore } from "../stores/useWaterStore";
 import { goals, type Health } from "../systems/water/journal";
 import { effects, playSfx } from "../stores/useAudioStore";
@@ -86,6 +87,18 @@ export async function requestHealth(health: Health | number) {
   else browser?.postMessage(command);
 }
 
+let ambient: ReturnType<typeof ownAmbient>;
+export function requestAmbientPreview(preview: boolean) {
+  const command = { avatar: useProfileStore.getState().petAvatar, preview };
+  if (desktop) void emitTo("main", "pet-touch", command).catch(() => {});
+  else if (standalone()) ambient?.audition(preview);
+  else browser?.postMessage(command);
+}
+
+export function tickAmbient() {
+  ambient?.tick();
+}
+
 export async function requestFocus(minutes: number) {
   const command = { avatar: useProfileStore.getState().petAvatar, minutes };
   if (role === "main") return changeFocus(minutes);
@@ -105,6 +118,7 @@ export function syncCompanion() {
   let stopFocus: (() => void) | undefined;
   const owner = () => role === "main" || (!desktop && standalone());
   const release = ownFocus(owner);
+  ambient = ownAmbient(owner);
 
   // A gesture in Settings cannot unlock the desktop webview. Route each
   // notification to just one context and never replay it on a later sync.
@@ -145,6 +159,7 @@ export function syncCompanion() {
       if (value === "sync") return publish();
       if (!value || typeof value !== "object" || !("avatar" in value)) return;
       if (value.avatar !== useProfileStore.getState().petAvatar) return;
+      if ("preview" in value && typeof value.preview === "boolean") return ambient?.audition(value.preview);
       if ("health" in value) {
         const action = value.health;
         if (action === "drink" || action === "stretch" || (typeof action === "number" && goals.includes(action)))
@@ -180,6 +195,7 @@ export function syncCompanion() {
     function receive({ avatar, cue, toss, focus, emotion, currentState, currentClipName, interactionId }: Status) {
       if (avatar !== useProfileStore.getState().petAvatar) return;
       lastDesktopUpdate = performance.now();
+      ambient?.refresh();
       usePresenceStore.setState({ focus });
       usePetStore.setState({ emotion, currentState, currentClipName, interactionId, animationElapsed: 0 });
       if (cue) localCue(cue);
@@ -217,6 +233,8 @@ export function syncCompanion() {
     stop?.();
     stopFocus?.();
     release?.();
+    ambient?.dispose();
+    ambient = undefined;
     if (off) void off.then((fn) => fn());
     clearInterval(timer);
     channel?.close();

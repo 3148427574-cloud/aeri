@@ -97,7 +97,9 @@ test("old and dressed v1 rooms and independent audio preferences round-trip thro
     const target = storage();
     restoreBackup(target, backup);
     assert.deepEqual(JSON.parse(target.getItem("aeri_decor_v1")), room);
-    assert.deepEqual(JSON.parse(target.getItem("aeri_audio_settings")).state, audio);
+    assert.deepEqual(JSON.parse(target.getItem("aeri_audio_settings")).state, {
+      ...audio, ambientMode: "off", ambientVolume: .35, ambientFocusOnly: true,
+    });
     assert.ok(validDecor(room));
   }
 });

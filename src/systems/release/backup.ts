@@ -1,3 +1,4 @@
+import { ambientDefaults, isAmbientMode, isAmbientVolume } from "../audio/ambient.ts";
 import { stretchIntervals, validJournal, waterKey } from "../water/journal.ts";
 import { pets } from "../animation/animations.ts";
 import { isGrowth, kinds, type Growth } from "../companion/growth.ts";
@@ -134,6 +135,9 @@ const schemas: Record<string, Schema> = {
     userAvatar: (v) => image(v) || (typeof v === "string" && !/^(http|data:)/i.test(v)),
   },
   aeri_audio_settings: {
+    ambientMode: isAmbientMode,
+    ambientVolume: isAmbientVolume,
+    ambientFocusOnly: bool,
     sfxEnabled: bool,
     sfxVolume: range(0, 1),
     ttsEnabled: bool,
@@ -250,7 +254,7 @@ export function parseBackup(json: string): Backup {
       !only(b, ["format", "version", "appVersion", "exportedAt", "data"]) ||
       b.format !== "aeri-backup" ||
       b.version !== 1 ||
-      (b.appVersion !== "2.0.0" && b.appVersion !== appVersion) ||
+      !["2.0.0", "2.1.0", appVersion].includes(b.appVersion) ||
       typeof b.exportedAt !== "string" ||
       new Date(b.exportedAt).toISOString() !== b.exportedAt ||
       !object(b.data) ||
@@ -264,12 +268,53 @@ export function parseBackup(json: string): Backup {
   }
 }
 
-export function exportBackup(disk: Disk, runtimeKey = "") {
+export type BackupTarget = "current" | "2.1.0" | "2.0.0";
+
+function fillAudio(data: Data) {
+  const audio = data.aeri_audio_settings as { state: Data } | undefined;
+  data.aeri_audio_settings = { version: 0, state: { ...ambientDefaults, ...audio?.state } };
+}
+
+// Older readers reject every unknown key. Only project a validated copy,
+// never the live stores, and leave the normal export lossless.
+function legacyBackup(backup: Backup, target: Exclude<BackupTarget, "current">) {
+  const { data } = backup;
+  backup.appVersion = target;
+  const audio = (data.aeri_audio_settings as { state: Data }).state;
+  for (const field of Object.keys(ambientDefaults)) delete audio[field];
+  if (target === "2.0.0") {
+    delete audio.sfxEnabled;
+    delete audio.sfxVolume;
+    delete data[waterKey];
+    const prefs = (data.aeri_preferences as { state: Data } | undefined)?.state;
+    if (prefs) {
+      delete prefs.petVisible;
+      if (object(prefs.water)) {
+        delete prefs.water.stretchEnabled;
+        delete prefs.water.stretchIntervalSeconds;
+      }
+    }
+    const decor = data.aeri_decor_v1 as Decor | undefined;
+    if (decor) {
+      delete decor.accessories;
+      delete decor.wearing;
+    }
+    for (const pet of pets) {
+      const diary = data[presence + pet] as Diary | undefined;
+      if (diary) diary.entries = diary.entries.filter((e) => e.kind !== "water" && e.kind !== "stretch");
+    }
+  }
+  return JSON.stringify(backup);
+}
+
+export function exportBackup(disk: Disk, runtimeKey = "", target: BackupTarget = "current") {
   const data: Data = {};
   for (const key of keys) {
     const raw = disk.getItem(key);
     if (raw !== null) data[key] = JSON.parse(raw);
   }
+  if (data.aeri_audio_settings === undefined || valid("aeri_audio_settings", data.aeri_audio_settings))
+    fillAudio(data);
   const chat = (data.aeri_chat_store as { state: Connection & { messages: unknown[] } })?.state;
   const connection = (data.aeri_connection as { state: Connection })?.state ?? chat;
   data.aeri_connection = { version: 0, state: publicConnection(connection) };
@@ -295,8 +340,8 @@ export function exportBackup(disk: Disk, runtimeKey = "") {
       return value;
     },
   );
-  parseBackup(json);
-  return json;
+  const backup = parseBackup(json);
+  return target === "current" ? json : legacyBackup(backup, target);
 }
 
 export function summary({ data }: Backup) {
@@ -312,6 +357,7 @@ export function summary({ data }: Backup) {
 // operations also fits within the original quota. Never snapshot unrelated keys.
 export function restoreBackup(disk: Disk, backup: Backup, current?: Connection, defaults: Data = {}) {
   const { data } = parseBackup(JSON.stringify(backup));
+  fillAudio(data);
   const local = JSON.parse(disk.getItem("aeri_connection") || "null")?.state;
   const before = current ?? local;
   const incoming = (data.aeri_connection as { state: Connection }).state;

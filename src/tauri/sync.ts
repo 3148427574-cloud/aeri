@@ -13,7 +13,7 @@ import { listenPetSwitch, usePetStore } from "../stores/usePetStore";
 import { waterKey } from "../systems/water/journal";
 import { syncWater, useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
-import { syncCompanion } from "./companion";
+import { syncCompanion, tickAmbient } from "./companion";
 import { listenMotion, sendMotion } from "./motion";
 import { desktop, role, setOnTop } from "./windows";
 
@@ -129,6 +129,7 @@ export function syncWindows() {
     timer = window.setInterval(() => {
       const now = performance.now();
       useWaterStore.getState().tickWater(now - last);
+      tickAmbient();
       last = now;
       if (desktop) {
         const state = snapshot();

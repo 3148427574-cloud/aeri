@@ -222,6 +222,13 @@
   -webkit-user-select: text;
 }
 .stage select { cursor: pointer; max-width: 52%; }
+.stage select.ambientMode { max-width: calc(100% - 44px); }
+@media (max-width: 420px) {
+  .stage select.ambientMode { font-size: 12px; padding-inline: 5px; }
+  .row:has(.ambientMode) { flex-wrap: wrap; }
+  .row:has(.ambientMode) .label { min-width: 2em; }
+  .row:has(.ambientMode) .label:has(small) { flex-basis: 100%; }
+}
 .stage textarea { resize: vertical; min-height: 90px; }
 .inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .form { display: grid; padding: 20px 0; gap: 18px; }

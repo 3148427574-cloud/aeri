@@ -1351,3 +1351,169 @@ test("all five toy catches use the matching action, then celebrate and chime onc
     assert.equal(await chimes(), index + 1);
   }
 });
+
+// Observe the real Web Audio graph, including the end of scheduled fades.
+async function observeAmbient(page) {
+  await page.evaluate(() => {
+    window.beds = [];
+    window.chimes = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop && this.buffer.duration === 5) window.beds.push(this);
+      return start.apply(this, args);
+    };
+    const disconnect = AudioNode.prototype.disconnect;
+    AudioNode.prototype.disconnect = function (...args) {
+      window.beds = window.beds.filter((source) => source !== this);
+      return disconnect.apply(this, args);
+    };
+    const tone = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      if (this.frequency.value > 1) window.chimes.push(this.frequency.value);
+      return tone.apply(this, args);
+    };
+  });
+}
+const beds = (p, count) => p.waitForFunction((n) => window.beds.length === n, count);
+
+async function checkAmbientLayout(control) {
+  assert.ok(await control.evaluate((el) => {
+    const section = el.closest("section");
+    return section.scrollWidth <= section.clientWidth + 1 &&
+      [...section.querySelectorAll("button, input, select, time")].every((node) => {
+        const box = node.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+      });
+  }));
+}
+
+test("ambient preview follows summer daylight, stops on demand or after four seconds and persists", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(() => localStorage.setItem("aeri_decor_v1",
+    JSON.stringify({ season: "summer", owned: [], layouts: {}, festive: true })));
+  await p.goto(origin + "/#sound");
+  await p.reload();
+  await observeAmbient(p);
+  const mode = p.getByLabel("声景", { exact: true });
+  const volume = p.getByRole("slider", { name: "环境音量" });
+  const preview = p.getByRole("button", { name: "试听环境轻音", exact: true });
+  const only = p.getByRole("switch", { name: "仅专注陪伴时播放" });
+  assert.equal(await mode.inputValue(), "off");
+  assert.ok(await preview.isDisabled());
+  assert.ok(await only.isChecked());
+  await mode.selectOption("hearth");
+  await volume.press("Home");
+  assert.ok(await preview.isDisabled());
+  await volume.fill("42");
+  await preview.click();
+  await beds(p, 1);
+  await p.getByRole("button", { name: "停止试听环境轻音" }).click();
+  await beds(p, 0);
+  await mode.selectOption("auto");
+  assert.match(await mode.locator("option:checked").innerText(), /窗外细雨/);
+  await preview.click();
+  await beds(p, 1);
+  await preview.waitFor({ timeout: 6000 });
+  await beds(p, 0);
+  await checkAmbientLayout(mode);
+  if (process.env.AERI_P7B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p7b-voice-day.png" });
+  await only.click();
+  await beds(p, 1);
+  await p.reload();
+  assert.equal(await volume.inputValue(), "42");
+  assert.equal(await mode.inputValue(), "auto");
+  assert.ok(!(await only.isChecked()));
+  await only.click();
+  await p.goto(origin + "/#shirt");
+  await p.getByTitle("切换到夜晚").click();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(origin + "/#sound");
+  assert.match(await mode.locator("option:checked").innerText(), /夏夜虫鸣/);
+  await checkAmbientLayout(mode);
+  if (process.env.AERI_P7B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p7b-voice-night.png" });
+});
+
+test("ambient focus shortcut recalls the scene, respects sleep and leaves SFX muted during focus", async (t) => {
+  const { p, room } = await studio(t);
+  await p.goto(origin + "/#sound");
+  await observeAmbient(p);
+  await p.getByLabel("声景", { exact: true }).selectOption("rain");
+  await p.goto(origin + "/#paw");
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const shortcut = p.getByRole("button", { name: /^环境音：/ });
+  await shortcut.click();
+  assert.equal(await shortcut.getAttribute("aria-pressed"), "false");
+  await shortcut.click();
+  assert.match(await shortcut.innerText(), /窗外细雨/);
+  await beds(p, 0);
+  await button("开始陪伴").click();
+  await beds(p, 1);
+  await room.getByRole("switch", { name: "小屋台灯" }).click();
+  assert.deepEqual(await p.evaluate(() => window.chimes), []);
+  await p.getByRole("timer").scrollIntoViewIfNeeded();
+  await shortcut.evaluate((el) => el.closest("section").scrollIntoView({ block: "center" }));
+  await checkAmbientLayout(shortcut);
+  if (process.env.AERI_P7B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p7b-presence-focus.png" });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await checkAmbientLayout(shortcut);
+  await button("结束专注").click();
+  await beds(p, 0);
+  await p.goto(origin + "/#sound");
+  await p.getByRole("switch", { name: "仅专注陪伴时播放" }).click();
+  await beds(p, 1);
+  await p.goto(origin + "/#paw");
+  await button("哄睡").click();
+  await beds(p, 0);
+  await button("叫醒").click();
+  await beds(p, 1);
+  await shortcut.click();
+  await beds(p, 0);
+});
+
+test("ambient playback transfers from standalone Settings to one trusted main window", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#sound");
+  await observeAmbient(p);
+  const mode = p.getByLabel("声景", { exact: true });
+  await mode.selectOption("breeze");
+  const only = p.getByRole("switch", { name: "仅专注陪伴时播放" });
+  await only.click();
+  await beds(p, 1);
+  const main = await p.context().newPage();
+  await main.goto(origin + "/?window=main");
+  await main.locator(".pet-area").waitFor();
+  await observeAmbient(main);
+  await beds(p, 0);
+  await beds(main, 0);
+  await main.keyboard.press("Shift");
+  await beds(main, 1);
+  await only.click();
+  await beds(main, 0);
+  await mode.selectOption("crickets");
+  await p.getByRole("button", { name: "试听环境轻音" }).click();
+  await beds(main, 1);
+  await beds(p, 0);
+  await p.getByRole("slider", { name: "环境音量" }).press("Home");
+  await beds(main, 0);
+});
+
+test("ambient invalid local preferences fall back safely and the first shortcut selects auto", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(() => localStorage.setItem("aeri_audio_settings", JSON.stringify({
+    version: 0, state: { ambientMode: "constructor", ambientVolume: 2, ambientFocusOnly: "no", sfxEnabled: false },
+  })));
+  await p.goto(origin + "/#sound");
+  await p.reload();
+  assert.equal(await p.getByLabel("声景", { exact: true }).inputValue(), "off");
+  assert.equal(await p.getByRole("slider", { name: "环境音量" }).inputValue(), "35");
+  assert.ok(await p.getByRole("switch", { name: "仅专注陪伴时播放" }).isChecked());
+  await p.getByRole("switch", { name: "仅专注陪伴时播放" }).click();
+  await observeAmbient(p);
+  await p.goto(origin + "/#paw");
+  await p.setViewportSize({ width: 390, height: 844 });
+  const shortcut = p.getByRole("button", { name: /^环境音：/ });
+  await shortcut.click();
+  assert.match(await shortcut.innerText(), /跟随季节/);
+  await checkAmbientLayout(shortcut);
+  await beds(p, 1);
+});

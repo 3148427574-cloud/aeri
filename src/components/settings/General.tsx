@@ -10,6 +10,7 @@ import {
   restoreBackup,
   summary,
   type Backup,
+  type BackupTarget,
 } from "../../systems/release/backup";
 import { allowedRelease, appVersion, newer, type Update } from "../../systems/release/version";
 import { useSettingsStore, useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
@@ -90,6 +91,7 @@ export default function General() {
 
 function Archive() {
   const picker = useRef<HTMLInputElement>(null);
+  const [target, setTarget] = useState<BackupTarget>("current");
   const [backup, preview] = useState<Backup>();
   const [message, notify] = useState("");
   const [busy, setBusy] = useState(false);
@@ -100,7 +102,7 @@ function Archive() {
   async function download() {
     setBusy(true);
     try {
-      const json = exportBackup(localStorage, useConnectionStore.getState().config.apiKey);
+      const json = exportBackup(localStorage, useConnectionStore.getState().config.apiKey, target);
       if (desktop) {
         const name = await invoke<string>("save_backup", { json });
         notify("已保存到「文稿」 · " + name);
@@ -152,8 +154,17 @@ function Archive() {
 
   return (
     <Group title="数据与备份">
+      <Row title="导出版本" hint={target === "2.0.0" ? "不含环境音、交互音效、饰品、健康记录及桌宠显示偏好"
+        : target === "2.1.0" ? "不含环境轻音设置" : undefined}>
+        <select aria-label="导出版本" value={target} disabled={busy}
+          onChange={(e) => setTarget(e.target.value as BackupTarget)}>
+          <option value="current">当前版本</option>
+          <option value="2.1.0">兼容 2.1.0</option>
+          <option value="2.0.0">兼容 2.0.0</option>
+        </select>
+      </Row>
       <Row
-        title="全部存档"
+        title={target === "current" ? "全部存档" : "兼容存档"}
         hint={
           <>
             包含五宠手账、记忆、<span style={{ whiteSpace: "nowrap" }}>小屋与偏好</span>，不含 API 密钥
@@ -161,10 +172,10 @@ function Archive() {
         }
       >
         <button className={s.secondary} disabled={busy} onClick={download}>
-          导出全部存档
+          {target === "current" ? "导出全部存档" : "导出兼容存档"}
         </button>
       </Row>
-      <Row title="恢复存档" hint="兼容 2.0.0 备份 · JSON ≤ 10 MB">
+      <Row title="恢复存档" hint="兼容 2.0.0 / 2.1.0 备份 · JSON ≤ 10 MB">
         <input
           type="file"
           hidden
