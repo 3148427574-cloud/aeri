@@ -1,3 +1,4 @@
+import { setMultiPet } from "../../tauri/tray";
 import { avatars } from "../pet/avatars";
 import { pets } from "../../systems/animation/animations";
 import { companions, roster } from "../../systems/ecosystem/flock";
@@ -63,8 +64,7 @@ export default function Behavior() {
           title="多宠同屏"
           hint="让其他伙伴一起到桌面上追逐、玩耍和依偎，专注时保持安静"
           value={multiPet}
-          change={(enabled) => update({ multiPet: enabled,
-            petsAtHome: enabled && !roster(petAvatar, true, petsAtHome).length ? [] : petsAtHome })}
+          change={setMultiPet}
         />
         {multiPet && (
           <div className={s.flock} role="group" aria-label="同伴点选">

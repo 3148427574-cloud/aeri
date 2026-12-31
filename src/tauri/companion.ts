@@ -158,7 +158,13 @@ export function syncCompanion() {
     }
     if (desktop) {
       off = listen<Status>("pet-mood", ({ payload }) => receive(payload));
-      void off.then(() => emitTo("main", "pet-touch", "sync")).catch(console.error);
+      const refresh = () => emitTo("main", "pet-touch", "sync").catch(console.error);
+      void off.then(refresh).catch(console.error);
+      // A tray focus event for the new pet can arrive before its storage event.
+      // Ask again after this window has switched and cleared the previous focus.
+      stop = useProfileStore.subscribe((profile, prev) => {
+        if (profile.petAvatar !== prev.petAvatar) void refresh();
+      });
     } else {
       if (channel) {
         channel.onmessage = ({ data }) => {

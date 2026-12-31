@@ -1,7 +1,7 @@
 use crate::desktop;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Window};
 
-const PETS: [&str; 5] = ["puppy", "cat", "bunny", "panda", "chick"];
+pub(crate) const PETS: [&str; 5] = ["puppy", "cat", "bunny", "panda", "chick"];
 
 pub fn pet_label(label: &str) -> Option<&str> {
     label
@@ -29,12 +29,26 @@ pub async fn sync_companion_windows(
     window: Window,
     pets: Vec<String>,
     main_pet: String,
+    visible: bool,
+    on_top: bool,
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("main window only".into());
     }
-    let wanted = roster(&main_pet, &pets);
+    let wanted = if visible { roster(&main_pet, &pets) } else { Vec::new() };
     let err = |e: tauri::Error| e.to_string();
+    if !visible {
+        window.hide().map_err(err)?;
+    } else if !window.is_visible().map_err(err)? {
+        window.unminimize().map_err(err)?;
+        desktop::recall(&window).map_err(err)?;
+        window.set_always_on_top(true).map_err(err)?;
+        window.show().map_err(err)?;
+        window.set_focus().map_err(err)?;
+        if !on_top {
+            window.set_always_on_top(false).map_err(err)?;
+        }
+    }
     let mut occupied = Vec::new();
     for (label, host) in app.webview_windows() {
         if let Some(id) = pet_label(&label) {

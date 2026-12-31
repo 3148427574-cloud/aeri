@@ -1,3 +1,4 @@
+import { connectTray } from "./tray";
 import { guest } from "./flock";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useAudioStore } from "../stores/useAudioStore";
@@ -86,9 +87,9 @@ export function syncWindows() {
     // commit marker once, including when a restore removed a whole journal.
     if (restored !== restoreMarker()) return refreshArchive();
     syncGrowth(e.key);
+    syncWater(e.key);
     if (guest && e.key !== "aeri_preferences" && e.key !== "aeri_user_profile" && e.key !== "aeri_audio_settings") return;
     syncPresence(e.key);
-    syncWater(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();
   };
@@ -106,6 +107,7 @@ export function syncWindows() {
       useChatStore.getState().clearReply();
   });
   const stopCompanion = syncCompanion();
+  const stopTray = desktop && role === "main" ? connectTray() : undefined;
   const stopMotion =
     role === "main"
       ? listenMotion()
@@ -169,6 +171,7 @@ export function syncWindows() {
     window.removeEventListener("storage", rehydrate);
     unsubscribe();
     stopMotion?.();
+    stopTray?.();
     stopCompanion?.();
     stopSwitch();
     stopReply();

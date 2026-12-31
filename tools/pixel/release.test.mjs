@@ -91,6 +91,20 @@ test("complete archive covers the five journals, focus, furniture and both memor
   assert.deepEqual(summary(b), { pets: 5, memories: 2, furniture: 1 });
   assert.equal(b.data.aeri_decor_v1.season, "winter");
 });
+for (const version of ["2.0.0", "2.1.0"]) {
+  test(`v1 backup from Aeri ${version} restores and re-exports with the installed version`, () => {
+    const source = JSON.parse(exportBackup(fixture()));
+    source.appVersion = version;
+    if (version === "2.1.0") source.data.aeri_preferences.state.petVisible = false;
+    const db = disk();
+    restoreBackup(db, parseBackup(JSON.stringify(source)), undefined, { aeri_preferences: { petVisible: true } });
+    assert.equal(db.state("aeri_preferences").petVisible, version === "2.0.0");
+    assert.equal(db.state("aeri_preferences").night, true);
+    const upgraded = parseBackup(exportBackup(db));
+    assert.equal(upgraded.appVersion, "2.1.0");
+    assert.deepEqual(summary(upgraded), { pets: 5, memories: 2, furniture: 1 });
+  });
+}
 test("malformed, oversized UTF-8, wrong version and unknown keys never reach storage", () => {
   const json = exportBackup(fixture());
   assert.throws(() => parseBackup("{"));
@@ -150,8 +164,8 @@ test("quota failure rolls back every affected slot including removals", () => {
   assert.deepEqual(target.entries, before);
 });
 test("strict SemVer precedence and consistent application versions", () => {
-  for (const tag of ["2.0.1", "v2.1.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
-  for (const tag of ["2.0.0-beta.1", "2.0.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
+  for (const tag of ["2.1.1", "v2.2.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
+  for (const tag of ["2.0.1", "v2.1.0", "2.1.0-beta.1", "2.1.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
     assert.ok(!newer(tag));
   for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"])
     assert.equal(JSON.parse(readFileSync(file)).version, appVersion);

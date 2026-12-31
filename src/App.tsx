@@ -33,6 +33,7 @@ const StandaloneChatWindow = lazy(() => import("./components/chat/StandaloneChat
 const TICK_INTERVAL = 1000 / 30;
 
 export default function App() {
+  const visible = useSettingsStore(s => s.petVisible);
   const night = useSettingsStore((s) => s.night);
   const accent = useSettingsStore((s) => s.accent);
   useEffect(() => {
@@ -42,6 +43,7 @@ export default function App() {
 
   useEffect(syncWindows, []);
   useEffect(listenForAudioGesture, []);
+  if (desktop && !visible && (guest || role === "main")) return null;
   if (guest) return <CompanionWindow id={guest} />;
   if (role === "main") return <PetMainWindowView />;
   return (

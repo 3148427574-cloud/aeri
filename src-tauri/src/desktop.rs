@@ -355,6 +355,30 @@ fn slot(screen: Rect, main: Point, occupied: &[(i32, i32)]) -> Point {
         .unwrap()
 }
 
+// CoreGraphics reports the cursor in global logical points, including on mixed-DPI desktops.
+pub fn recall(window: &Window) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    if let Some(cursor) = mac::cursor() {
+        for monitor in window.available_monitors()? {
+            let scale = monitor.scale_factor();
+            let pos = monitor.position().to_logical::<i32>(scale);
+            let size = monitor.size().to_logical::<i32>(scale);
+            // The menu bar itself is outside the work area.
+            if (pos.x..pos.x + size.width).contains(&cursor.x)
+                && (pos.y..pos.y + size.height).contains(&cursor.y)
+            {
+                let work = area(&monitor);
+                let pet = window.outer_size()?.to_logical::<i32>(window.scale_factor()?);
+                return window.set_position(LogicalPosition::new(
+                    work.left + (work.right - work.left - pet.width).max(0) / 2,
+                    (work.bottom - pet.height).max(work.top),
+                ));
+            }
+        }
+    }
+    window.center()
+}
+
 pub fn spawn(window: &Window, occupied: &[(i32, i32)]) -> Result<(i32, i32), String> {
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let pos = window

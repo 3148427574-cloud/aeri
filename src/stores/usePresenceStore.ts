@@ -82,14 +82,17 @@ export function changeFocus(minutes: number) {
 
 export function ownFocus(owner: () => boolean) {
   let timer: number | undefined;
-  const stop = usePresenceStore.subscribe(({ focus }, previous) => {
-    if (focus === previous.focus) return;
+  function schedule(focus?: Focus) {
     window.clearInterval(timer);
     if (focus && owner())
       timer = window.setInterval(() => {
         const elapsed = Date.now() - focus.start;
         if (elapsed >= focus.minutes * minute || elapsed < 0) changeFocus(0);
       }, 1000);
+  }
+  schedule(usePresenceStore.getState().focus);
+  const stop = usePresenceStore.subscribe(({ focus }, previous) => {
+    if (focus !== previous.focus) schedule(focus);
   });
   const switchPet = useProfileStore.subscribe(({ petAvatar }, prev) => {
     if (petAvatar !== prev.petAvatar) {

@@ -34,6 +34,7 @@ const defaults = {
   ...appearance,
   layouts: {} as Partial<Record<Pet, Layout>>,
   onTop: true,
+  petVisible: true,
   roam: true,
   windowPerch: true,
   cursorReaction: true,

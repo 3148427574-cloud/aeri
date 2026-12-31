@@ -100,6 +100,7 @@ const schemas: Record<string, Schema> = {
     nightLamp: bool,
     layouts: (v) => object(v) && only(v, pets) && Object.values(v).every((l) => readLayout(l) === l),
     onTop: bool,
+    petVisible: bool,
     roam: bool,
     windowPerch: bool,
     cursorReaction: bool,
@@ -249,7 +250,7 @@ export function parseBackup(json: string): Backup {
       !only(b, ["format", "version", "appVersion", "exportedAt", "data"]) ||
       b.format !== "aeri-backup" ||
       b.version !== 1 ||
-      b.appVersion !== appVersion ||
+      (b.appVersion !== "2.0.0" && b.appVersion !== appVersion) ||
       typeof b.exportedAt !== "string" ||
       new Date(b.exportedAt).toISOString() !== b.exportedAt ||
       !object(b.data) ||

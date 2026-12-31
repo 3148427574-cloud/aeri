@@ -1,5 +1,4 @@
 import { playSfx } from "../stores/useAudioStore";
-import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { useProfileStore } from "../stores/useProfileStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
@@ -21,12 +20,6 @@ export function sendHome(id: Pet) {
 type Packet = { report: Pet; members: Member[]; pairs: Pair[]; focus: boolean; at: number };
 let guestQuiet = desktop;
 export const quietGuest = () => guestQuiet;
-let pending = Promise.resolve();
-
-// Serialize native changes even when several pills are toggled during webview startup.
-function sync(mainPet: string, ids: Pet[]) {
-  pending = pending.then(() => invoke<void>("sync_companion_windows", { mainPet, pets: ids })).catch(console.error);
-}
 
 export function connectFlock(read: () => Member | undefined, reduce: MediaQueryList) {
   let state = emptyFlock();
@@ -84,7 +77,6 @@ export function connectFlock(read: () => Member | undefined, reduce: MediaQueryL
     main = avatar;
     ids = next;
     if (!active && !ids.length) return;
-    sync(main, ids);
     if (!ids.length) return stop();
     for (const id of reports.keys()) if (!ids.includes(id)) reports.delete(id);
     if (active) return;

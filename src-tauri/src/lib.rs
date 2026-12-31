@@ -4,6 +4,7 @@ mod desktop;
 mod local_ai;
 mod preferences;
 mod secrets;
+mod tray;
 mod updater;
 pub mod hardware;
 
@@ -210,6 +211,7 @@ fn close_chat_window(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     use tauri::Manager;
     tauri::Builder::default()
+        .setup(tray::setup)
         .manage(HardwareState::new())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
@@ -237,6 +239,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            tray::sync_tray_state,
             secrets::has_secure_storage,
             secrets::load_api_key,
             secrets::save_api_key,

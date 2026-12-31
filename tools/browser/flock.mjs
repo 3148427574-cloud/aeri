@@ -72,8 +72,8 @@ function bridge({poses,ledges,night}) {
     return;
   }
   const id = window.name;
-  const label = id === "puppy" ? "main" : "companion-"+id;
-  const [x,y] = poses[id];
+  const label = id === "puppy" ? "main" : id === "settings" ? "settings" : "companion-"+id;
+  const [x,y] = id === "settings" ? [130,220] : poses[id];
   const main = label === "main";
   const rect = {x:x-(main?130:74),y:y-(main?220:110),width:main?260:148,height:main?280:148,scaleFactor:2};
   const place = () => Object.assign(frameElement.style,{left:rect.x+"px",top:rect.y+"px"});
@@ -102,6 +102,7 @@ function bridge({poses,ledges,night}) {
       }
       if (cmd==="get_hardware_status") return {connected:false};
       if (cmd==="sync_companion_windows") top.commands.push(args);
+      if (cmd==="sync_tray_state") top.trayState=args;
       if (cmd==="get_desktop_scene") return {
         petRect:{...rect},workArea:{left:0,right:top.innerWidth,top:0,bottom:top.innerHeight},
         cursor:null,ledges:args.includeLedges ? ledges : [],
@@ -257,6 +258,66 @@ try {
   await all.clock.runFor(1200);
   assert.deepEqual(await all.evaluate(()=>sent),counts);
   console.log("✓ lead switch, multi-pet off and no residual sync");
+  assert.deepEqual(await all.evaluate(()=>trayState),
+    {pet:"panda",visible:true,multiPet:false,focusActive:false});
+  // Let React finish the lazy settings import before stepping all clocks together.
+  await all.clock.resume();
+  await all.evaluate(()=>{
+    const frame=document.createElement("iframe");
+    frame.name="settings";
+    frame.width=900;
+    frame.height=408;
+    frame.src="/#paw";
+    document.body.append(frame);
+  });
+  const settings=all.frameLocator('[name="settings"]');
+  const toggle=settings.getByRole("switch",{name:"多宠同屏"});
+  await toggle.waitFor();
+  await all.clock.pauseAt(await all.evaluate(()=>Date.now()+500));
+  assert.equal(await toggle.isChecked(),false);
+  const tray=async (...actions)=>{
+    await all.evaluate(keys=>keys.forEach(payload=>bus.main["tray-action"]({payload})),actions);
+    await all.clock.runFor(350);
+    return all.evaluate(()=>({menu:trayState,windows:commands.at(-1)}));
+  };
+  let state=await tray("visibility","multi","pet-bunny","focus");
+  assert.deepEqual(state.menu,{pet:"bunny",visible:false,multiPet:true,focusActive:true});
+  assert.deepEqual(state.windows.pets,[]);
+  assert.equal(state.windows.visible,false);
+  assert.equal(await all.evaluate(()=>JSON.parse(localStorage.aeri_focus_v1).minutes),25);
+  assert.equal(await toggle.isChecked(),true);
+  await settings.getByRole("button",{name:"结束专注"}).waitFor();
+  for(const frame of all.frames().slice(1)) {
+    if(frame.name()!=="settings") assert.equal(await frame.locator("canvas").count(),0,frame.name());
+  }
+  state=await tray("visibility");
+  assert.equal(state.windows.visible,true);
+  assert.deepEqual(state.windows.pets,["puppy","panda","chick"]);
+  assert.equal(await all.frame({name:"bunny"}).locator("canvas").count(),0);
+  assert.equal(await all.frame({name:"puppy"}).locator("canvas").getAttribute("data-pet"),"bunny");
+  assert.equal((await tray("focus")).menu.focusActive,false);
+  assert.equal(await all.evaluate(()=>localStorage.getItem("aeri_focus_v1")),null);
+  assert.equal((await tray("focus","pet-panda")).menu.focusActive,false);
+  console.log("✓ tray hide, switch while hidden, recall and focus");
+  await toggle.evaluate(el=>el.click());
+  await all.clock.runFor(350);
+  assert.equal(await all.evaluate(()=>trayState.multiPet),false);
+  assert.deepEqual(await all.evaluate(()=>commands.at(-1).pets),[]);
+  await tray("visibility","focus");
+  await all.frame({name:"puppy"}).goto(origin+"/");
+  await all.clock.runFor(350);
+  assert.deepEqual(await all.evaluate(()=>trayState),
+    {pet:"panda",visible:false,multiPet:false,focusActive:true});
+  assert.equal((await tray("visibility","focus")).menu.focusActive,false);
+  console.log("✓ settings update the tray and a reload preserves hidden focus");
+  await all.frame({name:"settings"}).evaluate(()=>{location.hash="water";});
+  await settings.getByText(/今日饮水/).waitFor();
+  await tray(...Array(9).fill("drink"));
+  assert.equal(await settings.getByText(/今日饮水/).locator("strong").innerText(),"9");
+  const journal=await all.evaluate(()=>JSON.parse(localStorage.aeri_water_v1));
+  assert.equal(journal.history[journal.day],9);
+  assert.equal(journal.bonus,6);
+  console.log("✓ tray drinks credit the daily goal once");
   await all.close();
   assert.deepEqual(errors,[]);
 } finally {

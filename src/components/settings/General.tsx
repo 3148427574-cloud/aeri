@@ -78,6 +78,7 @@ export default function General() {
         </p>
       )}
       <Group title="使用帮助">
+        <Row title="菜单栏托盘">随时显隐桌宠、切宠、专注与记喝水</Row>
         <Row title="移动桌宠">按住并拖动</Row>
         <Row title="打开设置">右击桌宠或点击齿轮</Row>
         <Row title="打开独立对话窗">悬停后点击聊天图标</Row>
@@ -163,7 +164,7 @@ function Archive() {
           导出全部存档
         </button>
       </Row>
-      <Row title="恢复存档" hint="选择 JSON 文件，最大 10 MB">
+      <Row title="恢复存档" hint="兼容 2.0.0 备份 · JSON ≤ 10 MB">
         <input
           type="file"
           hidden
@@ -185,7 +186,7 @@ function Archive() {
           <div>
             <strong>
               <Icon name="paw" size={16} />
-              备份预览
+              备份预览 · v{backup.appVersion}
             </strong>
             <time dateTime={backup.exportedAt}>
               {new Date(backup.exportedAt).toLocaleString("zh-CN", { hour12: false })}
