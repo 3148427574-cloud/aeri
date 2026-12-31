@@ -4,6 +4,7 @@ import ConfirmButton from "../ConfirmButton";
 import Icon from "./Icon";
 import { refreshArchive, storageDefaults } from "../../tauri/sync";
 import {
+  backupVersions,
   exportBackup,
   maxBytes,
   parseBackup,
@@ -79,7 +80,7 @@ export default function General() {
         </p>
       )}
       <Group title="使用帮助">
-        <Row title="菜单栏托盘">随时显隐桌宠、切宠、专注与记喝水</Row>
+        <Row title="菜单栏托盘">切宠、抛玩具、环境轻音、专注、记喝水</Row>
         <Row title="移动桌宠">按住并拖动</Row>
         <Row title="打开设置">右击桌宠或点击齿轮</Row>
         <Row title="打开独立对话窗">悬停后点击聊天图标</Row>
@@ -158,7 +159,7 @@ function Archive() {
         : target === "2.1.0" ? "不含环境轻音设置" : undefined}>
         <select aria-label="导出版本" value={target} disabled={busy}
           onChange={(e) => setTarget(e.target.value as BackupTarget)}>
-          <option value="current">当前版本</option>
+          <option value="current">当前版本 {appVersion}</option>
           <option value="2.1.0">兼容 2.1.0</option>
           <option value="2.0.0">兼容 2.0.0</option>
         </select>
@@ -175,7 +176,9 @@ function Archive() {
           {target === "current" ? "导出全部存档" : "导出兼容存档"}
         </button>
       </Row>
-      <Row title="恢复存档" hint="兼容 2.0.0 / 2.1.0 备份 · JSON ≤ 10 MB">
+      <Row title="恢复存档" hint={
+        <>兼容 <span style={{ whiteSpace: "nowrap" }}>{backupVersions.join(" / ")}</span> · JSON ≤ 10 MB</>
+      }>
         <input
           type="file"
           hidden

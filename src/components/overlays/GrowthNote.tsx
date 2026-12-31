@@ -287,7 +287,7 @@ function NoteButton({
   notice: Notice;
   dismiss: () => void;
 }) {
-  const { pet, text, reward, invitation, signal, health } = notice;
+  const { pet, text, reward, invitation, signal, health, finished } = notice;
   const item = signal?.item;
   const gesture = signal?.gesture;
   const [hovered, setHovered] = useState<boolean>();
@@ -297,15 +297,20 @@ function NoteButton({
     if (hovered || focused) return;
     const start = performance.now();
     const delay = hovered === undefined && focused === undefined ? (gesture ? 8000 : 4500) : 1500;
-    const timer = window.setTimeout(dismiss, health ? remaining.current : delay);
+    const timer = window.setTimeout(dismiss, health || finished ? remaining.current : delay);
     return () => {
       clearTimeout(timer);
       remaining.current -= performance.now() - start;
     };
-  }, [hovered, focused, dismiss, gesture, health]);
+  }, [hovered, focused, dismiss, gesture, health, finished]);
   const label = health
     ? health === "drink" ? "喝了一杯" : "伸个懒腰"
     : gesture && { sleep: "歇会儿", play: "陪它玩", pat: "摸摸它" }[gesture];
+  function takeBreak(kind: Health) {
+    // record also plays the matching animation once when the pet is idle.
+    useWaterStore.getState().record(kind);
+    dismiss();
+  }
   function accept() {
     if (health) {
       const store = useWaterStore.getState();
@@ -329,8 +334,8 @@ function NoteButton({
   return (
     <div
       className={s.note}
-      style={{ marginBottom: health ? 9 : clearance + 4 }}
-      data-signal={health ?? signal?.tag}
+      style={{ marginBottom: health ? 9 : clearance + (finished ? -6 : 4) }}
+      data-signal={finished ? "focus-done" : health ?? signal?.tag}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -342,7 +347,8 @@ function NoteButton({
       <div className={s.paper}>
         <button
           className={s.words}
-          title={invitation ? "查看今日小心愿" : "收起纸条"}
+          title={finished ? "关闭纸条" : invitation ? "查看今日小心愿" : "收起纸条"}
+          aria-label={finished ? "关闭纸条" : undefined}
           onClick={() => {
             dismiss();
             if (invitation) openSettings("paw");
@@ -354,9 +360,20 @@ function NoteButton({
             {item !== undefined && <Keepsake pet={pet} index={item} size={16} />}
             {text}
           </span>
+          {finished && <span aria-hidden="true">×</span>}
         </button>
+        {finished && (
+          <div className={s.breakActions}>
+            <button className={s.reply} data-kind="stretch" onClick={() => takeBreak("stretch")}>
+              一起伸懒腰
+            </button>
+            <button className={s.reply} data-kind="drink" onClick={() => takeBreak("drink")}>
+              喝口水
+            </button>
+          </div>
+        )}
         {label && (
-          <button className={s.reply} onClick={accept}>
+          <button className={s.reply} data-kind={health} onClick={accept}>
             {label}
           </button>
         )}

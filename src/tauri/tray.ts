@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useAudioStore } from "../stores/useAudioStore";
+import { companion } from "../systems/companion/growth";
+import { requestInteraction } from "./companion";
 import { changeFocus, usePresenceStore } from "../stores/usePresenceStore";
 import { useProfileStore } from "../stores/useProfileStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
@@ -20,6 +23,15 @@ function apply(action: string) {
     case "visibility": return settings.update({ petVisible: !settings.petVisible });
     case "multi": return setMultiPet(!settings.multiPet);
     case "focus": return changeFocus(usePresenceStore.getState().focus ? 0 : 25);
+    case "play":
+      // Recheck a click queued before a hide, pet switch or focus start.
+      if (settings.petVisible && companion(useProfileStore.getState().petAvatar) && !usePresenceStore.getState().focus)
+        void requestInteraction("play");
+      return;
+    case "ambient": {
+      const audio = useAudioStore.getState();
+      return audio.setAmbientMode(audio.ambientMode === "off" ? audio.lastAmbientMode : "off");
+    }
     case "drink": return useWaterStore.getState().record("drink");
     default: {
       const petAvatar = pets.find(id => action === "pet-" + id);
@@ -81,7 +93,8 @@ export function connectTray() {
       const { petAvatar: pet } = useProfileStore.getState();
       const { petVisible: visible, multiPet, petsAtHome, onTop } = useSettingsStore.getState();
       const focusActive = !!usePresenceStore.getState().focus;
-      const menu = { pet, visible, multiPet, focusActive };
+      const ambientOn = useAudioStore.getState().ambientMode !== "off";
+      const menu = { pet, visible, multiPet, focusActive, ambientOn };
       const key = JSON.stringify(menu);
       if (lastMenu !== key) {
         lastMenu = key;
@@ -109,6 +122,7 @@ export function connectTray() {
     persistFocus(),
     useSettingsStore.subscribe(sync),
     useProfileStore.subscribe(sync),
+    useAudioStore.subscribe((state, prev) => { if (state.ambientMode !== prev.ambientMode) sync(); }),
     usePresenceStore.subscribe((state, prev) => { if (state.focus !== prev.focus) sync(); }),
   ];
   sync();

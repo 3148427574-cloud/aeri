@@ -22,13 +22,17 @@ fn action(id: &str) -> Option<Action<'_>> {
         "chat" => Action::Chat,
         "settings" => Action::Settings,
         "quit" => Action::Quit,
-        "visibility" | "multi" | "focus" | "drink" => Action::Main(key),
+        "visibility" | "multi" | "focus" | "play" | "ambient" | "drink" => Action::Main(key),
         _ if PETS.contains(&key.strip_prefix("pet-")?) => Action::Main(key),
         _ => return None,
     })
 }
 
-fn labels(visible: bool, multi: bool, focus: bool) -> [&'static str; 3] {
+fn play_enabled(pet: &str, visible: bool, focus: bool) -> bool {
+    visible && !focus && PETS.contains(&pet)
+}
+
+fn labels(visible: bool, multi: bool, focus: bool, ambient: bool) -> [&'static str; 4] {
     [
         if visible {
             "隐藏桌宠"
@@ -45,11 +49,17 @@ fn labels(visible: bool, multi: bool, focus: bool) -> [&'static str; 3] {
         } else {
             "专注陪伴（25 分钟）"
         },
+        if ambient {
+            "环境轻音：开"
+        } else {
+            "环境轻音：关"
+        },
     ]
 }
 
 struct Items {
-    switches: [MenuItem<Wry>; 3],
+    switches: [MenuItem<Wry>; 4],
+    play: MenuItem<Wry>,
     pets: Vec<CheckMenuItem<Wry>>,
 }
 
@@ -60,20 +70,26 @@ pub fn sync_tray_state(
     visible: bool,
     multi_pet: bool,
     focus_active: bool,
+    ambient_on: bool,
 ) -> Result<(), String> {
     if window.label() != "main" || !(pet == "custom" || PETS.contains(&pet.as_str())) {
         return Err("invalid tray state".into());
     }
     let items = window.state::<Items>();
-    for (item, text) in items
-        .switches
-        .iter()
-        .zip(labels(visible, multi_pet, focus_active))
+    for (item, text) in
+        items
+            .switches
+            .iter()
+            .zip(labels(visible, multi_pet, focus_active, ambient_on))
     {
         item.set_text(text).map_err(|e| e.to_string())?;
     }
     items.switches[2]
         .set_enabled(pet != "custom")
+        .map_err(|e| e.to_string())?;
+    items
+        .play
+        .set_enabled(play_enabled(&pet, visible, focus_active))
         .map_err(|e| e.to_string())?;
     for (item, id) in items.pets.iter().zip(PETS) {
         item.set_checked(id == pet).map_err(|e| e.to_string())?;
@@ -136,12 +152,14 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let item = |id: &str, text: &str| {
         MenuItem::with_id(app, format!("aeri-{id}"), text, true, None::<&str>)
     };
-    let [visibility, multi, focus] = labels(true, false, false);
+    let [visibility, multi, focus, ambient] = labels(true, false, false, false);
     let switches = [
         item("visibility", visibility)?,
         item("multi", multi)?,
         item("focus", focus)?,
+        item("ambient", ambient)?,
     ];
+    let play = MenuItem::with_id(app, "aeri-play", "抛玩具逗玩", false, None::<&str>)?;
     let submenu = Submenu::new(app, "切换主伙伴", true)?;
     let mut pets = Vec::new();
     for (id, name) in PETS.into_iter().zip(NAMES) {
@@ -166,15 +184,21 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             &submenu,
             &switches[1],
             &switches[2],
+            &play,
+            &switches[3],
             &item("drink", "记录喝了一杯水")?,
             &PredefinedMenuItem::separator(app)?,
             &item("quit", "退出 Aeri")?,
         ],
     )?;
-    app.manage(Items { switches, pets });
+    app.manage(Items {
+        switches,
+        play,
+        pets,
+    });
     let icon = app.default_window_icon().ok_or("missing app icon")?;
     TrayIconBuilder::with_id("aeri")
-        .tooltip("Aeri 2.1")
+        .tooltip("Aeri 2.2")
         .icon(if cfg!(target_os = "macos") {
             template(icon)
         } else {
@@ -197,11 +221,26 @@ mod tests {
         assert_eq!(action("aeri-chat"), Some(Action::Chat));
         assert_eq!(action("aeri-settings"), Some(Action::Settings));
         assert_eq!(action("aeri-quit"), Some(Action::Quit));
-        for key in ["visibility", "multi", "focus", "drink"] {
+        for key in ["visibility", "multi", "focus", "play", "ambient", "drink"] {
             assert_eq!(action(&format!("aeri-{key}")), Some(Action::Main(key)));
         }
         assert_eq!(action("quit"), None);
         assert_eq!(action("aeri-unknown"), None);
+        assert_eq!(action("aeri-play "), None);
+        assert_eq!(action("aeri-ambient-on"), None);
+    }
+
+    #[test]
+    fn play_requires_a_visible_builtin_outside_focus() {
+        for id in PETS {
+            assert!(play_enabled(id, true, false));
+            assert!(!play_enabled(id, false, false));
+            assert!(!play_enabled(id, true, true));
+            assert!(!play_enabled(id, false, true));
+        }
+        for id in ["custom", "puppy ", "unknown", ""] {
+            assert!(!play_enabled(id, true, false));
+        }
     }
 
     #[test]
@@ -218,13 +257,22 @@ mod tests {
     #[test]
     fn labels_follow_independent_switches() {
         assert_eq!(
-            labels(true, false, false),
-            ["隐藏桌宠", "多宠同屏：关", "专注陪伴（25 分钟）"]
+            labels(true, false, false, false),
+            [
+                "隐藏桌宠",
+                "多宠同屏：关",
+                "专注陪伴（25 分钟）",
+                "环境轻音：关"
+            ]
         );
         assert_eq!(
-            labels(false, true, true),
-            ["显示桌宠", "多宠同屏：开", "结束专注"]
+            labels(false, true, true, true),
+            ["显示桌宠", "多宠同屏：开", "结束专注", "环境轻音：开"]
         );
-        assert_eq!(labels(true, false, true)[2], "结束专注");
+        assert_eq!(
+            labels(true, false, true, false)[2..],
+            ["结束专注", "环境轻音：关"]
+        );
+        assert_eq!(labels(true, false, false, true)[3], "环境轻音：开");
     }
 }

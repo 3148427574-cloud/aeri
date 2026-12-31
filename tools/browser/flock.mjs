@@ -259,7 +259,7 @@ try {
   assert.deepEqual(await all.evaluate(()=>sent),counts);
   console.log("✓ lead switch, multi-pet off and no residual sync");
   assert.deepEqual(await all.evaluate(()=>trayState),
-    {pet:"panda",visible:true,multiPet:false,focusActive:false});
+    {pet:"panda",visible:true,multiPet:false,focusActive:false,ambientOn:false});
   // Let React finish the lazy settings import before stepping all clocks together.
   await all.clock.resume();
   await all.evaluate(()=>{
@@ -281,7 +281,7 @@ try {
     return all.evaluate(()=>({menu:trayState,windows:commands.at(-1)}));
   };
   let state=await tray("visibility","multi","pet-bunny","focus");
-  assert.deepEqual(state.menu,{pet:"bunny",visible:false,multiPet:true,focusActive:true});
+  assert.deepEqual(state.menu,{pet:"bunny",visible:false,multiPet:true,focusActive:true,ambientOn:false});
   assert.deepEqual(state.windows.pets,[]);
   assert.equal(state.windows.visible,false);
   assert.equal(await all.evaluate(()=>JSON.parse(localStorage.aeri_focus_v1).minutes),25);
@@ -307,9 +307,34 @@ try {
   await all.frame({name:"puppy"}).goto(origin+"/");
   await all.clock.runFor(350);
   assert.deepEqual(await all.evaluate(()=>trayState),
-    {pet:"panda",visible:false,multiPet:false,focusActive:true});
+    {pet:"panda",visible:false,multiPet:false,focusActive:true,ambientOn:false});
   assert.equal((await tray("visibility","focus")).menu.focusActive,false);
   console.log("✓ settings update the tray and a reload preserves hidden focus");
+  const main=all.frame({name:"puppy"});
+  const plays=()=>all.evaluate(()=>JSON.parse(localStorage.aeri_growth_v1_panda ?? "{}").counts?.play ?? 0);
+  const before=await plays();
+  await tray("visibility","play");
+  await tray("visibility","focus","play");
+  assert.equal(await plays(),before);
+  await tray("focus","play");
+  assert.equal(await plays(),before+1);
+  assert.equal(await main.locator("[data-desktop-toy]").count(),1);
+  console.log("✓ tray play tosses once and ignores hidden or focused clicks");
+  await all.frame({name:"settings"}).evaluate(()=>{location.hash="sound";});
+  const mode=settings.getByLabel("声景",{exact:true});
+  await mode.waitFor();
+  assert.equal((await tray("ambient")).menu.ambientOn,true);
+  assert.equal(await mode.inputValue(),"auto");
+  await mode.selectOption("rain");
+  await all.clock.runFor(350);
+  assert.equal((await tray("ambient")).menu.ambientOn,false);
+  assert.equal(await mode.inputValue(),"off");
+  assert.equal((await tray("ambient")).menu.ambientOn,true);
+  assert.equal(await mode.inputValue(),"rain");
+  await mode.selectOption("off");
+  await all.clock.runFor(350);
+  assert.equal(await all.evaluate(()=>trayState.ambientOn),false);
+  console.log("✓ tray recalls the selected soundscape and follows Settings");
   await all.frame({name:"settings"}).evaluate(()=>{location.hash="water";});
   await settings.getByText(/今日饮水/).waitFor();
   await tray(...Array(9).fill("drink"));

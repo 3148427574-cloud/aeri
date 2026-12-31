@@ -191,17 +191,21 @@ function disk() {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0"]) {
-  test("legacy " + version + " audio defaults replace current values, with or without an audio record", () => {
+for (const version of ["2.0.0", "2.1.0", "2.2.0"]) {
+  test(version + " audio preview and restore, with or without an audio record", () => {
     const db = disk();
-    const legacy = parseBackup(exportBackup(db, "", version));
-    assert.equal(legacy.appVersion, version);
-    assert.deepEqual(legacy.data[key].state, version === "2.1.0" ? { sfxEnabled: true } : {});
-    legacy.data[key].state.volume = .4;
-    restoreBackup(db, legacy);
-    assert.deepEqual(db.audio(), { ...ambientDefaults, ...legacy.data[key].state });
-    delete legacy.data[key];
-    restoreBackup(db, legacy);
+    const backup = parseBackup(exportBackup(db, "", version === "2.2.0" ? "current" : version));
+    assert.equal(backup.appVersion, version);
+    const expected = version === "2.2.0" ? saved : version === "2.1.0" ? { sfxEnabled: true } : {};
+    assert.deepEqual(backup.data[key].state, expected);
+    backup.data[key].state.volume = .4;
+    restoreBackup(db, backup);
+    assert.deepEqual(db.audio(), { ...ambientDefaults, ...expected, volume: .4 });
+    const upgraded = parseBackup(exportBackup(db));
+    assert.equal(upgraded.appVersion, "2.2.0");
+    assert.deepEqual(upgraded.data[key].state, db.audio());
+    delete backup.data[key];
+    restoreBackup(db, backup);
     assert.deepEqual(db.audio(), ambientDefaults);
   });
 }

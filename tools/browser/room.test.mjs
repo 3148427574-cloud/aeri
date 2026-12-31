@@ -61,6 +61,8 @@ async function studio(t) {
   // Storage is restricted to this temporary browser context and loopback origin.
   const p = await context.newPage();
   await p.goto(origin);
+  // Let WebKit finish the lazy Studio import before the fixture reload.
+  await p.getByRole("heading", { name: "外观装扮", exact: true }).waitFor();
   await p.evaluate((entries) => {
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
   }, storage);
@@ -795,6 +797,94 @@ test("focus is owned by the live pet, suppresses invites and saves only elapsed 
     .getByText(/一起专注了 15 分钟/)
     .last()
     .waitFor();
+});
+
+test("focus break fits the desktop and only explicit stretch or drink earns credit", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  await p.getByRole("button", { name: "15 分钟", exact: true }).click();
+  const { main } = await desktopPet(p);
+  assert.equal((await main.locator(".pet-body").boundingBox()).width, 108);
+  const note = main.locator('[data-signal="focus-done"]');
+  const stretch = note.getByRole("button", { name: "一起伸懒腰" });
+  const drink = note.getByRole("button", { name: "喝口水" });
+  const counts = () => main.evaluate(() => {
+    const j = JSON.parse(localStorage.aeri_water_v1);
+    return [j.stretchToday, j.history[j.day] ?? 0];
+  });
+  async function finish() {
+    await main.mouse.move(1, 1);
+    await p.getByRole("button", { name: "开始陪伴" }).click();
+    await main.getByRole("timer").waitFor();
+    await main.clock.fastForward(901000);
+    await note.waitFor();
+  }
+  const closed = () => note.waitFor({ state: "detached" });
+  await finish();
+  const box = await note.boundingBox();
+  assert.ok(box.x >= 0 && box.y >= 0 && box.width <= 212 && box.x + box.width <= 260 && box.y + box.height <= 280);
+  const a = await stretch.boundingBox(), b = await drink.boundingBox();
+  assert.ok(a.y === b.y && a.x + a.width < b.x && b.x + b.width <= box.x + box.width);
+  if (process.env.AERI_P8A_SHOTS)
+    await main.screenshot({ path: "tmp/p8a-focus-done-desktop.png", animations: "disabled" });
+  await note.getByRole("button", { name: "关闭纸条" }).click();
+  await closed();
+  assert.deepEqual(await counts(), [0, 0]);
+  await finish();
+  await main.clock.fastForward(8500);
+  await closed();
+  assert.deepEqual(await counts(), [0, 0]);
+  await finish();
+  await stretch.click();
+  await closed();
+  await main.locator('canvas[data-action="stretch"]').waitFor();
+  assert.deepEqual(await counts(), [1, 0]);
+  assert.equal(await main.evaluate(() => JSON.parse(localStorage.aeri_presence_v1_puppy).entries[0].kind), "stretch");
+  await finish();
+  await drink.click();
+  await closed();
+  assert.deepEqual(await counts(), [1, 1]);
+});
+
+test("General shows v2.2.0 and previews and restores all three v1 exports", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#gear");
+  await p.getByText("Aeri v2.2.0").waitFor();
+  await p.getByText(/兼容 2\.0\.0 \/ 2\.1\.0 \/ 2\.2\.0/).waitFor();
+  const help = p.getByText(/抛玩具.*轻音/);
+  const night = p.getByRole("switch", { name: "深色模式" });
+  for (const width of [940, 390]) {
+    await p.setViewportSize({ width, height: width === 390 ? 1190 : 1330 });
+    if (width === 390) await night.click();
+    assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await help.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.lastChild);
+      return range.getClientRects().length === 1;
+    }));
+    if (process.env.AERI_P8A_SHOTS) await p.screenshot({
+      animations: "disabled", path: width === 940 ? "tmp/p8a-general-v22.png" : "tmp/p8a-general-v22-night-390.png",
+    });
+  }
+  await p.setViewportSize({ width: 1030, height: 760 });
+  const picker = p.getByLabel("选择备份文件");
+  for (const version of ["2.0.0", "2.1.0", "2.2.0"]) {
+    const current = version === "2.2.0";
+    await p.getByLabel("导出版本").selectOption(current ? "current" : version);
+    const download = p.waitForEvent("download");
+    await p.getByRole("button", { name: current ? "导出全部存档" : "导出兼容存档" }).click();
+    const buffer = readFileSync(await (await download).path());
+    assert.equal(JSON.parse(buffer).appVersion, version);
+    await night.click();
+    await picker.setInputFiles({ name: "backup.json", mimeType: "application/json", buffer });
+    await p.getByText("备份预览 · v" + version).waitFor();
+    await p.getByText(/5 只宠物档案/).waitFor();
+    assert.equal(await night.isChecked(), false);
+    await p.getByRole("button", { name: "恢复此备份" }).click();
+    await p.getByRole("button", { name: "确认替换" }).click();
+    await p.getByText(/存档已恢复/).waitFor();
+    assert.equal(await night.isChecked(), true);
+  }
 });
 
 test("turning off proactive companionship cancels a pending invitation, while manual focus still works", async (t) => {

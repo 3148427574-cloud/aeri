@@ -115,7 +115,26 @@
   color: #ffe5bb;
   border-color: #686886;
 }
-.note:is([data-signal="gift"], [data-signal="drink"], [data-signal="stretch"]) .paper::after {
+.note[data-signal="focus-done"] .words {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 11.5px;
+}
+.note[data-signal="focus-done"] .words span[aria-hidden] {
+  font-size: 15px;
+  line-height: 1;
+}
+.breakActions {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.breakActions .reply {
+  flex: 1;
+}
+.note:is([data-signal="gift"], [data-signal="drink"], [data-signal="stretch"], [data-signal="focus-done"]) .paper::after {
   display: none;
 }
 .note .reply {
@@ -129,22 +148,22 @@
   color: #ffe5bb;
 }
 
-.note[data-signal="drink"] .reply {
+.note .reply[data-kind="drink"] {
   background: #c5ebf9;
   border-color: #90c7dd;
   color: #29556d;
 }
-.note[data-signal="stretch"] .reply {
+.note .reply[data-kind="stretch"] {
   background: #d9edbe;
   border-color: #a5c985;
   color: #365334;
 }
-:root[data-night="true"] .note[data-signal="drink"] .reply {
+:root[data-night="true"] .note .reply[data-kind="drink"] {
   background: #274960;
   border-color: #467997;
   color: #c5ebf9;
 }
-:root[data-night="true"] .note[data-signal="stretch"] .reply {
+:root[data-night="true"] .note .reply[data-kind="stretch"] {
   background: #304c44;
   border-color: #547864;
   color: #d9edbe;

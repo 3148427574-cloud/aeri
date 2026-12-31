@@ -9,6 +9,9 @@ import { checkCloud, isLoopbackUrl, publicConnection, type Connection } from "..
 import { appVersion } from "./version.ts";
 
 export const maxBytes = 10 * 1024 * 1024;
+const legacyVersions = ["2.0.0", "2.1.0"] as const;
+export const backupVersions = [...legacyVersions, appVersion];
+export type BackupTarget = "current" | (typeof legacyVersions)[number];
 type Data = Record<string, unknown>;
 type Disk = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export type Backup = {
@@ -254,7 +257,7 @@ export function parseBackup(json: string): Backup {
       !only(b, ["format", "version", "appVersion", "exportedAt", "data"]) ||
       b.format !== "aeri-backup" ||
       b.version !== 1 ||
-      !["2.0.0", "2.1.0", appVersion].includes(b.appVersion) ||
+      !backupVersions.includes(b.appVersion) ||
       typeof b.exportedAt !== "string" ||
       new Date(b.exportedAt).toISOString() !== b.exportedAt ||
       !object(b.data) ||
@@ -267,8 +270,6 @@ export function parseBackup(json: string): Backup {
     throw Error("备份格式、版本或存档内容无效，未更改本机数据。");
   }
 }
-
-export type BackupTarget = "current" | "2.1.0" | "2.0.0";
 
 function fillAudio(data: Data) {
   const audio = data.aeri_audio_settings as { state: Data } | undefined;
