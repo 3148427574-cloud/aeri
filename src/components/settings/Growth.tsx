@@ -75,7 +75,11 @@ function line(m: Moment | Entry, pet: Pet) {
         ? "你回应了我的「" + keepsakes[pet][m.item] + "」邀请。"
         : m.kind === "return"
           ? "隔了 " + m.days + " 天，我们又见面啦。"
-          : phrases[m.kind];
+          : m.kind === "water"
+            ? "今天喝满 " + m.cups + " 杯水啦。"
+            : m.kind === "stretch"
+              ? "今天一起伸了个懒腰，松松肩。"
+              : phrases[m.kind];
   return (
     <>
       <time dateTime={new Date(m.at).toISOString()}>{time(m.at)}</time>

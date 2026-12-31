@@ -1,3 +1,5 @@
+import { useWaterStore } from "../stores/useWaterStore";
+import { goals, type Health } from "../systems/water/journal";
 import { effects, playSfx } from "../stores/useAudioStore";
 import { useGrowthStore } from "../stores/useGrowthStore";
 import { companion } from "../systems/companion/growth";
@@ -45,6 +47,14 @@ export async function requestInteraction(gesture: Gesture) {
   if (desktop) return emitTo("main", "pet-touch", touch);
   if (standalone()) interact(gesture, playSfx);
   else browser?.postMessage(touch);
+}
+
+export async function requestHealth(health: Health | number) {
+  const command = { avatar: useProfileStore.getState().petAvatar, health };
+  if (role === "main") return useWaterStore.getState().record(health);
+  if (desktop) return emitTo("main", "pet-touch", command);
+  if (standalone()) useWaterStore.getState().record(health);
+  else browser?.postMessage(command);
 }
 
 export async function requestFocus(minutes: number) {
@@ -111,6 +121,12 @@ export function syncCompanion() {
       if (value === "sync") return publish();
       if (!value || typeof value !== "object" || !("avatar" in value)) return;
       if (value.avatar !== useProfileStore.getState().petAvatar) return;
+      if ("health" in value) {
+        const action = value.health;
+        if (action === "drink" || action === "stretch" || (typeof action === "number" && goals.includes(action)))
+          useWaterStore.getState().record(action, publish);
+        return;
+      }
       if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))
         return changeFocus(Number(value.minutes));
       if (!("gesture" in value)) return;

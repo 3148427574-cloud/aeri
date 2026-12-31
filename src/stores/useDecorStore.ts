@@ -1,3 +1,4 @@
+import { useWaterStore } from "./useWaterStore";
 import { create } from "zustand";
 import { freshDecor, validDecor, earned, type Decor } from "../systems/companion/decor";
 import { pets } from "../systems/animation/animations";
@@ -54,9 +55,10 @@ export function editDecor(change: (before: Decor) => Decor) {
 export function useEarnings() {
   const growth = useGrowthStore();
   const diaries = usePresenceStore((s) => s.diaries);
+  const healthStars = useWaterStore((s) => s.journal.bonus);
   return pets.reduce(
     (sum, pet) =>
       sum + (growth[pet].error || diaries[pet].error ? 0 : earned(growth[pet].data, diaries[pet].data)),
-    0,
+    healthStars,
   );
 }

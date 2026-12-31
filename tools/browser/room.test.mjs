@@ -1088,3 +1088,91 @@ test("voice settings control real Web Audio independently of TTS, focus and slee
   await lamp.click();
   assert.deepEqual((await tones()).slice(-2), [830, 494]);
 });
+
+test("health notes share a single slot, pause on hover and focus, and rearm without credit on timeout", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#water");
+  await p.getByRole("switch", { name: "提醒我伸懒腰" }).click();
+  await p.getByLabel("久坐提醒间隔").selectOption("1800");
+  await p.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem("aeri_preferences"));
+    prefs.state.proactive = false;
+    localStorage.setItem("aeri_preferences", JSON.stringify(prefs));
+  });
+  const { main } = await desktopPet(p);
+  const drink = main.locator('[data-signal="drink"]');
+  const stretch = main.locator('[data-signal="stretch"]');
+  const journal = () => main.evaluate(() => JSON.parse(localStorage.getItem("aeri_water_v1")));
+  await main.clock.fastForward(1801000);
+  await drink.waitFor();
+  assert.equal(await main.locator("[data-signal]").count(), 1);
+  const box = await drink.boundingBox();
+  assert.ok(box.y >= 0 && box.width <= 212 && box.x + box.width <= 260);
+  await drink.hover();
+  await main.clock.fastForward(9000);
+  await drink.getByRole("button", { name: "喝了一杯" }).focus();
+  await main.mouse.move(2, 2);
+  await main.clock.fastForward(9000);
+  await drink.getByRole("button", { name: "喝了一杯" }).press("Enter");
+  await drink.waitFor({ state: "detached" });
+  assert.equal(await stretch.count(), 0);
+  await p.getByText(/今日饮水 1/).waitFor();
+  await main.clock.fastForward(62000);
+  await stretch.waitFor();
+  await main.clock.fastForward(6500);
+  assert.equal(await stretch.count(), 1);
+  await main.clock.fastForward(2000);
+  await stretch.waitFor({ state: "detached" });
+  assert.equal((await journal()).stretchToday, 0);
+  await p.getByRole("button", { name: "伸个懒腰" }).click();
+  await main.locator('canvas[data-action="stretch"]').waitFor();
+  await p.getByText("已舒展 1 次").waitFor();
+  assert.equal((await journal()).bonus, 2);
+});
+
+test("STC-B calibration, vibration and drink credit survive reload and roll over at midnight with timers off", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
+  await p.goto(origin + "/#water");
+  await p.getByLabel("每日目标").selectOption("4");
+  await p.evaluate(async () => {
+    const { useHardwareStore: hw } = await import("/src/stores/useHardwareStore.ts");
+    const { handleIncomingHardwareEvent } = await import("/src/systems/hardware/adapter.ts");
+    const { HW_CMD } = await import("/src/systems/hardware/types.ts");
+    hw.setState({ connected: true, sendCommand: async () => {} });
+    window.sampleCup = (cm) => handleIncomingHardwareEvent(
+      { cmd: cm ? HW_CMD.EVT_DISTANCE : HW_CMD.EVT_TOUCH, data_h: cm, data_l: 0 },
+      (update) => {
+        const sensorData = { ...hw.getState().sensorData };
+        update(sensorData);
+        hw.setState({ sensorData });
+      },
+      hw.getState().sendCommand,
+    );
+    window.sampleCup(19);
+  });
+  await p.getByRole("button", { name: "使用当前距离" }).click();
+  await p.getByText("19 cm", { exact: true }).last().waitFor();
+  await p.evaluate(() => [19, 19, 41, 41, 0, 19, 19, 41, 41, 19, 19].forEach(window.sampleCup));
+  await p.getByText(/今日饮水 2/).waitFor();
+  const add = p.getByRole("button", { name: "喝了一杯" });
+  await add.click();
+  await p.evaluate(() => [41, 41, 19, 19].forEach(window.sampleCup));
+  await p.getByText(/今日饮水 4/).waitFor();
+  await p.getByRole("switch", { name: "提醒我喝水" }).click();
+  await p.getByRole("button", { name: "伸个懒腰" }).click();
+  await p.reload();
+  await p.getByText("已舒展 1 次").waitFor();
+  await p.getByText("19 cm", { exact: true }).waitFor();
+  await add.click();
+  await p.getByText(/今日饮水 5/).waitFor();
+  await p.clock.fastForward(61000);
+  await p.getByText(/今日饮水 0/).waitFor();
+  const j = await p.evaluate(() => JSON.parse(localStorage.getItem("aeri_water_v1")));
+  assert.equal(j.history["2026-12-31"], 5);
+  assert.equal(j.day, "2027-01-01");
+  assert.equal(j.stretchToday, 0);
+  assert.equal(j.bonus, 8);
+  const diary = await p.evaluate(() => JSON.parse(localStorage.getItem("aeri_presence_v1_puppy")));
+  assert.equal(diary.entries.filter((e) => e.kind === "water").length, 1);
+});

@@ -1,3 +1,4 @@
+import { stretchIntervals, validJournal, waterKey } from "../water/journal.ts";
 import { pets } from "../animation/animations.ts";
 import { isGrowth, kinds, type Growth } from "../companion/growth.ts";
 import { validateDiary, type Diary } from "../companion/presence.ts";
@@ -120,7 +121,9 @@ const schemas: Record<string, Schema> = {
       intervalSeconds: range(1, 86400),
       baselineDistance: range(),
       distanceThreshold: range(),
-    }),
+      stretchEnabled: bool,
+      stretchIntervalSeconds: one(...stretchIntervals),
+    }, ["enabled", "intervalSeconds", "baselineDistance", "distanceThreshold"]),
   },
   aeri_user_profile: {
     userName: text,
@@ -155,11 +158,13 @@ const growth = "aeri_growth_v1_",
   presence = "aeri_presence_v1_";
 const keys = [
   ...Object.keys(schemas),
+  waterKey,
   "aeri_decor_v1",
   ...pets.flatMap((pet) => [growth + pet, presence + pet]),
 ];
 
 function valid(key: string, value: unknown) {
+  if (key === waterKey) return validJournal(value);
   if (key.startsWith(growth)) {
     const g = value as Growth;
     return (
@@ -204,7 +209,7 @@ function valid(key: string, value: unknown) {
         only(e, [
           "at",
           "kind",
-          ...(e.kind === "invite" ? ["item"] : e.kind === "return" ? ["days"] : ["minutes", "complete"]),
+          ...({ invite: ["item"], return: ["days"], focus: ["minutes", "complete"], water: ["cups"], stretch: [] })[e.kind],
         ]),
       )
     );

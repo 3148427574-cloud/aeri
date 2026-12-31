@@ -1,3 +1,4 @@
+import { waterDefaults, waterPreferences } from "../systems/water/journal.ts";
 import type { Pet } from "../systems/animation/animations";
 import type { Layout } from "../systems/companion/room";
 import { create } from "zustand";
@@ -49,7 +50,7 @@ const defaults = {
   bubbleSeconds: 0,
   style: "friendly" as "friendly" | "brief" | "calm",
   history: true,
-  water: { enabled: true, intervalSeconds: 1800, baselineDistance: 12, distanceThreshold: 4 },
+  water: waterDefaults,
 };
 
 type Preferences = typeof defaults;
@@ -61,6 +62,10 @@ export const useSettingsStore = create<
 >()(
   persist((set) => ({ ...defaults, update: (changes) => set(changes) }), {
     name: "aeri_preferences",
+    merge: (saved, current) => {
+      const values = saved as Partial<Preferences> | undefined;
+      return { ...current, ...values, water: waterPreferences(values?.water) };
+    },
   }),
 );
 

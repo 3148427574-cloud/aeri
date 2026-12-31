@@ -9,7 +9,6 @@ import { ecosystem, initial } from "./tauri/ecosystem";
 import { chatBusy } from "./tauri/motion";
 import { usePetStore } from "./stores/usePetStore";
 import { useHardwareStore } from "./stores/useHardwareStore";
-import { useWaterStore } from "./stores/useWaterStore";
 import { useChatStore } from "./stores/useChatStore";
 import { accents, useSettingsStore } from "./stores/useSettingsStore";
 import { canInteract } from "./systems/companion/interaction";
@@ -147,7 +146,6 @@ function PetMainWindowView() {
     const loop = (now: number) => {
       const elapsed = now - last;
       last = now;
-      useWaterStore.getState().tickWater(elapsed);
       accumulator += Math.min(elapsed, 200);
       while (accumulator >= TICK_INTERVAL) {
         accumulator -= TICK_INTERVAL;
@@ -186,13 +184,8 @@ function PetMainWindowView() {
     function visibility() {
       cancelAnimationFrame(frame);
       accumulator = 0;
-      const now = performance.now();
-      if (!document.hidden) {
-        // Preserve the drink reminder without fast-forwarding motion.
-        useWaterStore.getState().tickWater(now - last);
-        frame = requestAnimationFrame(loop);
-      }
-      last = now;
+      if (!document.hidden) frame = requestAnimationFrame(loop);
+      last = performance.now();
     }
     document.addEventListener("visibilitychange", visibility);
     visibility();
@@ -210,7 +203,7 @@ function PetMainWindowView() {
         <div className="bubble-area" style={{ paddingBottom: bubbleGap }}>
           <SpeechBubble />
           {/* A stationary note keeps pointer hover through changes in the pet's pose. */}
-          <GrowthNote clearance={size * 0.26 - bubbleGap} />
+          <GrowthNote clearance={size * 0.26 - bubbleGap} occupied={!!view.step} />
         </div>
         <div
           className="pet-interactive-cluster"

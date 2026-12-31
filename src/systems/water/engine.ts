@@ -1,28 +1,5 @@
 import type { DrinkWaterState } from "./types";
 
-export const REMIND_MESSAGES = [
-  "主人该喝水啦！咕噜咕噜~ 补充水分身体棒棒汪！🥛",
-  "已经有一会儿没喝水咯，小狗提醒主人快喝一大口！汪！(｡･ω･｡)",
-  "渴了吗主人？喝口水润润喉咙休息一下吧汪~ 💧",
-  "叮咚！喝水时间到！小狗监督主人喝水汪~",
-];
-
-export const PRAISE_MESSAGES = [
-  "好耶！主人喝完水啦！今天第 {count} 次喝水，太棒了汪！✨",
-  "咕噜咕噜~ 监测到主人喝水啦！身体棒棒，奖励摇尾巴汪！(≧∇≦)ﾉ",
-  "主人真乖！按时补充水分，小狗最喜欢自律的主人啦汪~ 💖",
-];
-
-export function getRandomRemindMessage(): string {
-  const idx = Math.floor(Math.random() * REMIND_MESSAGES.length);
-  return REMIND_MESSAGES[idx];
-}
-
-export function getRandomPraiseMessage(count: number): string {
-  const idx = Math.floor(Math.random() * PRAISE_MESSAGES.length);
-  return PRAISE_MESSAGES[idx].replace("{count}", count.toString());
-}
-
 /**
  * 3 点中值滤波：剔除超声波单帧偶发回波扰动
  */

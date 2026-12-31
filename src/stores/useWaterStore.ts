@@ -1,128 +1,161 @@
 import { create } from "zustand";
 import type { DrinkWaterConfig, DrinkWaterState } from "../systems/water/types";
+import { evaluateDistance, evaluateVibrationWithCup } from "../systems/water/engine";
 import {
-  evaluateDistance,
-  evaluateVibrationWithCup,
-  getRandomPraiseMessage,
-  getRandomRemindMessage,
-} from "../systems/water/engine";
+  allowHealth, checkIn, rollJournal, todayKey, validJournal, waterDefaults, waterKey, type Health, type Journal,
+} from "../systems/water/journal";
+import { companion } from "../systems/companion/growth";
+import { recordEntry } from "../systems/companion/presence";
 import { usePetStore } from "./usePetStore";
+import { useProfileStore } from "./useProfileStore";
+import { saveDiary, usePresenceStore } from "./usePresenceStore";
 import { useChatStore } from "./useChatStore";
+import { playSfx } from "./useAudioStore";
 import { useHardwareStore } from "./useHardwareStore";
 import { LedMode, BeepPattern } from "../systems/hardware/types";
+import { chatBusy } from "../tauri/motion";
 
-interface WaterStoreState extends DrinkWaterState {
-  remindText: string;
-}
-
-interface WaterStoreActions {
+interface WaterStore extends DrinkWaterState {
+  journal: Journal;
+  error: boolean;
   updateDistance: (distanceCm: number) => void;
-  handleVibrationImpact: () => void;
-  onDrinkSuccess: () => void;
+  handleVibrationImpact: () => boolean;
+  record: (action: Health | number, sound?: (cue: "pat" | "play") => void) => void;
   tickWater: (dtMs: number) => void;
-  manualDrink: () => void;
-  setConfig: (cfg: Partial<DrinkWaterConfig>) => void;
-  dismissReminder: () => void;
+  setConfig: (cfg: DrinkWaterConfig) => void;
+  dismissReminder: (kind: Health) => void;
 }
 
-export const useWaterStore = create<WaterStoreState & WaterStoreActions>((set, get) => ({
-  enabled: true,
-  intervalSeconds: 1800,
-  baselineDistance: 12, // 默认水杯基准距离 12cm
-  distanceThreshold: 4, // 偏离 4cm 判定为拿起水杯
+function read(persistRollover = false) {
+  const raw = localStorage.getItem(waterKey);
+  const journal = raw === null ? undefined : JSON.parse(raw);
+  if (journal !== undefined && !validJournal(journal)) throw Error("Invalid water journal");
+  const current = rollJournal(journal);
+  if (persistRollover && current !== journal) localStorage.setItem(waterKey, JSON.stringify(current));
+  return current;
+}
+
+function load(persistRollover = false) {
+  try {
+    return { journal: read(persistRollover), error: false };
+  } catch {
+    return { journal: rollJournal(), error: true };
+  }
+}
+
+export function syncWater(key: string | null, persistRollover = false) {
+  if (key !== null && key !== waterKey) return;
+  const next = load(persistRollover);
+  const prev = useWaterStore.getState().journal;
+  const { day, history, stretchToday } = next.journal;
+  const drank = prev.day === day && (prev.history[day] ?? 0) !== (history[day] ?? 0);
+  const stretched = prev.day === day && prev.stretchToday !== stretchToday;
+  useWaterStore.setState({
+    ...next,
+    ...(!key || drank ? { secondsSinceLastDrink: 0 } : {}),
+    ...(!key || stretched ? { secondsSinceStretch: 0 } : {}),
+  });
+}
+
+export function dueReminder(s: WaterStore): Health | undefined {
+  if (s.enabled && s.secondsSinceLastDrink >= s.intervalSeconds) return "drink";
+  if (s.stretchEnabled && s.secondsSinceStretch >= s.stretchIntervalSeconds) return "stretch";
+}
+
+export const useWaterStore = create<WaterStore>((set, get) => ({
+  ...waterDefaults,
+  ...load(),
   currentDistance: null,
   filteredDistance: null,
   cupPresent: true,
   wasDrinking: false,
   lastDrinkTime: Date.now(),
   secondsSinceLastDrink: 0,
-  todayDrinkCount: 0,
-  isReminding: false,
-  remindText: "",
+  secondsSinceStretch: 0,
   historySamples: [],
 
-  updateDistance: (distanceCm: number) => {
-    const { enabled } = get();
-    if (!enabled) return;
-
+  updateDistance: (distanceCm) => {
+    if (!get().enabled) return;
     const { nextState, drankWater } = evaluateDistance(get(), distanceCm);
     set(nextState);
-
-    if (drankWater) {
-      get().onDrinkSuccess();
-    }
+    if (drankWater) get().record("drink");
   },
 
   handleVibrationImpact: () => {
-    const { enabled } = get();
-    if (!enabled) return;
-
+    if (!get().enabled) return false;
     const { nextState, drankWater } = evaluateVibrationWithCup(get());
-    set(nextState);
-
     if (drankWater) {
-      get().onDrinkSuccess();
+      // Placement can precede the median window catching up with the cup.
+      set({ ...nextState, historySamples: [] });
+      get().record("drink");
+    }
+    return drankWater;
+  },
+
+  record: (action, sound = playSfx) => {
+    const at = Date.now();
+    let journal: Journal;
+    let previous: Journal;
+    try {
+      previous = read();
+      journal = checkIn(previous, action, at);
+      if (!validJournal(journal)) throw Error("Invalid water journal");
+      localStorage.setItem(waterKey, JSON.stringify(journal));
+    } catch {
+      set({ error: true });
+      return;
+    }
+    set({ journal, error: false });
+    const pet = companion(useProfileStore.getState().petAvatar);
+    if (pet && journal.bonus > previous.bonus) {
+      saveDiary(pet, (d) => recordEntry(d, action === "stretch"
+        ? { at, kind: "stretch" }
+        : { at, kind: "water", cups: journal.dailyGoal }));
+    }
+    if (typeof action === "number") return;
+    get().dismissReminder(action);
+    if (action === "drink") set({ lastDrinkTime: at, wasDrinking: false });
+
+    const p = usePetStore.getState();
+    const chat = useChatStore.getState();
+    const busy = chatBusy() || chat.showInput || chat.isStreaming || !!chat.currentReply;
+    if (!allowHealth(p.currentState, !!usePresenceStore.getState().focus, busy, false)) return;
+    p.emitEmotionEvent({ type: "user_interaction" });
+    p.playAnimation(action === "drink" ? "happy" : "stretch");
+    sound(action === "drink" ? "pat" : "play");
+    if (action === "drink") {
+      const hw = useHardwareStore.getState();
+      void hw.setLedMode(LedMode.HAPPY).catch(() => {});
+      void hw.playBeepPattern(BeepPattern.HAPPY).catch(() => {});
     }
   },
 
-  onDrinkSuccess: () => {
-    const nextCount = get().todayDrinkCount + 1;
-    const praiseText = getRandomPraiseMessage(nextCount);
+  tickWater: (dtMs) => {
+    const s = get();
+    if (s.journal.day !== todayKey()) syncWater(waterKey, true);
+    if (!s.enabled && !s.stretchEnabled) return;
+    set((current) => ({
+      secondsSinceLastDrink: s.enabled ? current.secondsSinceLastDrink + dtMs / 1000 : 0,
+      secondsSinceStretch: s.stretchEnabled ? current.secondsSinceStretch + dtMs / 1000 : 0,
+    }));
+  },
 
+  setConfig: (cfg) => {
+    const prev = get();
     set({
-      todayDrinkCount: nextCount,
-      secondsSinceLastDrink: 0,
-      lastDrinkTime: Date.now(),
-      isReminding: false,
-      wasDrinking: false,
-      remindText: "",
+      ...cfg,
+      ...(cfg.baselineDistance !== prev.baselineDistance || cfg.enabled !== prev.enabled
+        ? { cupPresent: true, wasDrinking: false, historySamples: [] } : {}),
+      ...(cfg.enabled !== prev.enabled || cfg.intervalSeconds !== prev.intervalSeconds
+        ? { secondsSinceLastDrink: 0 } : {}),
+      ...(cfg.stretchEnabled !== prev.stretchEnabled || cfg.stretchIntervalSeconds !== prev.stretchIntervalSeconds
+        ? { secondsSinceStretch: 0 } : {}),
     });
-
-    // 联动 Aeri 情绪与对话气泡 (同步存入聊天记录历史)
-    usePetStore.getState().emitEmotionEvent({ type: "user_interaction" });
-    usePetStore.getState().playAnimation("happy");
-    useChatStore.getState().addAssistantMessage(praiseText);
-
-    // 联动实体板声光奖励
-    useHardwareStore.getState().setLedMode(LedMode.HAPPY).catch(() => {});
-    useHardwareStore.getState().playBeepPattern(BeepPattern.HAPPY).catch(() => {});
   },
 
-  tickWater: (dtMs: number) => {
-    const { enabled, isReminding, secondsSinceLastDrink, intervalSeconds } = get();
-    if (!enabled) return;
-
-    const newElapsed = secondsSinceLastDrink + dtMs / 1000;
-    set({ secondsSinceLastDrink: newElapsed });
-
-    // 到达间隔且当前未在提醒
-    if (newElapsed >= intervalSeconds && !isReminding) {
-      const msg = getRandomRemindMessage();
-      set({ isReminding: true, remindText: msg });
-
-      // 气泡提醒 + 同步存入聊天记录历史
-      useChatStore.getState().addAssistantMessage(msg);
-      usePetStore.getState().playAnimation("curious_look");
-
-      // 板子提示音与灯效
-      useHardwareStore.getState().setLedMode(LedMode.THINKING).catch(() => {});
-      useHardwareStore.getState().playBeepPattern(BeepPattern.BARK).catch(() => {});
-    }
-  },
-
-  manualDrink: () => {
-    get().onDrinkSuccess();
-  },
-
-  setConfig: (cfg: Partial<DrinkWaterConfig>) => {
-    if (cfg.baselineDistance !== undefined && cfg.baselineDistance !== get().baselineDistance) {
-      set({ ...cfg, cupPresent: true, wasDrinking: false });
-    } else {
-      set(cfg);
-    }
-  },
-
-  dismissReminder: () => {
-    set({ isReminding: false, secondsSinceLastDrink: 0, remindText: "" });
-  },
+  // If the two schedules coincide, leave at least a minute between notes.
+  dismissReminder: (kind) => set((s) => ({
+    secondsSinceLastDrink: kind === "drink" ? 0 : Math.min(s.secondsSinceLastDrink, s.intervalSeconds - 60),
+    secondsSinceStretch: kind === "stretch" ? 0 : Math.min(s.secondsSinceStretch, s.stretchIntervalSeconds - 60),
+  })),
 }));

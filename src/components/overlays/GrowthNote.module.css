@@ -115,7 +115,7 @@
   color: #ffe5bb;
   border-color: #686886;
 }
-.note[data-signal="gift"] .paper::after {
+.note:is([data-signal="gift"], [data-signal="drink"], [data-signal="stretch"]) .paper::after {
   display: none;
 }
 .note .reply {
@@ -127,4 +127,25 @@
   background: #d5963833;
   border-color: #d5963859;
   color: #ffe5bb;
+}
+
+.note[data-signal="drink"] .reply {
+  background: #c5ebf9;
+  border-color: #90c7dd;
+  color: #29556d;
+}
+.note[data-signal="stretch"] .reply {
+  background: #d9edbe;
+  border-color: #a5c985;
+  color: #365334;
+}
+:root[data-night="true"] .note[data-signal="drink"] .reply {
+  background: #274960;
+  border-color: #467997;
+  color: #c5ebf9;
+}
+:root[data-night="true"] .note[data-signal="stretch"] .reply {
+  background: #304c44;
+  border-color: #547864;
+  color: #d9edbe;
 }

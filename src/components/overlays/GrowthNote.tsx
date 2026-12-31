@@ -1,3 +1,6 @@
+import { useChatBusy } from "../../tauri/motion";
+import { dueReminder, useWaterStore } from "../../stores/useWaterStore";
+import { allowHealth, reminders, type Health } from "../../systems/water/journal";
 import { requestInteraction } from "../../tauri/companion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChatStore } from "../../stores/useChatStore";
@@ -8,7 +11,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { changeFocus, saveDiary, usePresenceStore } from "../../stores/usePresenceStore";
 import { companion } from "../../systems/companion/growth";
 import { noteAction, noteText } from "../../systems/companion/notes";
-import type { Action, Pet } from "../../systems/animation/animations";
+import { petId, type Action, type Pet } from "../../systems/animation/animations";
 import { dailyWish, keepsakes, localDay, wishText } from "../../systems/companion/wishes";
 import { minute, period, recordEntry, reunion, suggest, type Signal } from "../../systems/companion/presence";
 import { openSettings } from "../../tauri/windows";
@@ -26,13 +29,17 @@ type Notice = {
   invitation?: boolean;
   signal?: Signal;
   finished?: boolean;
+  health?: Health;
 };
 
 function lastSpoken() {
   return Math.max(...Object.values(usePresenceStore.getState().diaries).map((d) => d.data.spokenAt ?? 0));
 }
 
-export default function GrowthNote({ clearance }: { clearance: number }) {
+export default function GrowthNote({ clearance, occupied }: { clearance: number; occupied: boolean }) {
+  const due = useWaterStore(dueReminder);
+  const remoteChat = useChatBusy();
+  const idle = usePetStore((p) => p.currentClipName === "idle");
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const enabled = useSettingsStore((p) => p.growthNotes);
   const proactive = useSettingsStore((s) => s.proactive && s.frequency !== "off");
@@ -43,8 +50,14 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
   const wishDay = useGrowthStore((s) => pet && s[pet].data.wish?.day);
   const [pending, queue] = useState<Notice>();
   const [visible, show] = useState<Notice>();
-  const dismiss = useCallback(() => show(undefined), []);
-  const quiet = busy || state !== "IDLE" || !!focus;
+  const health = visible?.health;
+  const dismiss = useCallback(() => {
+    if (health) useWaterStore.getState().dismissReminder(health);
+    show(undefined);
+  }, [health]);
+  const [hidden, setHidden] = useState(document.hidden);
+  const quiet = busy || remoteChat || state !== "IDLE" || !!focus;
+  const healthQuiet = !allowHealth(state, !!focus, busy || remoteChat, occupied || !idle || hidden);
   const returned = usePresenceStore((s) => pet && s.diaries[pet].data.reunionDay);
   const gap = useRef<number>(0);
 
@@ -77,7 +90,10 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
     // Defer the first stamp past Strict Mode's mount rehearsal.
     const start = window.setTimeout(() => visit(pet), 0);
     const clock = window.setInterval(() => visit(pet), minute);
-    const resume = () => visit(pet);
+    const resume = () => {
+      setHidden(document.hidden);
+      visit(pet);
+    };
     document.addEventListener("visibilitychange", resume);
     const completion = usePresenceStore.subscribe((s, prev) => {
       const event = s.diaries[pet].data.entries[0];
@@ -124,10 +140,11 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
   }, [pet]);
 
   useEffect(() => {
-    if (quiet || (visible?.signal ? !proactive : !enabled && !visible?.finished)) show(undefined);
+    const disabled = visible?.signal ? !proactive : !enabled && !visible?.finished;
+    if (quiet || (health ? healthQuiet || health !== due : disabled)) show(undefined);
     if (focus) queue(undefined);
     if (quiet || !pending || pending.pet !== pet) return;
-    if ((pending.finished || pending.signal) && visible) return;
+    if ((pending.finished || pending.signal) && visible && !health && !visible.signal) return;
     queue(undefined);
     if (Date.now() - pending.at > 60_000) return;
     if (pending.signal ? !proactive : !pending.finished && !enabled) return;
@@ -137,7 +154,18 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
     gap.current = Date.now();
     show(pending);
     if (pending.action) usePetStore.getState().playAnimation(pending.action, true);
-  }, [pending, enabled, pet, quiet, focus, proactive, visible]);
+  }, [pending, enabled, pet, quiet, focus, proactive, visible, health, healthQuiet, due]);
+
+  // Never put a reminder in chat. Re-evaluate a due timer after higher-priority
+  // paper, focus or input clears. Only routine proactive lines may yield.
+  useEffect(() => {
+    if (!due || pending || healthQuiet || document.hidden) return;
+    if (visible && (!visible.signal || visible.signal.tag === "return")) return;
+    gap.current = Date.now();
+    // Custom portraits can still use health reminders without inheriting a pet's diary.
+    const text = pet ? reminders[due][pet] : due === "drink" ? "歇一会儿，喝口水吧。" : "伸个懒腰，看看远处吧。";
+    show({ pet: pet ?? "puppy", at: gap.current, health: due, text });
+  }, [due, healthQuiet, pet, pending, visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -147,7 +175,7 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
 
   // Never queue low priority lines. Check again after the window is idle.
   useEffect(() => {
-    if (!pet || !proactive || quiet || visible || pending) return;
+    if (!pet || !proactive || quiet || visible || pending || due) return;
     const offer = () => {
       const now = Date.now();
       if (
@@ -182,7 +210,7 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
       clearTimeout(initial);
       clearInterval(poll);
     };
-  }, [day, pet, proactive, quiet, visible, pending]);
+  }, [day, pet, proactive, quiet, visible, pending, due]);
 
   useEffect(() => {
     if (
@@ -232,8 +260,8 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
     return () => clearTimeout(timer);
   }, [day, pet, enabled, proactive, quiet, visible, pending, wishDay, returned]);
 
-  if (!pet || busy || state === "DRAGGED") return null;
-  if (focus?.pet === pet)
+  if ((!pet && !health) || busy || state === "DRAGGED") return null;
+  if (pet && focus?.pet === pet)
     return (
       <button
         className={s.clock}
@@ -246,7 +274,7 @@ export default function GrowthNote({ clearance }: { clearance: number }) {
         <FocusTime focus={focus} />
       </button>
     );
-  if (!visible || visible.pet !== pet || quiet) return null;
+  if (!visible || visible.pet !== (pet ?? "puppy") || quiet || (health && (healthQuiet || health !== due))) return null;
   return <NoteButton clearance={clearance} key={visible.at} notice={visible} dismiss={dismiss} />;
 }
 
@@ -259,19 +287,31 @@ function NoteButton({
   notice: Notice;
   dismiss: () => void;
 }) {
-  const { pet, text, reward, invitation, signal } = notice;
+  const { pet, text, reward, invitation, signal, health } = notice;
   const item = signal?.item;
   const gesture = signal?.gesture;
   const [hovered, setHovered] = useState<boolean>();
   const [focused, setFocused] = useState<boolean>();
+  const remaining = useRef(8000);
   useEffect(() => {
     if (hovered || focused) return;
+    const start = performance.now();
     const delay = hovered === undefined && focused === undefined ? (gesture ? 8000 : 4500) : 1500;
-    const timer = window.setTimeout(dismiss, delay);
-    return () => clearTimeout(timer);
-  }, [hovered, focused, dismiss, gesture]);
-  const label = gesture && { sleep: "歇会儿", play: "陪它玩", pat: "摸摸它" }[gesture];
+    const timer = window.setTimeout(dismiss, health ? remaining.current : delay);
+    return () => {
+      clearTimeout(timer);
+      remaining.current -= performance.now() - start;
+    };
+  }, [hovered, focused, dismiss, gesture, health]);
+  const label = health
+    ? health === "drink" ? "喝了一杯" : "伸个懒腰"
+    : gesture && { sleep: "歇会儿", play: "陪它玩", pat: "摸摸它" }[gesture];
   function accept() {
+    if (health) {
+      const store = useWaterStore.getState();
+      if (dueReminder(store) === health && petId(useProfileStore.getState().petAvatar) === pet) store.record(health);
+      return;
+    }
     dismiss();
     if (
       gesture &&
@@ -289,8 +329,8 @@ function NoteButton({
   return (
     <div
       className={s.note}
-      style={{ marginBottom: clearance + 4 }}
-      data-signal={signal?.tag}
+      style={{ marginBottom: health ? 9 : clearance + 4 }}
+      data-signal={health ?? signal?.tag}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -309,6 +349,7 @@ function NoteButton({
           }}
         >
           <span role="status">
+            {health && <HealthIcon kind={health} />}
             {reward !== undefined && <Keepsake pet={pet} index={reward} size={16} />}
             {item !== undefined && <Keepsake pet={pet} index={item} size={16} />}
             {text}
@@ -321,5 +362,26 @@ function NoteButton({
         )}
       </div>
     </div>
+  );
+}
+
+function HealthIcon({ kind }: { kind: Health }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {kind === "drink" ? (
+        <>
+          <path fill="#5B3B2A" d="M2 1h12v7h-1v6h-1v1H4v-1H3V8H2z" />
+          <path fill="#e1f8ff" d="M3 2h10v5h-1v6H4V7H3z" />
+          <path fill="#61bce6" d="M4 6h4v1h4v5H4z" />
+          <path fill="#fff" d="M5 4h1v6H5zm4 4h2v1H9z" />
+        </>
+      ) : (
+        <>
+          <path fill="#355742" d="M1 4h5v1h2V4h2V2h5v5h-2v2H9v5H7v-4H4V9H2V8H1z" />
+          <path fill="#8cc964" d="M2 5h3v1h2v3H4V8H3V7H2zm7 0h2V3h3v3h-2v2H9z" />
+          <path fill="#d8f78d" d="M3 5h2v1H3zm8-1h2v1h-2zM7 10h1v4H7z" />
+        </>
+      )}
+    </svg>
   );
 }

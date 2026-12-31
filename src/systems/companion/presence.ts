@@ -1,3 +1,4 @@
+import { goals } from "../water/journal.ts";
 import type { Action, Pet } from "../animation/animations";
 import type { EmotionState } from "../emotion/types";
 import type { Growth } from "./growth";
@@ -8,6 +9,8 @@ export const durations = [15, 25, 45] as const;
 export type Focus = { pet: Pet; start: number; minutes: number };
 export type Entry = { at: number } & (
   | { kind: "focus"; minutes: number; complete: boolean }
+  | { kind: "water"; cups: number }
+  | { kind: "stretch" }
   | { kind: "return"; days: number }
   | { kind: "invite"; item: number }
 );
@@ -45,7 +48,9 @@ export function validateDiary(d: Diary) {
           ? [0, 1, 2].includes(e.item)
           : e.kind === "return"
             ? count(e.days)
-            : e.kind === "focus" && count(e.minutes) && typeof e.complete === "boolean"),
+            : e.kind === "water"
+              ? goals.includes(e.cups)
+              : e.kind === "stretch" || (e.kind === "focus" && count(e.minutes) && typeof e.complete === "boolean")),
     )
   )
     throw new Error("Unreadable presence history");

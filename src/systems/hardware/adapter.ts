@@ -46,9 +46,9 @@ export function handleIncomingHardwareEvent(
         break;
       }
 
-      // 摸摸/振动事件 -> 情绪与交互
+      // A cup placement already owns its feedback. Don't also bark or wake a sleeping pet.
+      if (useWaterStore.getState().handleVibrationImpact()) break;
       petStore.emitEmotionEvent({ type: "user_interaction" });
-      useWaterStore.getState().handleVibrationImpact();
 
       if (petStore.currentState === "SLEEPING") {
         petStore.changeState("IDLE");

@@ -9,7 +9,8 @@ import { syncPresence, usePresenceStore } from "../stores/usePresenceStore";
 import { companion, restoredMood } from "../systems/companion/growth";
 import { growthOf, syncGrowth } from "../stores/useGrowthStore";
 import { listenPetSwitch, usePetStore } from "../stores/usePetStore";
-import { useWaterStore } from "../stores/useWaterStore";
+import { waterKey } from "../systems/water/journal";
+import { syncWater, useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
 import { syncCompanion } from "./companion";
 import { listenMotion, sendMotion } from "./motion";
@@ -18,13 +19,13 @@ import { desktop, role, setOnTop } from "./windows";
 // The pet window owns the sensor listeners, timers and physical reactions.
 function snapshot() {
   const { connected, selectedPort, sensorData } = useHardwareStore.getState();
-  const { secondsSinceLastDrink, todayDrinkCount, filteredDistance, cupPresent, wasDrinking } =
+  const { secondsSinceLastDrink, filteredDistance, cupPresent, wasDrinking, error } =
     useWaterStore.getState();
   return {
     hardware: { connected, selectedPort, sensorData },
     water: {
       secondsSinceLastDrink: Math.floor(secondsSinceLastDrink),
-      todayDrinkCount,
+      error,
       filteredDistance,
       cupPresent,
       wasDrinking,
@@ -32,11 +33,6 @@ function snapshot() {
     avatar: useProfileStore.getState().petAvatar,
     emotion: usePetStore.getState().emotion,
   };
-}
-
-export function recordDrink() {
-  if (desktop && role !== "main") return emitTo("main", "record-drink");
-  useWaterStore.getState().manualDrink();
 }
 
 const stores = [
@@ -74,6 +70,7 @@ export function refreshArchive() {
   restored = restoreMarker();
   usePresenceStore.setState({ focus: undefined, noteOpen: false });
   syncGrowth(null);
+  syncWater(null);
   syncPresence(null);
   window.dispatchEvent(new Event("aeri-restored"));
   restoreChat();
@@ -91,6 +88,7 @@ export function syncWindows() {
     syncGrowth(e.key);
     if (guest && e.key !== "aeri_preferences" && e.key !== "aeri_user_profile" && e.key !== "aeri_audio_settings") return;
     syncPresence(e.key);
+    syncWater(e.key);
     const store = stores.find((x) => x.persist.getOptions().name === e.key);
     if (store && e.newValue) void store.persist.rehydrate();
   };
@@ -100,9 +98,6 @@ export function syncWindows() {
   const settings = useSettingsStore.getState();
   useWaterStore.getState().setConfig(settings.water);
   const unsubscribe = useSettingsStore.subscribe(({ water }, prev) => {
-    if (water.enabled !== prev.water.enabled || water.intervalSeconds !== prev.water.intervalSeconds) {
-      useWaterStore.getState().dismissReminder();
-    }
     if (water !== prev.water) useWaterStore.getState().setConfig(water);
   });
   const stopSwitch = listenPetSwitch();
@@ -125,17 +120,26 @@ export function syncWindows() {
         : undefined;
   const listeners: Promise<() => void>[] = [];
   let timer: number | undefined;
+  // Use elapsed time, independent of animation frame rate and background throttling.
+  if (role === "main" || (!desktop && role === "settings")) {
+    syncWater(waterKey, true);
+    let last = performance.now();
+    timer = window.setInterval(() => {
+      const now = performance.now();
+      useWaterStore.getState().tickWater(now - last);
+      last = now;
+      if (desktop) {
+        const state = snapshot();
+        void emitTo("settings", "pet-status", state);
+        if (state.hardware.connected) void emitTo("chat", "pet-status", state);
+      }
+    }, 1000);
+  }
   if (desktop && role === "main") {
     void setOnTop(settings.onTop).catch(console.error);
-    listeners.push(listen("record-drink", () => useWaterStore.getState().manualDrink()));
     listeners.push(
       listen("aeri-pet-sync", () => usePetStore.getState().emitEmotionEvent({ type: "user_interaction" })),
     );
-    timer = window.setInterval(() => {
-      const state = snapshot();
-      void emitTo("settings", "pet-status", state);
-      if (state.hardware.connected) void emitTo("chat", "pet-status", state);
-    }, 1000);
   } else if (desktop) {
     listeners.push(
       listen<ReturnType<typeof snapshot>>("pet-status", ({ payload }) => {
@@ -160,8 +164,6 @@ export function syncWindows() {
         });
       }),
     );
-  } else if (role === "settings") {
-    timer = window.setInterval(() => useWaterStore.getState().tickWater(1000), 1000);
   }
   return () => {
     window.removeEventListener("storage", rehydrate);

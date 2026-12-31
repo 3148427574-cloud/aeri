@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { usePetStore } from "../stores/usePetStore";
 import { desktop, role } from "./windows";
@@ -12,14 +13,19 @@ if (import.meta.hot) import.meta.hot.dispose(() => channel?.close());
 
 let writing = false;
 let streaming = false;
-export const chatBusy = () => writing || streaming;
+export const useChatBusy = create<boolean>(() => false);
+export const chatBusy = useChatBusy.getState;
 
 function receive(event: string) {
   if (event === "input-focus" || event === "input-blur") {
     writing = event === "input-focus";
+    useChatBusy.setState(writing || streaming);
     return;
   }
-  if (event.startsWith("stream-")) streaming = event === "stream-start";
+  if (event.startsWith("stream-")) {
+    streaming = event === "stream-start";
+    useChatBusy.setState(writing || streaming);
+  }
   const pet = usePetStore.getState();
   if (event === "stream-start") {
     pet.changeState("THINKING");
