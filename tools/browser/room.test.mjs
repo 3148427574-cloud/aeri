@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { pets } from "../../src/systems/animation/animations.ts";
+import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
 import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
 
@@ -20,7 +21,12 @@ before(async () => {
   });
   await server.listen();
   origin = "http://127.0.0.1:" + server.httpServer.address().port;
-  browser = await { chromium, webkit }[engine].launch({ headless: process.env.HEADED !== "1" });
+  const headless = process.env.HEADED !== "1";
+  browser = await { chromium, webkit }[engine].launch({
+    headless,
+    // Keep the Web Audio clock and scheduled fades running without a hardware output device.
+    args: headless && engine === "chromium" ? ["--disable-audio-output"] : [],
+  });
 });
 after(async () => {
   try {
@@ -1705,6 +1711,100 @@ test("ambient invalid local preferences fall back safely and the first shortcut 
   assert.match(await shortcut.innerText(), /跟随季节/);
   await checkAmbientLayout(shortcut);
   await beds(p, 1);
+});
+
+test("daily fortune draws once, survives reload and changes only the speaker on the night page", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1030, height: 950 });
+  const now = +new Date(2027, 0, 1, 10);
+  await p.clock.setFixedTime(new Date(now));
+  await p.goto(origin + "/#paw");
+  const book = p.getByRole("region", { name: "成长手账" });
+  const open = () => book.getByText("翻看手账").click();
+  const draw = book.getByRole("button", { name: "抽一支今日小签" });
+  const card = book.getByRole("region", { name: "今日小签" });
+  const puppy = drawDailyFortune("puppy", now);
+  const view = book.getByRole("button", { name: "查看今日小签 · " + puppy.tier });
+  async function check(pet, night) {
+    const slip = drawDailyFortune(pet, now);
+    await card.waitFor();
+    const text = await card.innerText();
+    for (const value of [slip.tier, slip.dateLabel, slip.subtitle, "今日宜", slip.goodFor, "今日忌", slip.avoid,
+      "幸运物", keepsakes[slip.luckyPet][slip.luckyItemIndex], slip.petBlessing]) assert.ok(text.includes(value), value);
+    assert.ok(await card.locator('svg[width="20"][viewBox="0 0 16 16"] path').count() > 0);
+    assert.equal(await card.getByRole("button", { name: "收起今日小签" }).getAttribute("aria-expanded"), "true");
+    await book.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    assert.ok(await card.evaluate((el) => [el, ...el.querySelectorAll("*"), el.closest("main")].every(
+      (node) => !node.clientWidth || node.scrollWidth <= node.clientWidth)));
+    const box = await card.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= p.viewportSize().width);
+    assert.equal(await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+      night ? "rgb(35, 33, 54)" : "rgb(253, 248, 240)");
+    if (process.env.AERI_P9B_SHOTS) await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p9b-fortune-night-390.png" : "tmp/p9b-fortune-day.png",
+    });
+    return text;
+  }
+  await book.waitFor();
+  assert.equal(await draw.count(), 0);
+  await open();
+  await observeAmbient(p);
+  assert.equal(await draw.getAttribute("aria-expanded"), "false");
+  await book.evaluate((el) => {
+    window.shakes = [];
+    el.addEventListener("animationstart", (e) => {
+      if (e.target.closest("button[aria-busy=true]")) window.shakes.push(getComputedStyle(e.target).animationDuration);
+    });
+  });
+  await draw.click();
+  const original = await check("puppy", false);
+  assert.deepEqual(await p.evaluate(() => window.shakes), ["0.36s"]);
+  const notes = await p.evaluate(() => window.chimes);
+  assert.ok(notes.length > 0);
+  assert.ok(await card.evaluate((el) => el === document.activeElement));
+  assert.equal(await p.evaluate(() => localStorage.getItem("aeri_fortune_day_v1")), String(puppy.day));
+  await card.getByText("收起").press("Enter");
+  await view.waitFor();
+  assert.ok(await view.evaluate((el) => el === document.activeElement));
+  await view.press("Space");
+  assert.ok(await card.isVisible());
+  assert.deepEqual(await p.evaluate(() => window.shakes), ["0.36s"]);
+  assert.deepEqual(await p.evaluate(() => window.chimes), notes);
+  await p.reload();
+  await open();
+  await observeAmbient(p);
+  await view.click();
+  assert.equal(await card.isVisible(), true);
+  assert.equal(await card.innerText(), original);
+  assert.deepEqual(await p.evaluate(() => window.chimes), []);
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  await card.getByText(drawDailyFortune("cat", now).petBlessing).waitFor();
+  assert.ok(!(await card.innerText()).includes(puppy.petBlessing));
+  const appearance = await p.context().newPage();
+  await appearance.goto(origin + "/#shirt");
+  await appearance.getByTitle("切换到夜晚").click();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.bringToFront();
+  await p.setViewportSize({ width: 390, height: 1020 });
+  await check("cat", true);
+});
+
+test("daily fortune opens immediately with reduced motion and resets at local midnight", async (t) => {
+  const { p } = await studio(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.clock.install({ time: new Date(2027, 0, 1, 23, 59) });
+  await p.goto(origin + "/#paw");
+  await p.getByText("翻看手账").click();
+  const draw = p.getByRole("button", { name: "抽一支今日小签" });
+  const card = p.getByRole("region", { name: "今日小签" });
+  await draw.click();
+  assert.equal(await card.isVisible(), true);
+  assert.equal(await card.locator("time").innerText(), "2027.01.01");
+  await p.clock.fastForward(61000);
+  await draw.waitFor();
+  assert.equal(await card.count(), 0);
+  await draw.click();
+  assert.equal(await card.locator("time").innerText(), "2027.01.02");
 });
 
 test("postcard paints local stats, original sprites and independent paper, then downloads the same PNG", async (t) => {

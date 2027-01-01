@@ -20,6 +20,7 @@ import { noteText } from "../../systems/companion/notes";
 import { avatars } from "../pet/avatars";
 import { Wish, Collection } from "./Wish";
 import Postcard from "./Postcard";
+import Fortune from "./Fortune";
 import Icon from "./Icon";
 import s from "./Growth.module.css";
 
@@ -194,7 +195,10 @@ export default function Growth() {
                 )}
               </div>
               <Collection pet={pet} growth={g} />
-              <Postcard pet={pet} growth={g} diary={diary} />
+              <div className={s.prints}>
+                <Postcard pet={pet} growth={g} diary={diary} />
+                <Fortune pet={pet} />
+              </div>
               {!!g.notes?.length && (
                 <>
                   <h3>成长小纸条 · {g.notes.length}</h3>

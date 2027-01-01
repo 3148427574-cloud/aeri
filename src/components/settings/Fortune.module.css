@@ -1,0 +1,156 @@
+button.entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+  color: var(--coffee);
+  background: color-mix(in srgb, var(--seam) 25%, var(--paper));
+  font-size: 13px;
+  font-weight: 550;
+}
+button.entry:hover {
+  background: var(--seam);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .entry[aria-busy="true"] svg {
+    transform-origin: 50% 90%;
+    animation: shake 360ms ease-in-out;
+  }
+}
+@keyframes shake {
+  18%, 54% { transform: translateY(-2px) rotate(-18deg); }
+  36%, 72% { transform: translateY(-1px) rotate(15deg); }
+  88% { transform: rotate(-6deg); }
+}
+
+.card {
+  --stock: #fdf8f0;
+  --rule: #e8dcc8;
+  --print: #493631;
+  --muted: #795f52;
+  --seal: #b64c42;
+  --tint: #fae8d9;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "title item" "advice item" "voice voice";
+  gap: 13px 18px;
+  margin-top: 18px;
+  padding: 18px 20px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 2px 0 var(--seam);
+  background: var(--stock);
+  color: var(--print);
+  font-size: 14px;
+  scroll-margin-block: 18px;
+}
+:root[data-night="true"] .card {
+  --stock: #232136;
+  --rule: #3b3759;
+  --print: #fff3df;
+  --muted: #c9bfd9;
+  --seal: #ffa995;
+  --tint: #422f43;
+}
+.card header,
+.card footer,
+.lucky {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card header {
+  grid-area: title;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.card header b {
+  font-size: 17px;
+  letter-spacing: .05em;
+  color: var(--print);
+}
+.card header time {
+  margin: 0;
+  color: inherit;
+  font-family: var(--font-round);
+}
+.seal {
+  padding: 7px 6px;
+  border: 3px double;
+  border-radius: 5px;
+  transform: rotate(-4deg);
+  background: var(--tint);
+  color: var(--seal);
+  font: 800 21px/1.1 "Songti SC", serif;
+  white-space: nowrap;
+}
+.advice {
+  grid-area: advice;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  text-wrap: pretty;
+}
+.advice b,
+.lucky span {
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.lucky {
+  grid-area: item;
+  align-self: center;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 12px 4px 30px;
+  border-left: 1px dashed var(--rule);
+}
+.card footer {
+  grid-area: voice;
+  border-top: 1px dashed var(--rule);
+  padding-top: 10px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.card img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.card footer button {
+  margin-left: auto;
+  padding: 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.card footer button:hover {
+  background: var(--rule);
+}
+@media (max-width: 800px) {
+  .card {
+    grid-template-columns: 1fr;
+    grid-template-areas: "title" "advice" "item" "voice";
+    padding: 15px 13px 9px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .advice {
+    column-gap: 10px;
+  }
+  .lucky {
+    flex-direction: row;
+    padding: 0;
+    gap: 10px;
+    border: 0;
+  }
+  .card footer {
+    gap: 6px;
+  }
+}

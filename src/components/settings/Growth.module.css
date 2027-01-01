@@ -155,6 +155,14 @@
   border-top: 1px dashed var(--seam);
   padding: 20px 24px;
 }
+.prints {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.prints > section {
+  width: 100%;
+}
 .traits {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
