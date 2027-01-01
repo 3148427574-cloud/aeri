@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { pets } from "../../src/systems/animation/animations.ts";
+import { validDecor } from "../../src/systems/companion/decor.ts";
 import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
 import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
@@ -1203,11 +1204,156 @@ test("earn, redeem, drag, store and revisit furniture across pets without changi
   }
 });
 
+async function cozyWorkshop(t) {
+  const { p, room } = await studio(t);
+  await p.clock.install({ time: new Date(2027, 0, 1, 12) });
+  await p.setViewportSize({ width: 960, height: 1050 });
+  const before = {
+    owned: ["rug", "puppy", "cat", "tea", "books", "music", "vine", "frame", "wreath", "moon"],
+    layouts: { puppy: { books: { x: 248, y: 112 }, frame: { x: 292, y: 44 } } },
+    season: "auto", festive: true,
+  };
+  await p.evaluate((data) => localStorage.setItem("aeri_decor_v1", JSON.stringify(data)), before);
+  await p.reload();
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const click = (name) => button(name).click();
+  const read = () => p.evaluate(() => JSON.parse(localStorage.aeri_decor_v1));
+  await click("布置小屋");
+  return { p, room, before, button, click, read };
+}
+
+test("cozy rooms persist, undo exactly and fit both desktop day and narrow lamp light", async (t) => {
+  const { p, room, before, button, click, read } = await cozyWorkshop(t);
+  const panel = p.getByRole("region", { name: "小屋装修" });
+  const status = panel.getByRole("status");
+  async function checkWidth() {
+    const line = button("恢复默认布局").locator("..");
+    const grid = button("布置暖米编织毯").locator("..");
+    for (const part of [panel, line, grid]) {
+      assert.ok(await part.evaluate((el) => el.scrollWidth <= el.clientWidth &&
+        [...el.children].every((child) => child.scrollWidth <= child.clientWidth)));
+    }
+  }
+  async function arrangeAndCheck(pet, shot) {
+    await click("布置床边读物");
+    await button("收起床边读物").waitFor();
+    await checkWidth();
+    await click("一键温馨布置");
+    await button("撤销布置").waitFor();
+    assert.equal(await button("收起床边读物").count(), 0);
+    assert.equal(await status.innerText(), "已按推荐位置摆好 8 件家具，另有 1 件留在收藏");
+    const saved = await read();
+    assert.ok(validDecor(saved));
+    const layout = saved.layouts[pet];
+    assert.deepEqual(layout, {
+      rug: { x: 164, y: 128 }, [pet]: { x: 268, y: 116 }, tea: { x: 108, y: 104 },
+      books: { x: 48, y: 116 }, music: { x: 232, y: 104 }, vine: { x: 296, y: 48 },
+      frame: { x: 48, y: 52 }, wreath: { x: 172, y: 52 },
+    });
+    assert.equal(await room.locator("[data-piece]").count(), 8);
+    await checkWidth();
+    if (process.env.AERI_P15A_SHOTS === "1") {
+      await p.mouse.move(0, 0);
+      await room.scrollIntoViewIfNeeded();
+      await p.locator("img").evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+      await p.screenshot({ animations: "disabled", path: "tmp/p15a-cozy-" + shot + ".png" });
+    }
+    return saved;
+  }
+
+  await arrangeAndCheck("puppy", "day");
+  await click("撤销布置");
+  assert.equal(await status.innerText(), "已撤销一键布置");
+  assert.deepEqual(await read(), before);
+  await click("一键温馨布置");
+  const saved = await read();
+  await p.reload();
+  await room.locator("[data-piece=puppy]").waitFor();
+  await click("布置小屋");
+  await click("一键温馨布置");
+  assert.equal(await status.innerText(), "当前已是推荐的温馨布置啦。");
+  assert.equal(await button("撤销布置").count(), 0);
+  assert.deepEqual(await read(), saved);
+
+  await click("完成布置");
+  await click("橘子猫");
+  await p.setViewportSize({ width: 390, height: 856 });
+  await p.getByTitle("切换到夜晚").click();
+  assert.equal(await room.getAttribute("data-lit"), "true");
+  await click("布置小屋");
+  const cat = await arrangeAndCheck("cat", "night-390");
+  assert.deepEqual(cat.layouts.puppy, saved.layouts.puppy);
+  await click("撤销布置");
+  assert.deepEqual((await read()).layouts.cat, { books: { x: 244, y: 116 } });
+});
+
+test("cozy undo expires on edits, reset, navigation, timeout and newer local saves", async (t) => {
+  const { p, room, button, click, read } = await cozyWorkshop(t);
+  const arrange = async () => {
+    await click("一键温馨布置");
+    await button("撤销布置").waitFor();
+  };
+  const cleared = () => button("一键温馨布置").waitFor();
+  const books = room.locator("[data-piece=books]");
+  await arrange();
+  const box = await books.boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20, { steps: 4 });
+  await cleared();
+  await p.mouse.up();
+  assert.ok((await read()).layouts.puppy.books.y < 116);
+  await arrange();
+  await books.press("ArrowRight");
+  await cleared();
+  assert.equal((await read()).layouts.puppy.books.x, 52);
+  await arrange();
+  await books.press("Delete");
+  await cleared();
+  await arrange();
+  await click("恢复默认布局");
+  await cleared();
+  await click("撤销收起");
+  assert.equal((await read()).layouts.puppy.books.x, 48);
+  await books.press("Delete");
+  await arrange();
+  await click("商店");
+  await click("布置");
+  await cleared();
+  await books.press("Delete");
+  await arrange();
+  await p.keyboard.press("Escape");
+  await click("布置小屋");
+  await cleared();
+  await books.press("Delete");
+  await arrange();
+  await p.clock.fastForward(8100);
+  await cleared();
+  await books.press("Delete");
+  await arrange();
+  await p.evaluate(() => {
+    const newer = JSON.parse(localStorage.aeri_decor_v1);
+    newer.layouts.puppy.books.x = 44;
+    localStorage.aeri_decor_v1 = JSON.stringify(newer);
+  });
+  await click("撤销布置");
+  assert.equal((await read()).layouts.puppy.books.x, 44);
+  await arrange();
+  await click("橘子猫");
+  await click("布置小屋");
+  await cleared();
+  await arrange();
+  await click("撤销布置");
+  assert.equal((await read()).layouts.cat, undefined);
+});
+
 test("narrow workshop, persistent season and temporary holiday, locked storage fails safely", async (t) => {
   const { p, room } = await studio(t);
   await p.setViewportSize({ width: 390, height: 844 });
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
   await click("布置小屋");
+  await click("布置");
+  assert.ok(await p.getByRole("button", { name: "一键温馨布置" }).isDisabled());
   await click("四季与节日");
   await p.getByRole("switch", { name: "自动节日装饰" }).click();
   for (const [label, season] of [

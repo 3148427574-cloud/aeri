@@ -182,6 +182,51 @@ export function arrange(data: Decor, pet: Pet, id: PieceId, target?: Point) {
   } else delete layout[id];
   return { ...data, layouts: { ...data.layouts, [pet]: layout } };
 }
+
+export function cozyLayout(owned: readonly PieceId[], pet: Pet, date = new Date()) {
+  const layout: Layout = {};
+  const placed: PieceId[] = [], skipped: PieceId[] = [];
+  function place(id: PieceId, x: number, y: number) {
+    if (!owned.includes(id) || !fitsPet(id, pet)) return;
+    const point = nearest(id, { x, y }, layout);
+    if (!point) {
+      skipped.push(id);
+      return;
+    }
+    layout[id] = point;
+    placed.push(id);
+  }
+
+  place("rug", 164, 128);
+  place(pet, 268, 116);
+  place("tea", 108, 104);
+  place("books", 48, 116);
+  place("music", 232, 104);
+  place("vine", 296, 48);
+  place("frame", 48, 52);
+  const current = festival(date);
+  if (current) place(current, 172, 52);
+  for (const id of holidays) {
+    if (id !== current) place(id, 172, 52);
+  }
+  return { layout, placed, skipped };
+}
+
+export function sameLayout(a: Layout = {}, b: Layout = {}) {
+  return items.every((id) => a[id]?.x === b[id]?.x && a[id]?.y === b[id]?.y);
+}
+
+export function autoArrange(data: Decor, pet: Pet, date = new Date()) {
+  const { layout, placed, skipped } = cozyLayout(data.owned, pet, date);
+  const changed = !sameLayout(data.layouts[pet], layout);
+  return {
+    data: changed ? { ...data, layouts: { ...data.layouts, [pet]: layout } } : data,
+    changed,
+    placed,
+    skipped,
+  };
+}
+
 export function furnitureTrip(id: PieceId, point: Point, energy: number): Trip {
   const right = point.x > 160;
   const nap = needsRest(energy) && !basics.includes(id) && catalog[id].zone === "floor";

@@ -123,6 +123,22 @@
 .line button + button {
   margin-left: 0;
 }
+.actions {
+  gap: 8px;
+}
+.actions button {
+  margin-left: 0;
+  padding: 5px 9px;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+.actions .cozy,
+.actions button:hover:not(:disabled) {
+  background: var(--wash);
+}
+.actions .cozy:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--deep);
+}
 .earn {
   margin-top: 12px;
   padding-bottom: 7px;
@@ -231,6 +247,16 @@
   }
   .line {
     gap: 8px;
+  }
+  .actions {
+    gap: 6px 4px;
+  }
+  .actions span {
+    flex-basis: 100%;
+  }
+  .actions button {
+    padding: 6px;
+    font-size: 12px;
   }
 }
 @container workshop (max-width:319px) {

@@ -7,6 +7,7 @@ import { species } from "../../systems/companion/growth";
 import type { Pet } from "../../systems/animation/animations";
 import {
   arrange,
+  autoArrange,
   balance,
   basics,
   buy,
@@ -23,8 +24,10 @@ import {
   layer,
   nearest,
   resolveSeason,
+  sameLayout,
   seasons,
   type Festival,
+  type Layout,
   type PieceId,
   type Point,
   type Season,
@@ -55,10 +58,20 @@ export function useDecorator(
   const [preview, setPreview] = useState<Festival>();
   const [trial, tryOn] = useState<Accessory>();
   const [message, say] = useState("");
+  const [cozyUndo, setCozyUndo] = useState<{ previous?: Layout; applied: Layout }>();
   const pointer = useRef<{ id: number; start: Point; offset: Point; moved: boolean } | undefined>(undefined);
   const layout = pet ? (data.layouts[pet] ?? {}) : {};
   const inventory = data.owned.filter((id) => pet && fitsPet(id, pet));
   const active = !!pet && open && indoors;
+  useEffect(() => {
+    if (!cozyUndo) return;
+    if (!active || tab !== "布置" || layout !== cozyUndo.applied) {
+      setCozyUndo(undefined);
+      return;
+    }
+    const timer = window.setTimeout(() => setCozyUndo(undefined), 8000);
+    return () => window.clearTimeout(timer);
+  }, [cozyUndo, active, tab, layout, pet]);
   function reset() {
     setOpen(false);
     tryOn(undefined);
@@ -87,10 +100,45 @@ export function useDecorator(
   }, [active]);
   function place(id: PieceId, target?: Point) {
     if (!pet) return;
+    setCozyUndo(undefined);
     select(target ? id : undefined);
     const ok = editDecor((d) => arrange(d, pet, id, target));
     if (ok && target) playSfx("place");
     say(ok ? catalog[id].name + (target ? "已摆好" : "已收起") : "这里放不下了，先收起一件吧。");
+  }
+  function toggleCozy() {
+    if (!pet) return;
+    if (cozyUndo) {
+      const ok = editDecor((d) => {
+        // Another window may have saved a newer layout before its storage event arrives.
+        if (!sameLayout(d.layouts[pet], cozyUndo.applied)) return d;
+        const layouts = { ...d.layouts };
+        if (cozyUndo.previous) layouts[pet] = cozyUndo.previous;
+        else delete layouts[pet];
+        return { ...d, layouts };
+      });
+      setCozyUndo(undefined);
+      select(undefined);
+      say(ok ? "已撤销一键布置" : "未能撤销，已保留当前布置。");
+      return;
+    }
+
+    let previous: Layout | undefined;
+    let result: ReturnType<typeof autoArrange> | undefined;
+    const ok = editDecor((d) => {
+      previous = d.layouts[pet];
+      result = autoArrange(d, pet, new Date());
+      return result.data;
+    });
+    if (!ok || !result) {
+      say(result && !result.changed ? "当前已是推荐的温馨布置啦。" : "未能保存布置，请再试一次。");
+      return;
+    }
+    playSfx("place");
+    select(undefined);
+    setCozyUndo({ previous, applied: result.data.layouts[pet]! });
+    const extra = result.skipped.length ? "，另有 " + result.skipped.length + " 件留在收藏" : "";
+    say("已按推荐位置摆好 " + result.placed.length + " 件家具" + extra);
   }
   function point(e: { clientX: number; clientY: number }) {
     const box = stage.current!.getBoundingClientRect();
@@ -122,6 +170,7 @@ export function useDecorator(
         if (!ptr || ptr.id !== e.pointerId || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
         const p = point(e);
         if (!ptr.moved && Math.hypot(p.x - ptr.start.x, p.y - ptr.start.y) < 2) return;
+        if (!ptr.moved) setCozyUndo(undefined);
         ptr.moved = true;
         const drop = nearest(id, target(e), layout);
         if (drop) setDrag({ id, point: drop });
@@ -188,6 +237,8 @@ export function useDecorator(
     select,
     drag,
     place,
+    toggleCozy,
+    canUndoCozy: !!cozyUndo,
     handle,
     point,
     layout,
@@ -275,7 +326,7 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
           </div>
           {e.tab === "布置" && (
             <>
-              <div className={s.line}>
+              <div className={`${s.line} ${s.actions}`}>
                 <span>
                   {e.selected === "rug"
                     ? "编织毯铺在房间中央。"
@@ -286,6 +337,13 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
                 {e.selected && e.layout[e.selected] && (
                   <button onClick={() => e.place(e.selected!)}>收起{catalog[e.selected].name}</button>
                 )}
+                <button
+                  className={s.cozy}
+                  disabled={!e.canUndoCozy && !e.inventory.length}
+                  onClick={e.toggleCozy}
+                >
+                  {e.canUndoCozy ? "撤销布置" : "一键温馨布置"}
+                </button>
                 <button
                   disabled={!undo && !Object.keys(e.layout).length}
                   onClick={() => {

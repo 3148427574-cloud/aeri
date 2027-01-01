@@ -7,9 +7,11 @@ import { newGrowth } from "../../src/systems/companion/growth.ts";
 import { emptyDiary, recordEntry, pastBonus } from "../../src/systems/companion/presence.ts";
 import {
   arrange,
+  autoArrange,
   balance,
   buy,
   catalog,
+  cozyLayout,
   earned,
   festival,
   freshDecor,
@@ -18,6 +20,7 @@ import {
   layer,
   nearest,
   resolveSeason,
+  safePlacement,
   validDecor,
 } from "../../src/systems/companion/decor.ts";
 const date = (month, day = 1) => new Date(2028, month - 1, day);
@@ -95,6 +98,81 @@ test("native grid, depth, collision avoidance and corrupt layout rejection", () 
   ])
     assert.ok(!validDecor(bad));
 });
+test("cozy layouts use safe, non-overlapping anchors for each pet and prioritize the current holiday", () => {
+  const owned = Object.freeze([...items].reverse());
+  for (const pet of pets) {
+    const { layout, placed, skipped } = cozyLayout(owned, pet, date(9));
+    assert.deepEqual(placed, ["rug", pet, "tea", "books", "music", "vine", "frame", "moon"]);
+    assert.deepEqual(skipped, ["lantern", "herbs", "wreath"]);
+    assert.deepEqual(layout, {
+      rug: { x: 164, y: 128 }, [pet]: { x: 268, y: 116 }, tea: { x: 108, y: 104 },
+      books: { x: 48, y: 116 }, music: { x: 232, y: 104 }, vine: { x: 296, y: 48 },
+      frame: { x: 48, y: 52 }, moon: { x: 172, y: 52 },
+    });
+    for (const id of placed) assert.ok(safePlacement(id, layout[id]));
+    const result = autoArrange({ ...freshDecor(), owned }, pet, date(9));
+    assert.deepEqual(result.data.layouts[pet], layout);
+    assert.deepEqual(result.placed, placed);
+    assert.deepEqual(result.skipped, skipped);
+    assert.ok(validDecor(result.data), pet);
+
+    const limited = owned.filter((id) => ![pet, "books", "moon", "rug"].includes(id));
+    const sparse = cozyLayout(limited, pet, date(9));
+    assert.deepEqual(sparse.placed, ["tea", "music", "vine", "frame", "lantern"]);
+    assert.deepEqual(sparse.skipped, ["herbs", "wreath"]);
+    assert.ok(validDecor({ ...freshDecor(), owned: limited, layouts: { [pet]: sparse.layout } }));
+  }
+});
+
+test("holiday decorations use spare side walls in calendar order outside a festival", () => {
+  const owned = ["wreath", "moon", "herbs", "lantern"];
+  const { layout, placed, skipped } = cozyLayout(owned, "cat", date(3));
+  assert.deepEqual(placed, ["lantern", "herbs", "moon"]);
+  assert.deepEqual(layout.lantern, { x: 172, y: 52 });
+  assert.deepEqual(skipped, ["wreath"]);
+  assert.ok(validDecor({ ...freshDecor(), owned, layouts: { cat: layout } }));
+});
+
+test("full floor and walls leave overflow in the collection without blocking later pieces", (t) => {
+  // All four real floor pieces fit. Simulate a wider player to exhaust the last floor spot.
+  const music = catalog.music;
+  t.after(() => { catalog.music = music; });
+  catalog.music = { ...music, width: 108 };
+  const data = { ...freshDecor(), owned: [...items] };
+  const result = autoArrange(data, "puppy", date(5));
+  assert.deepEqual(result.placed, ["rug", "puppy", "tea", "books", "vine", "frame", "herbs"]);
+  assert.deepEqual(result.skipped, ["music", "lantern", "moon", "wreath"]);
+  assert.deepEqual(Object.keys(result.data.layouts.puppy), result.placed);
+  assert.equal(result.data.owned, data.owned);
+  assert.ok(validDecor(result.data));
+});
+
+test("auto arrangement preserves other rooms and settings and is idempotent regardless of key order", () => {
+  const empty = freshDecor();
+  assert.equal(autoArrange(empty, "bunny", date(2)).data, empty);
+  const cat = { cat: { x: 248, y: 104 } };
+  const before = {
+    owned: [...items], layouts: { cat, puppy: { books: { x: 52, y: 116 } } },
+    wearing: { puppy: "red_scarf" }, accessories: ["red_scarf"], season: "summer", festive: false,
+  };
+  const original = structuredClone(before);
+  const { changed, data } = autoArrange(before, "puppy", date(2));
+  assert.ok(changed);
+  assert.notEqual(data, before);
+  assert.deepEqual(before, original);
+  assert.ok(validDecor(data));
+  assert.equal(data.layouts.cat, cat);
+  for (const key of ["owned", "accessories", "wearing", "season", "festive"]) assert.equal(data[key], before[key]);
+  const reversed = Object.fromEntries(Object.entries(data.layouts.puppy).reverse());
+  for (const input of [data, { ...data, layouts: { cat, puppy: reversed } }]) {
+    const again = autoArrange(input, "puppy", date(2));
+    assert.equal(again.changed, false);
+    assert.equal(again.data, input);
+  }
+  const moved = arrange(data, "puppy", "books", { x: 52, y: 116 });
+  assert.deepEqual(autoArrange(moved, "puppy", date(2)).data, data);
+});
+
 test("local seasons and festival boundaries include leap day and New Year", () => {
   assert.deepEqual(
     Array.from({ length: 12 }, (_, i) => resolveSeason("auto", date(i + 1))),
