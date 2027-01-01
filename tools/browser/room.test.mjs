@@ -2152,3 +2152,208 @@ test("birthday rolls over at midnight and waits through sleep and chat before sp
   await main.locator('[data-signal="birthday"]').waitFor();
   assert.equal(await year(), "2027");
 });
+
+async function chatWindow(t) {
+  const growth = newGrowth("puppy");
+  growth.wish = { ...dailyWish("puppy", growth, localDay()), activity: "chat" };
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 520 },
+    serviceWorkers: "block",
+    storageState: {
+      cookies: [],
+      origins: [{ origin, localStorage: [
+        { name: "aeri_growth_v1_puppy", value: JSON.stringify(growth) },
+        { name: "aeri_chat_store", value: JSON.stringify({ version: 0, state: { messages: [
+          { id: "cat_1", avatar: "cat", role: "assistant", content: "橘猫的秘密", timestamp: Date.now() },
+        ] } }) },
+      ] }],
+    },
+  });
+  const errors = [], external = [];
+  t.after(async () => {
+    await context.close();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  });
+  context.setDefaultTimeout(5000);
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    external.push(url.origin);
+    return route.abort();
+  });
+  const p = await context.newPage();
+  p.on("pageerror", (e) => errors.push(e.message));
+  // #chat alone is the Studio settings tab. Window role selects the standalone UI.
+  await p.goto(origin + "/?window=chat#chat");
+  await p.getByRole("log").waitFor();
+  return p;
+}
+
+async function chatWidths(p) {
+  for (const width of [760, 360, 390]) {
+    await p.setViewportSize({ width, height: 520 });
+    const overflow = await p.evaluate(() => [...document.querySelectorAll(
+      'header, header small, header + div, [role=log], [role=group], form, button, [role=log] p',
+    )].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.outerHTML.slice(0, 100)));
+    assert.deepEqual(overflow, [], "chat overflow at " + width);
+  }
+}
+
+test("standalone offline starters send once, animate, earn a wish and export only this pet", async (t) => {
+  const p = await chatWindow(t);
+  const group = p.getByRole("group", { name: "快捷话题" });
+  const download = p.getByTitle("导出聊天记录 (Markdown)");
+  await p.getByText("离线", { exact: true }).waitFor();
+  assert.equal(await download.isDisabled(), true);
+  const starters = group.getByRole("button");
+  assert.equal(await starters.count(), 3);
+  await chatWidths(p);
+  if (process.env.AERI_P11A_SHOTS) await p.screenshot({ path: "tmp/p11a-chat-empty-day.png" });
+  await p.evaluate(() => {
+    window.motions = [];
+    window.receiver = new BroadcastChannel("aeri-pet-motion");
+    window.receiver.onmessage = (event) => window.motions.push(event.data);
+  });
+  const first = await starters.first().innerText();
+  await starters.first().click();
+  assert.equal(await group.count(), 0);
+  await p.waitForFunction(() => window.motions.includes("excited") &&
+    JSON.parse(localStorage.aeri_growth_v1_puppy).wish.completedAt);
+  const { growth, messages } = await p.evaluate(() => ({
+    growth: JSON.parse(localStorage.aeri_growth_v1_puppy),
+    messages: JSON.parse(localStorage.aeri_chat_store).state.messages,
+  }));
+  assert.equal(growth.counts.chat, 1);
+  assert.equal(growth.recent[0].kind, "chat");
+  assert.equal(growth.wish.counts[0], 1);
+  assert.deepEqual(messages.map((m) => [m.avatar, m.role]), [
+    ["cat", "assistant"], ["puppy", "user"], ["puppy", "assistant"],
+  ]);
+  assert.equal(messages[1].content, first);
+  assert.match(messages[2].content, /专注 25 分钟/);
+  assert.deepEqual(await p.getByRole("log").locator("p").allInnerTexts(), [first, messages[2].content]);
+  await p.evaluate(() => localStorage.setItem("aeri_preferences", JSON.stringify({ state: { night: true }, version: 0 })));
+  await p.reload();
+  await p.locator('html[data-night=true]').waitFor();
+  await p.getByText(messages[2].content).waitFor();
+  assert.equal(await group.count(), 0);
+  await chatWidths(p);
+  if (process.env.AERI_P11A_SHOTS) await p.screenshot({ path: "tmp/p11a-chat-reply-night.png" });
+  const waiting = p.waitForEvent("download");
+  await download.click();
+  const file = await waiting;
+  assert.match(file.suggestedFilename(), /^aeri-chat-puppy-\d{8}\.md$/);
+  const content = readFileSync(await file.path(), "utf8");
+  assert.ok(content.includes(first) && content.includes(messages[2].content));
+  assert.doesNotMatch(content, /橘猫的秘密|apiKey|https?:|deepseek/);
+});
+
+test("standalone chat never treats pending or failed Keychain hydration as an empty key", async (t) => {
+  const p = await chatWindow(t);
+  for (const status of ["loading", "failed"]) {
+    await p.evaluate(async (status) => {
+      const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+      useKeyStatus.setState({ status });
+      const { useChatStore } = await import("/src/stores/useChatStore.ts");
+      await useChatStore.getState().sendMessage("你好");
+    }, status);
+    assert.equal(await p.getByText("离线", { exact: true }).count(), 0);
+    assert.equal(await p.getByRole("group", { name: "快捷话题" }).getByRole("button").first().isDisabled(), true);
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.aeri_chat_store).state.messages.length), 1);
+  }
+  await p.getByText(/无法读取密钥/).waitFor();
+  await p.evaluate(async () => {
+    const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+    useKeyStatus.setState({ status: "secure" });
+  });
+  await p.getByText("离线", { exact: true }).waitFor();
+});
+
+for (const [provider, badge, baseUrl, code] of [
+  ["cloud", "云端", "https://model.invalid/v1", 401],
+  ["local", "本地", "http://127.0.0.1:11434/v1", 503],
+]) {
+  test("standalone " + provider + " streams to configured endpoint and surfaces HTTP " + code, async (t) => {
+    const p = await chatWindow(t);
+    const apiKey = "testOnlyCredential";
+    await p.evaluate(async ({ provider, baseUrl, apiKey }) => {
+      const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+      await useConnectionStore.getState().save(provider === "cloud"
+        ? { provider, config: { baseUrl, apiKey, model: "test-chat" } }
+        : { provider, local: { baseUrl, preset: "custom", model: "test-chat" } });
+    }, { provider, baseUrl, apiKey });
+    await p.getByText(badge, { exact: true }).waitFor();
+    const requests = [];
+    const gate = Promise.withResolvers();
+    await p.route(baseUrl + "/chat/completions", async (route) => {
+      requests.push(route.request());
+      await gate.promise;
+      await route.fulfill({ status: code, body: "mock error" });
+    });
+    const download = p.getByTitle("导出聊天记录 (Markdown)");
+    const input = p.getByLabel("输入消息");
+    await input.fill("你好 " + apiKey);
+    try {
+      await input.press("Enter");
+      await p.getByText("思考中…").waitFor();
+      assert.equal(await download.isDisabled(), true);
+    } finally {
+      gate.resolve();
+    }
+    await p.getByText(new RegExp("模型服务返回 " + code)).waitFor();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers().authorization, provider === "cloud" ? "Bearer " + apiKey : undefined);
+    assert.equal(requests[0].postDataJSON().stream, true);
+    assert.equal(requests[0].postDataJSON().model, "test-chat");
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.aeri_growth_v1_puppy).counts.chat), 0);
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.aeri_chat_store).state.messages.at(-1).id.endsWith("_err")), true);
+    if (provider === "cloud") {
+      const waiting = p.waitForEvent("download");
+      await download.click();
+      const content = readFileSync(await (await waiting).path(), "utf8");
+      assert.match(content, /你好/);
+      assert.doesNotMatch(content, /testOnlyCredential|401|model\.invalid|橘猫的秘密/);
+    }
+  });
+}
+
+test("standalone offline typing uses only local voices and stays silent if none are installed", async (t) => {
+  const p = await chatWindow(t);
+  await p.addInitScript(() => {
+    const online = { name: "Xiaoyi", lang: "zh-CN", voiceURI: "online", localService: false };
+    const local = { name: "本机", lang: "zh-CN", voiceURI: "local", localService: true };
+    window.readings = [];
+    window.voices = [online, local];
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class {} });
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      onvoiceschanged: null,
+      getVoices: () => window.voices,
+      cancel() {},
+      speak(utterance) {
+        window.readings.push(utterance.voice?.voiceURI);
+        utterance.onend();
+      },
+    } });
+    localStorage.setItem("aeri_audio_settings", JSON.stringify({
+      version: 0, state: { ttsEnabled: true, outputChannel: "pc", voiceURI: "online" },
+    }));
+    localStorage.setItem("aeri_user_profile", JSON.stringify({
+      version: 0, state: { userAvatar: "https://avatar.invalid/remote.png" },
+    }));
+  });
+  await p.reload();
+  const input = p.getByLabel("输入消息");
+  await input.fill("你好");
+  await input.press("Enter");
+  await p.getByText(/尾巴已经摇起来/).waitFor();
+  assert.deepEqual(await p.evaluate(() => window.readings), ["local"]);
+  await p.evaluate(() => {
+    window.voices = window.voices.slice(0, 1);
+    window.speechSynthesis.onvoiceschanged();
+  });
+  await input.fill("晚安");
+  await input.press("Enter");
+  await p.getByText(/守着书桌/).waitFor();
+  assert.deepEqual(await p.evaluate(() => window.readings), ["local"]);
+});

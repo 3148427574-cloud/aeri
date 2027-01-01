@@ -37,7 +37,7 @@ interface AudioStoreState extends AmbientPreferences {
   setRate: (rate: number) => void;
   setVoiceURI: (voiceURI: string) => void;
 
-  speak: (text: string) => void;
+  speak: (text: string, localOnly?: boolean) => void;
   stop: () => void;
 }
 
@@ -95,7 +95,7 @@ export const useAudioStore = create<AudioStoreState>()(
       setRate: (rate) => set({ rate }),
       setVoiceURI: (voiceURI) => set({ voiceURI }),
 
-      speak: (text: string) => {
+      speak: (text: string, localOnly = false) => {
         const { ttsEnabled, outputChannel, volume, pitch, rate, voiceURI } = get();
         if (!ttsEnabled) return;
 
@@ -138,6 +138,7 @@ export const useAudioStore = create<AudioStoreState>()(
               pitch,
               rate,
               voiceURI: voiceURI || undefined,
+              localOnly,
             },
             () => {
               set({ isSpeaking: false });

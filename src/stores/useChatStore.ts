@@ -1,15 +1,27 @@
-import { activeTarget } from "../systems/ai/connection";
+import { activeTarget, type ModelTarget } from "../systems/ai/connection";
+import { generateOfflineReply, isOfflineChatMode } from "../systems/ai/offlineChat";
+import { sendMotion } from "../tauri/motion";
+import { todayKey } from "../systems/water/journal";
+import { useWaterStore } from "./useWaterStore";
 import { useProfileStore } from "./useProfileStore";
 import { remember } from "./useGrowthStore";
 import { companion } from "../systems/companion/growth";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ChatMessage } from "../systems/ai/chat";
-import { useConnectionStore, useSettingsStore } from "./useSettingsStore";
+import { useConnectionStore, useKeyStatus, useSettingsStore } from "./useSettingsStore";
 import { usePetStore } from "./usePetStore";
 import { useMemoryStore } from "./useMemoryStore";
 import { extractMemoriesFromConversation, maxMemories } from "../systems/memory/engine";
 import { useAudioStore } from "./useAudioStore";
+
+// Desktop hydration restores the origin-bound Keychain value into activeTarget.
+// A blank public config alone does not establish that no key is stored.
+export function chatMode(target: ModelTarget, status: ReturnType<typeof useKeyStatus.getState>["status"]) {
+  if (target.provider === "local") return "local";
+  if (status === "loading" || status === "failed") return status;
+  return isOfflineChatMode(target) ? "offline" : "cloud";
+}
 
 interface ChatState {
   messages: ChatMessage[];
@@ -47,12 +59,13 @@ export const useChatStore = create<ChatState & ChatActions>()(
       showInput: false,
       sendMessage: async (text: string) => {
         const { messages } = get();
-        const { petAvatar: avatar, petName } = useProfileStore.getState();
+        const { petAvatar: avatar, petName, userName } = useProfileStore.getState();
         const pet = companion(avatar);
         const connection = useConnectionStore.getState();
         const target = activeTarget(connection);
         const trimmed = text.trim();
-        if (!trimmed || get().isStreaming) return;
+        const mode = chatMode(target, useKeyStatus.getState().status);
+        if (!trimmed || get().isStreaming || mode === "loading" || mode === "failed") return;
 
         // 用户互动 → 情绪事件
         usePetStore.getState().emitEmotionEvent({ type: "user_interaction" });
@@ -86,21 +99,33 @@ export const useChatStore = create<ChatState & ChatActions>()(
           if (!controller.signal.aborted && c.provider !== target.provider) cancel();
         });
         try {
-          const { streamChat } = await import("../systems/ai/chat");
-          if (controller.signal.aborted) return;
           let reply = "";
-          for await (const chunk of streamChat(
-            target,
-            useSettingsStore.getState().history
-              ? messages.filter((m) => m.avatar === avatar && !m.id?.endsWith("_err"))
-              : [],
-            trimmed,
-            controller.signal,
-            connection.city || undefined,
-          )) {
+          if (mode === "offline") {
+            const { journal, error } = useWaterStore.getState();
+            const response = generateOfflineReply({
+              pet, text: trimmed, petName, userName,
+              focusMinutes: useSettingsStore.getState().focusMinutes,
+              todayCups: error ? undefined : journal.history[todayKey()],
+            });
+            reply = response.reply;
+            set({ currentReply: reply });
+            sendMotion(response.action);
+          } else {
+            const { streamChat } = await import("../systems/ai/chat");
             if (controller.signal.aborted) return;
-            reply += chunk;
-            if (useProfileStore.getState().petAvatar === avatar) set({ currentReply: reply });
+            for await (const chunk of streamChat(
+              target,
+              useSettingsStore.getState().history
+                ? messages.filter((m) => m.avatar === avatar && !m.id?.endsWith("_err"))
+                : [],
+              trimmed,
+              controller.signal,
+              connection.city || undefined,
+            )) {
+              if (controller.signal.aborted) return;
+              reply += chunk;
+              if (useProfileStore.getState().petAvatar === avatar) set({ currentReply: reply });
+            }
           }
 
           if (controller.signal.aborted) return;
@@ -119,13 +144,15 @@ export const useChatStore = create<ChatState & ChatActions>()(
           if (pet && reply.trim()) remember(pet, "chat");
 
           // 甜妹音语音合成朗读
-          if (useProfileStore.getState().petAvatar === avatar) useAudioStore.getState().speak(reply);
+          if (useProfileStore.getState().petAvatar === avatar)
+            useAudioStore.getState().speak(reply, mode === "offline");
 
           // AI 回复完成 → 积极聊天事件
           if (useProfileStore.getState().petAvatar === avatar && reply.trim())
             usePetStore.getState().emitEmotionEvent({ type: "chat_positive" });
 
           // 异步记忆萃取 (后台运行，不阻塞用户UI体验)
+          if (mode === "offline") return;
           const memoryStore = useMemoryStore.getState();
           if (
             memoryStore.enabled &&

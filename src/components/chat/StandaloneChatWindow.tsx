@@ -7,11 +7,13 @@ import ConfirmButton from "../ConfirmButton";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
-import { useChatStore } from "../../stores/useChatStore";
+import { chatMode, useChatStore } from "../../stores/useChatStore";
+import { activeTarget } from "../../systems/ai/connection";
+import { chatStarters, formatChatMarkdown, isExportableMessage } from "../../systems/ai/offlineChat";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useAudioStore } from "../../stores/useAudioStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
-import { useConnectionStore } from "../../stores/useSettingsStore";
+import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { desktop, openSettings } from "../../tauri/windows";
 import { useAvatar } from "../pet/avatars";
 import Icon from "../settings/Icon";
@@ -48,8 +50,13 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   );
   const { ttsEnabled, toggleTts, outputChannel, toggleOutputChannel, speak } = useAudioStore();
   const { connected, isConnecting, connect, disconnect, errorMessage } = useHardwareStore();
-  const { config, provider, local } = useConnectionStore();
-  const isLocal = provider === "local";
+  const connection = useConnectionStore();
+  const keyStatus = useKeyStatus((s) => s.status);
+  const mode = chatMode(activeTarget(connection), keyStatus);
+  const blocked = mode === "loading" || mode === "failed";
+  const avatar = mode === "offline" && /^https?:/i.test(userAvatar) ? "🦊" : userAvatar;
+  const canExport = !isStreaming && keyStatus !== "loading" && keyStatus !== "failed" &&
+    messages.some((m) => isExportableMessage(m, petAvatar));
   const greeting = pet ? personas[pet].greet(petName) : userName + "你好，我是 " + petName + "。想聊点什么？";
   const image = useAvatar();
   const [text, setText] = useState("");
@@ -82,13 +89,28 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     else location.href = "./";
   }
 
-  function send(e: React.FormEvent) {
-    e.preventDefault();
-    if (!text.trim() || isStreaming) return;
-    void sendMessage(text);
+  function send(message = text) {
+    if (!message.trim() || isStreaming || blocked) return;
+    void sendMessage(message);
+    if (message === text) setText("");
     if (desktop && !compact) void emitTo("main", "aeri-pet-sync");
-    setText("");
     input.current?.focus();
+  }
+
+  function download() {
+    if (!canExport) return;
+    const { filename, content } = formatChatMarkdown(
+      { petAvatar, petName, userName, messages, now: new Date() },
+      connection.config.apiKey,
+    );
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+    link.download = filename;
+    try {
+      link.click();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
   }
 
   return (
@@ -106,15 +128,18 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
         </button>
         <div className={s.identity} data-tauri-drag-region>
           <strong data-tauri-drag-region>{petName} 聊天室</strong>
-          {!compact && (
-            <div className={s.relationship} data-tauri-drag-region>
-              <span>{relationship}</span>
-              <small data-local={isLocal}>{isLocal ? "本地" : "云端"}</small>
-            </div>
-          )}
+          <div className={s.relationship} data-tauri-drag-region>
+            {!compact && <span>{relationship}</span>}
+            <small data-mode={mode} title={mode === "offline" ? "离线轻聊 · 使用预设回复，可在对话设置中切换模型" : undefined}>
+              {mode === "local" ? "本地" : mode === "offline" ? "离线" : "云端"}
+            </small>
+          </div>
         </div>
         <button title="对话设置" onClick={() => openSettings("chat")}>
           <Icon name="gear" size={17} />
+        </button>
+        <button title="导出聊天记录 (Markdown)" disabled={!canExport} onClick={download}>
+          <Icon name="download" size={17} />
         </button>
         <ConfirmButton
           title="清空聊天记录"
@@ -149,7 +174,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           <button
             title={hardware && !connected ? "请先连接开发板" : "试听语音"}
             disabled={!ttsEnabled || (hardware && !connected)}
-            onClick={() => speak("你好呀，我是" + petName + "！")}
+            onClick={() => speak("你好呀，我是" + petName + "！", mode === "offline")}
           >
             试听
           </button>
@@ -171,10 +196,10 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
                 <p title={msg.timestamp ? timeLabel(msg.timestamp) : undefined}>{msg.content}</p>
                 {mine && (
                   <span title={userName}>
-                    {/^(data:image\/|https?:)/.test(userAvatar) ? (
-                      <img src={userAvatar} alt={userName} />
+                    {/^(data:image\/|https?:)/.test(avatar) ? (
+                      <img src={avatar} alt={userName} />
                     ) : (
-                      userAvatar
+                      avatar
                     )}
                   </span>
                 )}
@@ -182,13 +207,20 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             </div>
           );
         })}
-        {!messages.some((m) => m.avatar === petAvatar) && (
-          <div className={s.message}>
-            <span>
-              <img src={image} alt={petName} />
-            </span>
-            <p className={s.greeting}>{greeting}</p>
-          </div>
+        {!messages.length && !isStreaming && (
+          <>
+            <div className={s.message}>
+              <span>
+                <img src={image} alt={petName} />
+              </span>
+              <p className={s.greeting}>{greeting}</p>
+            </div>
+            <div className={s.starters} role="group" aria-label="快捷话题">
+              {chatStarters(pet).map((topic) => (
+                <button key={topic} disabled={blocked} onClick={() => send(topic)}>{topic}</button>
+              ))}
+            </div>
+          </>
         )}
         {isStreaming && (
           <div className={s.message}>
@@ -198,9 +230,10 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             <p>{currentReply || "思考中…"}</p>
           </div>
         )}
-        {(isLocal ? !local.model : !config.apiKey) && (
+        {mode === "loading" && <p role="status">正在读取本机连接设置…</p>}
+        {(mode === "failed" || (mode === "local" && !connection.local.model)) && (
           <button className={s.setup} onClick={() => openSettings("chat")}>
-            {isLocal ? "选择本地模型，开始聊天" : "设置 API 密钥，开始聊天"} <Icon name="right" size={13} />
+            {mode === "failed" ? "无法读取密钥，请检查对话设置" : "选择本地模型，开始聊天"} <Icon name="right" size={13} />
           </button>
         )}
         {errorMessage && (
@@ -210,21 +243,24 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           </button>
         )}
       </div>
-      <form onSubmit={send}>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}>
         <input
           ref={input}
           autoFocus={compact}
           onFocus={() => !compact && sendMotion("input-focus")}
           onBlur={() => !compact && sendMotion("input-blur")}
           aria-label="输入消息"
-          placeholder="输入消息…"
+          placeholder={mode === "offline" ? "离线轻聊，输入消息…" : "输入消息…"}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
           }}
         />
-        <button disabled={!text.trim() || isStreaming}>发送</button>
+        <button disabled={!text.trim() || isStreaming || blocked}>发送</button>
       </form>
     </div>
   );

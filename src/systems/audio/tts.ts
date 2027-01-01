@@ -5,6 +5,7 @@ export interface TTSOptions {
   rate?: number;
   volume?: number;
   voiceURI?: string;
+  localOnly?: boolean;
 }
 
 class TTSEngine {
@@ -104,7 +105,7 @@ class TTSEngine {
     options: TTSOptions = {},
     onEnd?: () => void
   ) {
-    if (!this.synth) return;
+    if (!this.synth) return onEnd?.();
 
     const clean = this.cleanTextForSpeech(text);
     if (!clean) return;
@@ -115,9 +116,15 @@ class TTSEngine {
     const utterance = new SpeechSynthesisUtterance(clean);
 
     // 绑定音色
-    const voice = options.voiceURI
+    let voice = options.voiceURI
       ? this.getVoices().find((v) => v.voiceURI === options.voiceURI)
       : this.getSweetGirlVoice();
+
+    // Never let the browser choose an online default for offline chat.
+    if (options.localOnly && !voice?.localService) {
+      voice = this.getVoices().find((v) => v.localService && v.lang.startsWith("zh"));
+      if (!voice) return onEnd?.();
+    }
 
     if (voice) {
       utterance.voice = voice;
