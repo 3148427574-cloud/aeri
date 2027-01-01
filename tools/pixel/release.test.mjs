@@ -16,6 +16,26 @@ import {
 } from "../../src/systems/release/backup.ts";
 import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
 import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/daylight.ts";
+import { shortcutPage } from "../../src/systems/release/shortcuts.ts";
+
+const shortcut = { key: "5", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
+
+test("Command and Control digits follow the nine settings pages in order", () => {
+  const pages = ["shirt", "paw", "chat", "sound", "memory", "water", "chip", "gear", "user"];
+  for (const [index, page] of pages.entries()) {
+    const key = String(index + 1);
+    assert.equal(shortcutPage({ ...shortcut, key }), page);
+    assert.equal(shortcutPage({ ...shortcut, key, metaKey: false, ctrlKey: true }), page);
+  }
+});
+
+test("settings shortcuts leave editing, composition, extra modifiers and other keys alone", () => {
+  assert.equal(shortcutPage({ ...shortcut, metaKey: false }), null);
+  for (const flag of ["altKey", "shiftKey", "isComposing", "editable"])
+    assert.equal(shortcutPage({ ...shortcut, [flag]: true }), null, flag);
+  for (const key of ["0", "10", "01", " 1", "１", "Digit1", "a", ""])
+    assert.equal(shortcutPage({ ...shortcut, key }), null, key);
+});
 
 test("local night starts at 19:00 and ends at 06:00", () => {
   for (const [hour, minute, expected] of [
@@ -112,25 +132,25 @@ test("complete archive covers the five journals, focus, furniture and both memor
   assert.deepEqual(summary(b), { pets: 5, memories: 2, furniture: 1 });
   assert.equal(b.data.aeri_decor_v1.season, "winter");
 });
-for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
+for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
   test(`v1 backup from Aeri ${version} restores and re-exports with the installed version`, () => {
     const original = fixture();
-    const current = version === "2.3.0";
+    const supportsAuto = version === "2.3.0" || version === "2.4.0";
     original.save("aeri_preferences", { night: true, autoDayNight: true, petVisible: false });
-    const source = parseBackup(exportBackup(original, "", current ? "current" : version));
+    const source = parseBackup(exportBackup(original, "", version === appVersion ? "current" : version));
     assert.equal(source.appVersion, version);
-    assert.equal("autoDayNight" in source.data.aeri_preferences.state, current);
+    assert.equal("autoDayNight" in source.data.aeri_preferences.state, supportsAuto);
     assert.equal(original.state("aeri_preferences").autoDayNight, true);
     assert.deepEqual(summary(source), { pets: 5, memories: 2, furniture: 1 });
     const db = disk();
     db.save("aeri_preferences", { autoDayNight: true });
     restoreBackup(db, source, undefined, { aeri_preferences: { petVisible: true, autoDayNight: false } });
     assert.equal(db.state("aeri_preferences").petVisible, version === "2.0.0");
-    assert.equal(db.state("aeri_preferences").autoDayNight, current);
+    assert.equal(db.state("aeri_preferences").autoDayNight, supportsAuto);
     assert.equal(db.state("aeri_preferences").night, true);
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.3.0");
-    assert.equal(upgraded.data.aeri_preferences.state.autoDayNight, current);
+    assert.equal(upgraded.appVersion, "2.4.0");
+    assert.equal(upgraded.data.aeri_preferences.state.autoDayNight, supportsAuto);
     assert.deepEqual(summary(upgraded), { pets: 5, memories: 2, furniture: 1 });
   });
 }
@@ -204,16 +224,16 @@ test("quota failure rolls back every affected slot including removals", () => {
   assert.deepEqual(target.entries, before);
 });
 test("strict SemVer precedence and consistent application versions", () => {
-  assert.equal(appVersion, "2.3.0");
-  for (const tag of ["2.3.1", "v2.4.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
-  for (const tag of ["2.2.1", "v2.3.0", "2.3.0-beta.1", "2.3.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
+  assert.equal(appVersion, "2.4.0");
+  for (const tag of ["2.4.1", "v2.5.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
+  for (const tag of ["2.3.1", "v2.4.0", "2.4.0-beta.1", "2.4.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
     assert.ok(!newer(tag));
   for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"])
     assert.equal(JSON.parse(readFileSync(file)).version, appVersion);
   assert.equal(readFileSync("src-tauri/Cargo.toml", "utf8").match(/^version = "([^"]+)"/m)[1], appVersion);
   assert.equal(JSON.parse(readFileSync("package-lock.json")).packages[""].version, appVersion);
   assert.equal(readFileSync("src-tauri/Cargo.lock", "utf8").match(/name = "aeri"\nversion = "([^"]+)"/)[1], appVersion);
-  assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.3")'));
+  assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.4")'));
   assert.ok(readFileSync("docs/RELEASE.md", "utf8").startsWith("# Aeri " + appVersion + " "));
 });
 test("release URLs require the exact HTTPS repo and a validated tag", () => {

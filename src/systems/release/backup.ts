@@ -10,7 +10,7 @@ import { checkCloud, isLoopbackUrl, publicConnection, type Connection } from "..
 import { appVersion } from "./version.ts";
 
 export const maxBytes = 10 * 1024 * 1024;
-const legacyVersions = ["2.0.0", "2.1.0", "2.2.0"] as const;
+export const legacyVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0"] as const;
 export const backupVersions = [...legacyVersions, appVersion];
 export type BackupTarget = "current" | (typeof legacyVersions)[number];
 type Data = Record<string, unknown>;
@@ -284,6 +284,8 @@ function fillAudio(data: Data) {
 function legacyBackup(backup: Backup, target: Exclude<BackupTarget, "current">) {
   const { data } = backup;
   backup.appVersion = target;
+  // 2.3 and 2.4 share the same v1 fields.
+  if (target === "2.3.0") return JSON.stringify(backup);
   const profile = data.aeri_user_profile as { state: Data } | undefined;
   if (profile) delete profile.state.birthday;
   const prefs = (data.aeri_preferences as { state: Data } | undefined)?.state;

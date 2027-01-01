@@ -963,17 +963,22 @@ test("General follows local daylight across both boundaries, reload and manual o
     await p.locator(`html[data-night="${dark}"]`).waitFor();
     assert.equal(await night.isChecked(), dark);
     assert.equal(await auto.isChecked(), true);
-    await p.setViewportSize(dark ? { width: 390, height: 1290 } : { width: 940, height: 1410 });
-    const help = p.getByText(/抛玩具.*轻音/);
+    await p.setViewportSize(dark ? { width: 390, height: 1360 } : { width: 940, height: 1480 });
     assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
-    assert.ok(await help.evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el.lastChild);
-      return range.getClientRects().length === 1;
-    }));
+    for (const help of [p.getByText(/抛玩具.*轻音/), p.getByText("⌘ / Ctrl + 1–9 快速切换设置页")]) {
+      assert.ok(await help.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el.lastChild);
+        return range.getClientRects().length === 1;
+      }));
+    }
     if (process.env.AERI_P10A_SHOTS) await p.screenshot({
       animations: "disabled",
       path: dark ? "tmp/p10a-general-v23-night-390.png" : "tmp/p10a-general-v23-day.png",
+    });
+    if (process.env.AERI_P12A_SHOTS) await p.screenshot({
+      animations: "disabled",
+      path: dark ? "tmp/p12a-general-v24-night-390.png" : "tmp/p12a-general-v24-day.png",
     });
   }
   await check(false);
@@ -1008,25 +1013,67 @@ test("General follows local daylight across both boundaries, reload and manual o
   assert.equal(await night.isChecked(), true);
 });
 
-test("General shows v2.3.0 and previews and restores all four v1 exports", async (t) => {
+test("settings shortcuts navigate and close the drawer without stealing editing or IME keys", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 844 });
+  const menu = p.getByRole("button", { name: "打开菜单" });
+  for (const [keys, hash, name] of [
+    ["Meta+5", "#memory", "记忆管理"],
+    ["Control+9", "#user", "个人资料"],
+    ["Control+9", "#user", "个人资料"],
+  ]) {
+    await menu.click();
+    assert.equal(await menu.getAttribute("aria-expanded"), "true");
+    await p.keyboard.press(keys);
+    await p.getByRole("heading", { level: 1, name }).waitFor();
+    await p.getByRole("button", { name: "关闭菜单" }).waitFor({ state: "hidden" });
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.equal(new URL(p.url()).hash, hash);
+  }
+  await p.getByLabel("聊天昵称").press("Meta+5");
+  await p.getByLabel("生日月份").press("Control+8");
+  assert.equal(new URL(p.url()).hash, "#user");
+  await menu.focus();
+  const prevented = await p.evaluate(() => {
+    const press = (target, isComposing = false) => !target.dispatchEvent(new KeyboardEvent("keydown", {
+      bubbles: true, cancelable: true, key: "8", ctrlKey: true, isComposing,
+    }));
+    const results = [press(window, true)];
+    for (const tag of ["textarea", "div"]) {
+      const el = document.createElement(tag);
+      if (tag === "div") el.contentEditable = "true";
+      document.body.append(el);
+      el.focus();
+      results.push(press(el));
+      el.remove();
+    }
+    return [...results, press(window)];
+  });
+  assert.deepEqual(prevented, [false, false, false, true]);
+  await p.getByRole("heading", { level: 1, name: "通用设置" }).waitFor();
+});
+
+test("General shows v2.4.0, shortcut help and previews and restores all five v1 exports", async (t) => {
   const { p } = await studio(t);
   await p.clock.setFixedTime(new Date(2026, 11, 31, 21));
   await p.goto(origin + "/#gear");
-  await p.getByText("Aeri v2.3.0").waitFor();
-  await p.getByText("兼容 2.0.0 / 2.1.0 / 2.2.0 / 2.3.0 · JSON ≤ 10 MB", { exact: true }).waitFor();
-  assert.equal(await p.getByLabel("导出版本").locator("option:checked").textContent(), "当前版本 2.3.0");
+  await p.getByText("Aeri v2.4.0").waitFor();
+  await p.getByText("页面快捷键", { exact: true }).waitFor();
+  await p.getByText("兼容 2.0.0 / 2.1.0 / 2.2.0 / 2.3.0 / 2.4.0 · JSON ≤ 10 MB", { exact: true }).waitFor();
+  assert.equal(await p.getByLabel("导出版本").locator("option:checked").textContent(), "当前版本 2.4.0");
   const night = p.getByRole("switch", { name: "深色模式" });
   const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const picker = p.getByLabel("选择备份文件");
-  for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
-    const current = version === "2.3.0";
-    await auto.click();
+  for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
+    const current = version === "2.4.0";
+    const supportsAuto = current || version === "2.3.0";
+    if (!(await auto.isChecked())) await auto.click();
     await p.getByLabel("导出版本").selectOption(current ? "current" : version);
     const download = p.waitForEvent("download");
     await p.getByRole("button", { name: current ? "导出全部存档" : "导出兼容存档" }).click();
     const buffer = readFileSync(await (await download).path());
     assert.equal(JSON.parse(buffer).appVersion, version);
-    assert.equal(JSON.parse(buffer).data.aeri_preferences.state.autoDayNight, current ? true : undefined);
+    assert.equal(JSON.parse(buffer).data.aeri_preferences.state.autoDayNight, supportsAuto ? true : undefined);
     await night.click();
     await picker.setInputFiles({ name: "backup.json", mimeType: "application/json", buffer });
     await p.getByText("备份预览 · v" + version).waitFor();
@@ -1036,7 +1083,7 @@ test("General shows v2.3.0 and previews and restores all four v1 exports", async
     await p.getByRole("button", { name: "确认替换" }).click();
     await p.getByText(/存档已恢复/).waitFor();
     assert.equal(await night.isChecked(), true);
-    assert.equal(await auto.isChecked(), current);
+    assert.equal(await auto.isChecked(), supportsAuto);
   }
 });
 

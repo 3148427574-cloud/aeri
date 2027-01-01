@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { desktop } from "../../tauri/windows";
+import { pageKeys, shortcutPage } from "../../systems/release/shortcuts";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { ProfileImage } from "./Controls";
 import Appearance, { ResetAppearance } from "./Appearance";
@@ -26,9 +27,12 @@ const pages = {
   gear: ["通用设置", General],
   user: ["个人资料", Profile],
 } as const;
-type Page = keyof typeof pages;
-const names = Object.keys(pages) as Page[];
-const pageFor = (key: string) => names.find((page) => page === key) ?? "shirt";
+const pageFor = (key: string) => pageKeys.find((page) => page === key) ?? "shirt";
+
+function isEditable(element: EventTarget | null) {
+  return element instanceof HTMLElement &&
+    (element.matches("input, textarea, select") || element.isContentEditable);
+}
 
 export default function Studio() {
   const [page, setPage] = useState(() => pageFor(location.hash.slice(1)));
@@ -42,6 +46,18 @@ export default function Studio() {
       setPage(pageFor(location.hash.slice(1)));
       setOpen(false);
     };
+    const navigate = (event: KeyboardEvent) => {
+      const { key, metaKey, ctrlKey, altKey, shiftKey, isComposing } = event;
+      const target = shortcutPage({
+        key, metaKey, ctrlKey, altKey, shiftKey, isComposing,
+        editable: isEditable(event.target) || isEditable(document.activeElement),
+      });
+      if (!target) return;
+      event.preventDefault();
+      setOpen(false);
+      location.hash = "#" + target;
+    };
+    window.addEventListener("keydown", navigate);
     window.addEventListener("hashchange", update);
     // Navigation can finish while the lazy settings chunk is mounting.
     update();
@@ -51,6 +67,7 @@ export default function Studio() {
         location.hash = pageFor(payload);
       });
     return () => {
+      window.removeEventListener("keydown", navigate);
       window.removeEventListener("hashchange", update);
       if (remove) void remove.then((f) => f());
     };
@@ -70,7 +87,7 @@ export default function Studio() {
             Aeri
           </a>
           <nav aria-label="设置">
-            {names.map(
+            {pageKeys.map(
               (key) =>
                 key !== "user" && (
                   <a

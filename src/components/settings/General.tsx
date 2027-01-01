@@ -6,6 +6,7 @@ import { refreshArchive, storageDefaults } from "../../tauri/sync";
 import {
   backupVersions,
   exportBackup,
+  legacyVersions,
   maxBytes,
   parseBackup,
   restoreBackup,
@@ -89,6 +90,7 @@ export default function General() {
         <Row title="菜单栏托盘">切宠、抛玩具、环境轻音、专注、记喝水</Row>
         <Row title="移动桌宠">按住并拖动</Row>
         <Row title="打开设置">右击桌宠或点击齿轮</Row>
+        <Row title="页面快捷键">⌘ / Ctrl + 1–9 快速切换设置页</Row>
         <Row title="打开独立对话窗">悬停后点击聊天图标</Row>
         <Row title="保存偏好">除模型连接外，修改后自动保存到本机</Row>
       </Group>
@@ -100,6 +102,7 @@ const legacyHints = {
   "2.0.0": "不含自动昼夜、主人生日、环境音、交互音效、饰品、健康记录及桌宠显示偏好",
   "2.1.0": "不含自动昼夜、主人生日与环境轻音设置",
   "2.2.0": "不含自动昼夜与主人生日",
+  "2.3.0": "保留自动昼夜、主人生日与环境轻音设置",
 };
 
 function Archive() {
@@ -171,9 +174,9 @@ function Archive() {
         <select aria-label="导出版本" value={target} disabled={busy}
           onChange={(e) => setTarget(e.target.value as BackupTarget)}>
           <option value="current">当前版本 {appVersion}</option>
-          <option value="2.2.0">兼容 2.2.0</option>
-          <option value="2.1.0">兼容 2.1.0</option>
-          <option value="2.0.0">兼容 2.0.0</option>
+          {[...legacyVersions].reverse().map((version) => (
+            <option key={version} value={version}>兼容 {version}</option>
+          ))}
         </select>
       </Row>
       <Row
@@ -189,7 +192,7 @@ function Archive() {
         </button>
       </Row>
       <Row title="恢复存档" hint={
-        <>兼容 <span style={{ whiteSpace: "nowrap" }}>{backupVersions.join(" / ")}</span> · JSON ≤ 10 MB</>
+        <>兼容 {backupVersions.join(" / ")} · <span style={{ whiteSpace: "nowrap" }}>JSON ≤ 10 MB</span></>
       }>
         <input
           type="file"

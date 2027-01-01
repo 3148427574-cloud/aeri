@@ -78,14 +78,14 @@ function disk(birthday) {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
-  const target = version === "2.3.0" ? "current" : version;
+for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
+  const target = version === "2.4.0" ? "current" : version;
   test(version + " round trip projects only supported fields and importing old data clears birthday", () => {
     const source = disk("02-29"), dest = disk("12-31");
     const backup = parseBackup(exportBackup(source, "", target));
     assert.equal(backup.appVersion, version);
     assert.equal(source.profile().birthday, "02-29");
-    const expected = target === "current" ? source.profile() : { userName: "小满" };
+    const expected = version === "2.3.0" || version === "2.4.0" ? source.profile() : { userName: "小满" };
     assert.deepEqual(backup.data[key].state, expected);
     restoreBackup(dest, backup);
     assert.deepEqual(dest.profile(), expected);

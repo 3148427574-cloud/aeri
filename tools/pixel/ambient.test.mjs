@@ -191,10 +191,10 @@ function disk() {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
+for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
   test(version + " audio preview and restore, with or without an audio record", () => {
     const db = disk();
-    const backup = parseBackup(exportBackup(db, "", version === "2.3.0" ? "current" : version));
+    const backup = parseBackup(exportBackup(db, "", version === "2.4.0" ? "current" : version));
     assert.equal(backup.appVersion, version);
     const expected = version === "2.0.0" ? {} : version === "2.1.0" ? { sfxEnabled: true } : saved;
     assert.deepEqual(backup.data[key].state, expected);
@@ -202,7 +202,7 @@ for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
     restoreBackup(db, backup);
     assert.deepEqual(db.audio(), { ...ambientDefaults, ...expected, volume: .4 });
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.3.0");
+    assert.equal(upgraded.appVersion, "2.4.0");
     assert.deepEqual(upgraded.data[key].state, db.audio());
     delete backup.data[key];
     restoreBackup(db, backup);
