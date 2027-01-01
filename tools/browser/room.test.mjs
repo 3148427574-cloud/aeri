@@ -1059,6 +1059,24 @@ test("focus break fits the desktop and only explicit stretch or drink earns cred
   assert.deepEqual(await counts(), [1, 1]);
 });
 
+const archiveVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"];
+
+async function checkArchiveDefaults(p) {
+  const title = p.getByText(/^Aeri v2\.6\.0\b/);
+  const hint = p.getByText("兼容 " + archiveVersions.join(" / ") + " · JSON ≤ 10 MB", { exact: true });
+  const target = p.getByLabel("导出版本");
+  for (const item of [title, hint, target]) {
+    await item.waitFor();
+    assert.ok(await item.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+    }));
+  }
+  assert.equal(await target.locator("option:checked").textContent(), "当前版本 2.6.0");
+  assert.equal(await target.locator("option").count(), 7);
+  return target;
+}
+
 test("General follows local daylight across both boundaries, reload and manual overrides", async (t) => {
   const { p, room } = await studio(t);
   await p.clock.install({ time: new Date(2026, 11, 30, 18, 59) });
@@ -1074,6 +1092,7 @@ test("General follows local daylight across both boundaries, reload and manual o
     assert.equal(await night.isChecked(), dark);
     assert.equal(await auto.isChecked(), true);
     await p.setViewportSize(dark ? { width: 390, height: 1360 } : { width: 940, height: 1480 });
+    const target = await checkArchiveDefaults(p);
     assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
     for (const help of [p.getByText(/抛玩具.*轻音/), p.getByText("⌘ / Ctrl + 1–9 快速切换设置页")]) {
       assert.ok(await help.evaluate(el => {
@@ -1094,10 +1113,13 @@ test("General follows local daylight across both boundaries, reload and manual o
       animations: "disabled",
       path: dark ? "tmp/p14a-general-night-390.png" : "tmp/p14a-general-day.png",
     });
-    if (dark) {
-      const target = p.getByLabel("导出版本");
-      await target.selectOption("2.4.0");
-      await p.getByText("保留全部 v1 备份字段，与 2.5.0 完全互通", { exact: true }).waitFor();
+    if (process.env.AERI_P16A_SHOTS === "1") await p.screenshot({
+      animations: "disabled",
+      path: dark ? "tmp/p16a-general-night-390.png" : "tmp/p16a-general-day.png",
+    });
+    for (const version of ["2.5.0", "2.4.0"]) {
+      await target.selectOption(version);
+      await p.getByText("保留全部 v1 备份字段，与 2.6.0 完全互通", { exact: true }).waitFor();
       assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
       await target.selectOption("current");
     }
@@ -1174,22 +1196,18 @@ test("settings shortcuts navigate and close the drawer without stealing editing 
   await p.getByRole("heading", { level: 1, name: "通用设置" }).waitFor();
 });
 
-test("General defaults to v2.5.0, shows shortcut help and previews and restores all six v1 exports", async (t) => {
+test("General defaults to v2.6.0, shows shortcut help and previews and restores all seven v1 exports", async (t) => {
   const { p } = await studio(t);
   await p.clock.setFixedTime(new Date(2026, 11, 31, 21));
   await p.goto(origin + "/#gear");
-  await p.getByText(/^Aeri v2\.5\.0\b/).waitFor();
   await p.getByText("页面快捷键", { exact: true }).waitFor();
-  await p.getByText("兼容 2.0.0 / 2.1.0 / 2.2.0 / 2.3.0 / 2.4.0 / 2.5.0 · JSON ≤ 10 MB", { exact: true }).waitFor();
-  const target = p.getByLabel("导出版本");
-  assert.equal(await target.locator("option:checked").textContent(), "当前版本 2.5.0");
-  assert.equal(await target.locator("option").count(), 6);
+  const target = await checkArchiveDefaults(p);
   const night = p.getByRole("switch", { name: "深色模式" });
   const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const picker = p.getByLabel("选择备份文件");
-  for (const version of ["2.5.0", "2.4.0", "2.3.0", "2.2.0", "2.1.0", "2.0.0"]) {
-    const current = version === "2.5.0";
-    const supportsAuto = ["2.3.0", "2.4.0", "2.5.0"].includes(version);
+  for (const version of [...archiveVersions].reverse()) {
+    const current = version === "2.6.0";
+    const supportsAuto = !["2.0.0", "2.1.0", "2.2.0"].includes(version);
     if (!(await auto.isChecked())) await auto.click();
     if (!current) await target.selectOption(version);
     const download = p.waitForEvent("download");

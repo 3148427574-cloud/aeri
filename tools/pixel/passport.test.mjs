@@ -90,6 +90,9 @@ for (const version of backupVersions) {
     assert.deepEqual(backup.data[key].state, expected);
     restoreBackup(dest, backup);
     assert.deepEqual(dest.profile(), expected);
+    const upgraded = parseBackup(exportBackup(dest));
+    assert.equal(upgraded.appVersion, "2.6.0");
+    assert.deepEqual(upgraded.data[key].state, expected);
     assert.deepEqual(parseBackup(exportBackup(dest, "", target)).data, backup.data);
     const old = parseBackup(exportBackup(disk(), "", target));
     assert.ok(!("birthday" in old.data[key].state));
