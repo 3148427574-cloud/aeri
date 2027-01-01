@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pets } from "../../src/systems/animation/animations.ts";
 import { balance, earned, freshDecor } from "../../src/systems/companion/decor.ts";
-import { newGrowth } from "../../src/systems/companion/growth.ts";
+import { newGrowth, species } from "../../src/systems/companion/growth.ts";
+import { keepsakes } from "../../src/systems/companion/wishes.ts";
 import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
-  birthdayGreeting, buildFamilyPassport, cleanPassportOwner, isBirthday, isBirthdayToday,
+  birthdayGreeting, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
+  cleanPassportOwner, isBirthday, isBirthdayToday,
   passportCardSpec, passportFilename, readCelebratedYear,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
@@ -77,6 +79,60 @@ test("passport totals count distinct keepsakes but earn every copy, including fo
   const full = buildFamilyPassport({ ...input, activeAvatar: "custom" });
   assert.equal(full.totals.totalKeepsakes, 15);
   assert.ok(full.members.every((m) => !m.active && m.keepsakesCount === 3));
+});
+
+test("empty keepsake album keeps every name and hides placements until unlocked", () => {
+  const growths = Object.fromEntries(pets.map((pet) => [pet, newGrowth(pet)]));
+  const { groups, ...stats } = buildKeepsakeAlbum({ growths, activeAvatar: "custom" });
+  assert.deepEqual(stats, { collected: 0, total: 15, locked: 15, totalEarned: 0, completePets: 0 });
+  assert.deepEqual(groups.map((g) => g.pet), pets);
+  for (const group of groups) {
+    assert.equal(group.species, species[group.pet]);
+    assert.equal(group.active, false);
+    assert.equal(group.collected, 0);
+    assert.deepEqual(group.items, keepsakes[group.pet].map((name, index) => ({
+      index, name, count: 0, unlocked: false, slot: index, placementLabel: "完成今日心愿解锁",
+    })));
+  }
+  assert.deepEqual(filterKeepsakeAlbum(groups, "collected"), []);
+  assert.deepEqual(filterKeepsakeAlbum(groups, "locked"), groups);
+});
+
+test("keepsake album reads live journals, stored gifts, swapped slots and invalid layouts", () => {
+  const growths = {
+    puppy: { wish: { counts: [4, 1, 2] } },
+    cat: { data: { wish: { counts: [0, 3, 2] } }, error: false },
+  };
+  const layouts = { puppy: [2, -1, 0], cat: [2, 2, -1] };
+  const { groups, ...stats } = buildKeepsakeAlbum({ growths, layouts, activeAvatar: "cat" });
+  assert.deepEqual(stats, { collected: 5, total: 15, locked: 10, totalEarned: 12, completePets: 1 });
+  assert.deepEqual(groups.filter((g) => g.active).map((g) => g.pet), ["cat"]);
+  assert.deepEqual(groups.slice(0, 2).flatMap((g) => g.items.map((i) => [i.slot, i.placementLabel])),
+    [[2, "矮柜"], [-1, "已收起"], [0, "墙架"], [0, "完成今日心愿解锁"], [1, "垫旁"], [2, "矮柜"]]);
+  const summary = (filter) => filterKeepsakeAlbum(groups, filter)
+    .map((g) => [g.pet, g.collected, g.items.map((i) => i.index)]);
+  assert.deepEqual(summary("collected"), [["puppy", 3, [0, 1, 2]], ["cat", 2, [1, 2]]]);
+  assert.deepEqual(summary("locked"), [
+    ["cat", 2, [0]], ["bunny", 0, [0, 1, 2]], ["panda", 0, [0, 1, 2]], ["chick", 0, [0, 1, 2]],
+  ]);
+  assert.deepEqual(summary("all"), pets.map((pet, i) => [pet, [3, 2, 0, 0, 0][i], [0, 1, 2]]));
+});
+
+test("keepsake counts reject malformed values without losing valid neighbours", () => {
+  const values = [[-1, 1.5, 7], [NaN, Infinity, "4"], [Number.MAX_SAFE_INTEGER + 1, null], [2], undefined];
+  const growths = Object.fromEntries(pets.map((pet, i) => [pet, { wish: { counts: values[i] } }]));
+  const { groups, ...stats } = buildKeepsakeAlbum({ growths, activeAvatar: "puppy" });
+  assert.deepEqual(groups.map((g) => g.items.map((i) => i.count)),
+    [[0, 0, 7], [0, 0, 0], [0, 0, 0], [2, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(stats, { collected: 2, total: 15, locked: 13, totalEarned: 9, completePets: 0 });
+});
+
+test("full keepsake album counts repeat gifts without exceeding 15 distinct items", () => {
+  const growths = Object.fromEntries(pets.map((pet) => [pet, { wish: { counts: [1, 2, 3] } }]));
+  const { groups, ...stats } = buildKeepsakeAlbum({ growths, activeAvatar: "bunny" });
+  assert.deepEqual(stats, { collected: 15, total: 15, locked: 0, totalEarned: 30, completePets: 5 });
+  assert.deepEqual(filterKeepsakeAlbum(groups, "locked"), []);
+  assert.deepEqual(filterKeepsakeAlbum(groups, "collected"), groups);
 });
 
 const key = "aeri_user_profile";

@@ -2,6 +2,8 @@ import { pets, type Pet } from "../animation/animations.ts";
 import { dateLabel, redact } from "../markdown.ts";
 import { balance, familyEarnings, journalData, type Decor, type FamilyJournals } from "./decor.ts";
 import { personality, species, stages } from "./growth.ts";
+import { readLayout } from "./room.ts";
+import { keepsakes } from "./wishes.ts";
 
 export const passportCardSpec = { width: 960, height: 560 } as const;
 
@@ -84,4 +86,45 @@ export function buildFamilyPassport(input: PassportInput) {
     availableStars: balance(decor, familyEarnings(input)),
   };
   return { members, totals };
+}
+
+export type KeepsakeFilter = "all" | "collected" | "locked";
+export const placementLabels = { 0: "墙架", 1: "垫旁", 2: "矮柜", "-1": "已收起" } as const;
+const itemIndices = [0, 1, 2] as const;
+
+export function buildKeepsakeAlbum({ growths, layouts, activeAvatar }: {
+  growths: FamilyJournals["growths"];
+  layouts?: Partial<Record<Pet, unknown>>;
+  activeAvatar: string;
+}) {
+  let totalEarned = 0;
+  const groups = pets.map((pet) => {
+    const journal = growths[pet];
+    const counts = journal && journalData(journal)?.wish?.counts;
+    const layout = readLayout(layouts?.[pet]);
+    const items = itemIndices.map((index) => {
+      const value = Array.isArray(counts) ? counts[index] : 0;
+      const count = Number.isSafeInteger(value) && value > 0 ? value : 0;
+      totalEarned += count;
+      const unlocked = count > 0;
+      const slot = layout[index] as -1 | 0 | 1 | 2;
+      return {
+        index, name: keepsakes[pet][index], count, unlocked, slot,
+        placementLabel: unlocked ? placementLabels[slot] : "完成今日心愿解锁",
+      };
+    });
+    const collected = items.filter((item) => item.unlocked).length;
+    return { pet, species: species[pet], active: activeAvatar === pet, collected, items };
+  });
+  const total = groups.length * itemIndices.length;
+  const collected = groups.reduce((sum, group) => sum + group.collected, 0);
+  const completePets = groups.filter((group) => group.collected === itemIndices.length).length;
+  return { groups, collected, total, locked: total - collected, totalEarned, completePets };
+}
+
+export function filterKeepsakeAlbum(groups: ReturnType<typeof buildKeepsakeAlbum>["groups"], filter: KeepsakeFilter) {
+  if (filter === "all") return groups;
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.unlocked === (filter === "collected")) }))
+    .filter((group) => group.items.length > 0);
 }

@@ -1233,7 +1233,10 @@ test("quick jump filters settings, wraps selection and protects IME and backgrou
   assert.equal(await selected.locator("span").innerText(), "个人资料");
   await p.keyboard.press("ArrowDown");
   assert.equal(await selected.locator("span").innerText(), "外观装扮");
-  for (const [term, title] of [["暖星", "暖星账本与商店"], ["全家福", "五宠全家福护照与生日"]]) {
+  for (const [term, title] of [
+    ["暖星", "暖星账本与商店"], ["全家福", "五宠全家福护照与生日"],
+    ["纪念物图鉴", "五宠全家福护照与生日"], ["keepsake album collection", "五宠全家福护照与生日"],
+  ]) {
     await input.fill(term);
     assert.deepEqual(await options.locator("span").allTextContents(), [title]);
   }
@@ -3414,6 +3417,98 @@ test("postcard cancels late images on pet switch or collapse and handles failed 
   }
   await book.getByRole("button", { expanded: true }).click();
   assert.equal(await card.count(), 0);
+});
+
+async function openFamilyAlbum(p, counts, night) {
+  const entries = {
+    aeri_preferences: { version: 0, state: { night, layouts: { puppy: [2, 1, -1], cat: [1, 0, 2] } } },
+  };
+  for (const [i, pet] of pets.entries()) {
+    const g = newGrowth(pet);
+    g.wish = { ...dailyWish(pet, g, localDay()), counts: counts[i] };
+    entries["aeri_growth_v1_" + pet] = g;
+  }
+  await p.evaluate((data) => {
+    for (const [key, value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value));
+  }, entries);
+  await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+  await p.goto(origin + "/#user");
+  await p.reload();
+  const toggle = p.getByRole("button", { name: /全员像素纪念物图鉴/ });
+  const album = p.getByRole("region", { name: "全员像素纪念物图鉴" });
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await album.isVisible(), false);
+  const total = p.getByRole("button", { name: "像素纪念物", exact: true });
+  await (night ? total : toggle).click();
+  await album.waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await total.getAttribute("aria-expanded"), "true");
+  return { toggle, album };
+}
+
+test("family passport keepsake album filters by ownership, fits 390px night and switches pets for wishes", async (t) => {
+  const { p } = await studio(t);
+  const counts = [[3, 0, 1], [1, 2, 0], [2, 1, 1], [0, 0, 0], [0, 1, 0]];
+  for (const night of [false, true]) {
+    const { toggle, album } = await openFamilyAlbum(p, counts, night);
+    assert.equal(await p.locator("html[data-night=true]").count(), Number(night));
+    const progress = p.getByRole("progressbar", { name: "纪念物收集进度" });
+    assert.equal(await progress.getAttribute("aria-valuenow"), "8");
+    assert.equal(await progress.getAttribute("aria-valuemax"), "15");
+    assert.match(await toggle.innerText(), /已收集 8 \/ 15/);
+    await album.getByText("共获赠 12 次 · 1 / 5 只伙伴已集齐").waitFor();
+    const petGroup = (pet) => album.getByRole("group", { name: species[pet], exact: true });
+    for (const pet of pets) assert.equal(await petGroup(pet).locator("svg[width='32'][height='32']").count(), 3);
+    for (const [pet, name, label] of [
+      ["puppy", "飞盘", "矮柜"], ["puppy", "铃铛", "已收起"], ["cat", "毛线球", "垫旁"], ["cat", "小鱼干", "墙架"],
+    ]) await petGroup(pet).locator("[data-locked=false]").filter({ hasText: name }).getByText(label).waitFor();
+    await petGroup("puppy").getByRole("link", { name: /去完成今日心愿/ }).waitFor();
+    await petGroup("bunny").getByText("已集齐", { exact: true }).waitFor();
+    assert.equal(await album.locator("[data-locked=true]").filter({ hasText: "完成今日心愿解锁" }).count(), 7);
+    await album.locator("img").evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
+    await toggle.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    assert.deepEqual(await p.locator("main").evaluate((el) => [document.documentElement, el, ...el.querySelectorAll("*")]
+      .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth)
+      .map((node) => node.className)), []);
+    if (process.env.AERI_P23A_SHOTS === "1") await p.screenshot({
+      animations: "disabled",
+      path: night ? "tmp/p23a-keepsake-album-night-390.png" : "tmp/p23a-keepsake-album-day.png",
+    });
+    const filters = album.getByRole("group", { name: "纪念物筛选" });
+    for (const [label, collected, locked] of [["已收集 (8)", 8, 0], ["待收集 (7)", 0, 7], ["全部 (15)", 8, 7]]) {
+      const button = filters.getByRole("button", { name: label });
+      await button.click();
+      assert.equal(await button.getAttribute("aria-pressed"), "true");
+      assert.equal(await album.locator("[data-locked=false]").count(), collected);
+      assert.equal(await album.locator("[data-locked=true]").count(), locked);
+      assert.equal(await petGroup("panda").count(), Number(locked > 0));
+      assert.equal(await petGroup("bunny").count(), Number(collected > 0));
+    }
+    if (night) {
+      await petGroup("cat").getByRole("link", { name: /换它去许愿/ }).click();
+      await p.getByRole("group", { name: "今日小心愿" }).waitFor();
+      assert.equal(new URL(p.url()).hash, "#paw");
+      assert.equal(await p.evaluate(() => JSON.parse(localStorage.aeri_user_profile).state.petAvatar), "cat");
+    } else {
+      await toggle.click();
+      await album.waitFor({ state: "hidden" });
+    }
+  }
+});
+
+test("family passport keepsake album shows the first wish and full collection empty states", async (t) => {
+  const { p } = await studio(t);
+  const { album } = await openFamilyAlbum(p, pets.map(() => [0, 0, 0]), false);
+  await album.getByRole("button", { name: "已收集 (0)" }).click();
+  await album.getByText(/还没有收到像素纪念物/).waitFor();
+  await album.getByRole("link", { name: "前往互动行为" }).click();
+  await p.getByRole("group", { name: "今日小心愿" }).waitFor();
+  const full = await openFamilyAlbum(p, pets.map(() => [1, 1, 1]), true);
+  await full.toggle.getByText("全图鉴达成").waitFor();
+  assert.equal(await full.album.getByRole("link").count(), 0);
+  await full.album.getByRole("button", { name: "待收集 (0)" }).click();
+  await full.album.getByText("五只伙伴的 15 件像素纪念物已全部集齐！").waitFor();
 });
 
 test("family passport shares shop totals, switches the live pet and celebrates once across reloads", async (t) => {

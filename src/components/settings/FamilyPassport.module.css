@@ -174,3 +174,129 @@
   }
   .footer button[aria-pressed] { width: 100%; }
 }
+
+.albumTotal { position: relative; }
+.albumTotal button[aria-expanded] {
+  color: var(--deep);
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.albumTotal button::after { content: ""; position: absolute; inset: 0; }
+.albumTotal:hover dd { color: var(--deep); }
+
+.album {
+  --link: color-mix(in srgb, var(--deep) 65%, var(--ink));
+  margin-top: 14px;
+  padding: 0 16px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(var(--wash), transparent 110px);
+  font-size: 12px;
+}
+.album .albumToggle, .albumTools, .filters, .groupHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.album .albumToggle {
+  width: 100%;
+  padding: 13px 0 10px;
+  scroll-margin-top: 20px;
+}
+.albumToggle strong { font-size: 16px; }
+.albumToggle svg { color: var(--link); }
+.albumToggle svg:last-child { transform: rotate(90deg); }
+.albumToggle[aria-expanded=true] svg:last-child { transform: rotate(-90deg); }
+.albumToggle .badge, .groupHead > :last-child { margin-left: auto; }
+.badge, .complete {
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-weight: 650;
+  background: var(--wash);
+  color: var(--link);
+}
+.complete { background: #fff0cb; color: #804829; }
+:root[data-night=true] .complete { background: #50402e; color: #ffe1ad; }
+.progress {
+  height: 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--soft) 20%, transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 3px), transparent 0);
+  mask-size: calc(100% / 15) 100%;
+}
+.progress > div { height: 100%; background: var(--deep); }
+.albumTools {
+  justify-content: space-between;
+  margin: 14px 0 4px;
+  color: var(--soft);
+}
+.filters { gap: 4px; }
+.filters button[aria-pressed] {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  color: var(--ink);
+  background: var(--pale);
+  font-weight: 600;
+}
+.filters button[aria-pressed=true] { background: var(--link); color: var(--pale); }
+.filters button:hover { box-shadow: inset 0 0 0 1px var(--link); }
+.albumGroup { margin-top: 14px; }
+.groupHead { margin-bottom: 6px; }
+.groupHead strong { font-size: 14px; }
+.groupHead img { width: 26px; height: 26px; object-fit: contain; }
+.groupHead .badge { font-family: var(--font-round); }
+.album a[href] { color: var(--link); font-weight: 600; padding: 5px 0; }
+.album a:hover, .albumToggle:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.gift {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 12px;
+  background: var(--pale);
+}
+.gift svg { grid-row: span 2; image-rendering: pixelated; }
+.gift strong { color: var(--ink); font-size: 14px; }
+.gift strong span { color: var(--link); font: 600 13px var(--font-round); }
+.gift[data-locked=false] > span {
+  justify-self: start;
+  color: #17664e;
+  background: #dbf3e9;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+:root[data-night=true] .gift[data-locked=false] > span {
+  color: #97f1cf;
+  background: #204843;
+}
+.gift[data-locked=true] {
+  border: 1px dashed color-mix(in srgb, var(--soft) 45%, transparent);
+  background: transparent;
+  color: var(--soft);
+}
+.gift[data-locked=true] svg { filter: grayscale(1); opacity: .45; }
+.empty { text-align: center; padding: 24px 0 12px; font-size: 14px; }
+
+@media (max-width: 510px) {
+  .album { padding: 0 10px 10px; }
+  .album .albumToggle { gap: 5px; }
+  .albumToggle strong { font-size: 14px; }
+  .albumToggle .complete { order: 1; }
+  .badge { padding-inline: 6px; }
+  .filters { width: 100%; }
+  .filters button[aria-pressed] { padding-inline: 4px; flex: auto; min-height: 36px; }
+  .shelf { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .gift { grid-template-columns: auto minmax(0, 1fr) auto; padding: 6px 10px; }
+  .gift svg { grid-row: auto; }
+}

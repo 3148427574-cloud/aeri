@@ -1,20 +1,39 @@
+import { useRef, useState } from "react";
 import { useDecorStore, useFamilyJournals } from "../../stores/useDecorStore";
 import { useProfileStore } from "../../stores/useProfileStore";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 import { accessories } from "../../systems/companion/accessories";
-import { buildFamilyPassport } from "../../systems/companion/passport";
+import {
+  buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum, type KeepsakeFilter,
+} from "../../systems/companion/passport";
 import { keepsakes } from "../../systems/companion/wishes";
 import { avatars } from "../pet/avatars";
 import Keepsake from "../pet/Keepsake";
 import FamilyPortrait from "./FamilyPortrait";
+import Icon from "./Icon";
 import s from "./FamilyPassport.module.css";
 import studio from "./Studio.module.css";
 
+const albumId = "family-keepsake-album";
+const albumTitle = "全员像素纪念物图鉴";
+
 export default function FamilyPassport() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const { petAvatar, updateProfile } = useProfileStore();
   const decor = useDecorStore((state) => state.data);
   const journals = useFamilyJournals();
   const passport = buildFamilyPassport({ activeAvatar: petAvatar, ...journals, decor });
   const { members, totals } = passport;
+  const collected = totals.totalKeepsakes;
+  const total = members.length * 3;
+  function toggleAlbum() {
+    setOpen(!open);
+    if (!open) requestAnimationFrame(() => {
+      trigger.current?.focus({ preventScroll: true });
+      trigger.current?.scrollIntoView({ block: "start" });
+    });
+  }
   return (
     <section className={s.passport} aria-label="五宠陪伴总览">
       <div className={studio.sectionHead}>
@@ -24,7 +43,14 @@ export default function FamilyPassport() {
       <dl className={s.totals}>
         <div><dt>累计成长点</dt><dd>{totals.totalPoints}</dd></div>
         <div><dt>累计专注</dt><dd>{totals.totalFocusMinutes} <small>分钟</small></dd></div>
-        <div><dt>像素纪念物</dt><dd>{totals.totalKeepsakes} <small>/ 15</small></dd></div>
+        <div className={s.albumTotal}>
+          <dt>
+            <button type="button" aria-expanded={open} aria-controls={albumId} onClick={toggleAlbum}>
+              像素纪念物
+            </button>
+          </dt>
+          <dd>{collected} <small>/ {total}</small></dd>
+        </div>
         <div><dt>可用暖星</dt><dd>{totals.availableStars}</dd></div>
       </dl>
       <div className={s.family}>
@@ -62,6 +88,91 @@ export default function FamilyPassport() {
           </article>
         ))}
       </div>
+      <div className={s.album}>
+        <button
+          className={s.albumToggle}
+          ref={trigger}
+          type="button"
+          aria-expanded={open}
+          aria-controls={albumId}
+          onClick={toggleAlbum}
+        >
+          <Icon name="memory" size={19} />
+          <strong>{albumTitle}</strong>
+          <span className={s.badge}>已收集 {collected} / {total}</span>
+          {collected === total && <span className={s.complete}>全图鉴达成</span>}
+          <Icon name="right" size={16} />
+        </button>
+        <div
+          className={s.progress}
+          role="progressbar"
+          aria-label="纪念物收集进度"
+          aria-valuenow={collected}
+          aria-valuemax={total}
+        >
+          <div style={{ width: `${collected / total * 100}%` }} />
+        </div>
+        <section id={albumId} aria-label={albumTitle} hidden={!open}>
+          {open && <KeepsakeAlbum growths={journals.growths} />}
+        </section>
+      </div>
     </section>
+  );
+}
+
+function KeepsakeAlbum({ growths }: Pick<ReturnType<typeof useFamilyJournals>, "growths">) {
+  const [filter, setFilter] = useState<KeepsakeFilter>("all");
+  const { petAvatar, updateProfile } = useProfileStore();
+  const layouts = useSettingsStore((state) => state.layouts);
+  const album = buildKeepsakeAlbum({ growths, layouts, activeAvatar: petAvatar });
+  const groups = filterKeepsakeAlbum(album.groups, filter);
+  const filters = [
+    ["all", "全部", album.total],
+    ["collected", "已收集", album.collected],
+    ["locked", "待收集", album.locked],
+  ] as const;
+  return (
+    <>
+      <div className={s.albumTools}>
+        <span>共获赠 {album.totalEarned} 次 · {album.completePets} / {album.groups.length} 只伙伴已集齐</span>
+        <div className={s.filters} role="group" aria-label="纪念物筛选">
+          {filters.map(([key, label, count]) => (
+            <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {label} ({count})
+            </button>
+          ))}
+        </div>
+      </div>
+      {groups.map(({ pet, species, active, collected, items }) => (
+        <div key={pet} role="group" aria-label={species} className={s.albumGroup}>
+          <div className={s.groupHead}>
+            <img src={avatars.find((a) => a.id === pet)!.image} alt="" />
+            <strong>{species}</strong>
+            <span className={s.badge}>{collected}/3</span>
+            {collected === 3 ? <span className={s.complete}>已集齐</span> : (
+              <a href="#paw" onClick={() => !active && updateProfile({ petAvatar: pet })}>
+                {active ? "去完成今日心愿 →" : "换它去许愿 →"}
+              </a>
+            )}
+          </div>
+          <div className={s.shelf}>
+            {items.map(({ index, name, count, unlocked, placementLabel }) => (
+              <div key={index} className={s.gift} data-locked={!unlocked}>
+                <Keepsake pet={pet} index={index} size={32} />
+                <strong>{name} {unlocked && <span>×{count}</span>}</strong>
+                <span>{placementLabel}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {!groups.length && (
+        <div className={s.empty} role="status">
+          {filter === "collected" ? (
+            <>还没有收到像素纪念物，去「互动行为」完成今日小心愿就能点亮第一件啦。 <a href="#paw">前往互动行为</a></>
+          ) : "五只伙伴的 15 件像素纪念物已全部集齐！"}
+        </div>
+      )}
+    </>
   );
 }
