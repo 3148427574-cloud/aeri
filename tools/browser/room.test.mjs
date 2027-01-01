@@ -1059,10 +1059,10 @@ test("focus break fits the desktop and only explicit stretch or drink earns cred
   assert.deepEqual(await counts(), [1, 1]);
 });
 
-const archiveVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"];
+const archiveVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0"];
 
 async function checkArchiveDefaults(p) {
-  const title = p.getByText(/^Aeri v2\.7\.0\b/);
+  const title = p.getByText(/^Aeri v2\.8\.0\b/);
   const hint = p.getByText("兼容 " + archiveVersions.join(" / ") + " · JSON ≤ 10 MB", { exact: true });
   const target = p.getByLabel("导出版本");
   for (const item of [title, hint, target]) {
@@ -1072,8 +1072,8 @@ async function checkArchiveDefaults(p) {
       return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
     }));
   }
-  assert.equal(await target.locator("option:checked").textContent(), "当前版本 2.7.0");
-  assert.equal(await target.locator("option").count(), 8);
+  assert.equal(await target.locator("option:checked").textContent(), "当前版本 2.8.0");
+  assert.equal(await target.locator("option").count(), archiveVersions.length);
   return target;
 }
 
@@ -1121,9 +1121,13 @@ test("General follows local daylight across both boundaries, reload and manual o
       animations: "disabled",
       path: dark ? "tmp/p18a-general-night-390.png" : "tmp/p18a-general-day.png",
     });
-    for (const version of ["2.6.0", "2.5.0", "2.4.0"]) {
+    if (process.env.AERI_P20A_SHOTS === "1") await p.screenshot({
+      animations: "disabled",
+      path: dark ? "tmp/p20a-general-night-390.png" : "tmp/p20a-general-day.png",
+    });
+    for (const version of ["2.7.0", "2.6.0", "2.5.0", "2.4.0"]) {
       await target.selectOption(version);
-      await p.getByText("保留全部 v1 备份字段，与 2.7.0 完全互通", { exact: true }).waitFor();
+      await p.getByText("保留全部 v1 备份字段，与 2.8.0 完全互通", { exact: true }).waitFor();
       assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
       await target.selectOption("current");
     }
@@ -1200,7 +1204,7 @@ test("settings shortcuts navigate and close the drawer without stealing editing 
   await p.getByRole("heading", { level: 1, name: "通用设置" }).waitFor();
 });
 
-test("General defaults to v2.7.0, shows shortcut help and previews and restores all eight v1 exports", async (t) => {
+test("General defaults to v2.8.0, shows shortcut help and previews and restores all nine v1 exports", async (t) => {
   const { p } = await studio(t);
   await p.clock.setFixedTime(new Date(2026, 11, 31, 21));
   await p.goto(origin + "/#gear");
@@ -1210,7 +1214,7 @@ test("General defaults to v2.7.0, shows shortcut help and previews and restores 
   const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const picker = p.getByLabel("选择备份文件");
   for (const version of [...archiveVersions].reverse()) {
-    const current = version === "2.7.0";
+    const current = version === "2.8.0";
     const supportsAuto = !["2.0.0", "2.1.0", "2.2.0"].includes(version);
     if (!(await auto.isChecked())) await auto.click();
     if (!current) await target.selectOption(version);
