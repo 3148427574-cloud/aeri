@@ -3,8 +3,55 @@ import assert from "node:assert/strict";
 import {
   ambientDefaults, ambientLabels, createAmbient, resolveAmbientScene,
 } from "../../src/systems/audio/ambient.ts";
+import {
+  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot,
+} from "../../src/systems/audio/presets.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { appVersion } from "../../src/systems/release/version.ts";
+
+const customAudio = {
+  sfxEnabled: true, sfxVolume: .67, ambientMode: "rain", ambientFocusOnly: false,
+  ambientVolume: .51, ttsEnabled: false,
+};
+const unrelated = {
+  outputChannel: "pc", voiceURI: "local-voice", volume: .8, pitch: 1.2, rate: .95,
+  connected: true, isSpeaking: false,
+};
+const patches = {
+  cozy: { sfxEnabled: true, sfxVolume: .35, ambientMode: "off", ambientFocusOnly: false, ttsEnabled: true },
+  focus: { sfxEnabled: false, ambientMode: "auto", ambientFocusOnly: true, ambientVolume: .28, ttsEnabled: false },
+  silent: { sfxEnabled: false, ambientMode: "off", ttsEnabled: false },
+};
+
+for (const [id, expected] of Object.entries(patches)) {
+  test(`audio preset ${id} changes only its targets and restores exactly six preferences`, () => {
+    const original = Object.freeze({ ...customAudio, ...unrelated });
+    const snapshot = captureAudioSnapshot(original);
+    assert.deepEqual(snapshot, customAudio);
+    const patch = buildPresetPatch(id);
+    assert.deepEqual(patch, expected);
+    const applied = { ...original, ...patch };
+    assert.equal(activeAudioPreset(applied), id);
+    assert.deepEqual({ ...applied, ...snapshot }, original);
+    for (const key of ["sfxEnabled", "ttsEnabled"]) {
+      assert.equal(activeAudioPreset({ ...applied, [key]: !applied[key] }), null);
+    }
+    assert.equal(activeAudioPreset({ ...applied, ambientMode: "rain" }), null);
+  });
+}
+
+test("audio preset detection respects inclusive volume bounds and ignores inactive controls", () => {
+  assert.deepEqual(audioPresets.map(p => p.id), ["cozy", "focus", "silent"]);
+  assert.equal(activeAudioPreset(customAudio), null);
+  const cozy = { ...patches.cozy, ambientFocusOnly: true, ambientVolume: 1 };
+  const focus = { ...patches.focus, sfxVolume: 0 };
+  for (const sfxVolume of [.335, .365]) assert.equal(activeAudioPreset({ ...cozy, sfxVolume }), "cozy");
+  for (const sfxVolume of [.334, .366]) assert.equal(activeAudioPreset({ ...cozy, sfxVolume }), null);
+  for (const ambientVolume of [.265, .295]) assert.equal(activeAudioPreset({ ...focus, ambientVolume }), "focus");
+  for (const ambientVolume of [.264, .296]) assert.equal(activeAudioPreset({ ...focus, ambientVolume }), null);
+  assert.equal(activeAudioPreset({ ...focus, ambientFocusOnly: false }), null);
+  assert.equal(activeAudioPreset({ ...focus, ...patches.silent, ambientVolume: 1 }), "silent");
+});
 
 test("ambient scene matrix covers 48 mode, season and daylight combinations", () => {
   const scenes = {

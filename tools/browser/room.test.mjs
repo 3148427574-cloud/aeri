@@ -2098,6 +2098,169 @@ async function checkAmbientLayout(control) {
   }));
 }
 
+test("audio presets sync six controls, persist, stop previews and undo to custom preferences", async (t) => {
+  const { p } = await studio(t);
+  const custom = {
+    sfxEnabled: true, sfxVolume: .64, ambientMode: "rain", ambientFocusOnly: false,
+    ambientVolume: .43, ttsEnabled: true,
+  };
+  const voice = { outputChannel: "pc", voiceURI: "test-voice", volume: .72, pitch: 1.1, rate: .86 };
+  await p.evaluate(async state => {
+    const { useAudioStore } = await import("/src/stores/useAudioStore.ts");
+    useAudioStore.setState(state);
+  }, { ...custom, ...voice });
+  await p.goto(origin + "/#sound");
+  await p.reload();
+  const group = p.getByRole("group", { name: "声音情景" });
+  const select = name => group.getByRole("button", { name, exact: true }).click();
+  const undo = p.getByRole("button", { name: "撤销情景" });
+  async function check(name, expected) {
+    await group.waitFor();
+    assert.deepEqual(await group.locator('[aria-pressed=true] strong').allTextContents(), name ? [name] : []);
+    assert.deepEqual({
+      sfxEnabled: await p.getByRole("switch", { name: "开启交互音效" }).isChecked(),
+      sfxVolume: Number(await p.getByLabel("音效音量").inputValue()) / 100,
+      ambientMode: await p.getByLabel("声景", { exact: true }).inputValue(),
+      ambientFocusOnly: await p.getByRole("switch", { name: "仅专注陪伴时播放" }).isChecked(),
+      ambientVolume: Number(await p.getByLabel("环境音量").inputValue()) / 100,
+      ttsEnabled: await p.getByRole("switch", { name: "朗读回复" }).isChecked(),
+    }, expected);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_audio_settings).state),
+      { ...expected, ...voice });
+  }
+  await check(null, custom);
+  await observeAmbient(p);
+  await p.getByRole("button", { name: "试听环境轻音" }).click();
+  await beds(p, 1);
+  // Hold a PC utterance open without depending on an installed system voice.
+  await p.evaluate(() => {
+    speechSynthesis.speak = () => { window.reading = true; };
+    speechSynthesis.cancel = () => { window.reading = false; };
+  });
+  await p.getByRole("button", { name: "试听", exact: true }).click();
+  assert.equal(await p.evaluate(() => window.reading), true);
+  const focus = { ...custom, sfxEnabled: false, ambientMode: "auto", ambientFocusOnly: true,
+    ambientVolume: .28, ttsEnabled: false };
+  await select("专注沉浸");
+  await check("专注沉浸", focus);
+  assert.equal(await p.evaluate(() => window.reading), false);
+  await p.getByRole("button", { name: "试听环境轻音" }).waitFor();
+  await beds(p, 0);
+  await select("专注沉浸");
+  await undo.click();
+  await p.getByText("已恢复原声音设置").waitFor();
+  await check(null, custom);
+  assert.equal(await undo.count(), 0);
+  await select("专注沉浸");
+  await select("夜间免打扰");
+  const silent = { ...focus, ambientMode: "off" };
+  await check("夜间免打扰", silent);
+  await select("温柔陪伴");
+  const cozy = { ...custom, sfxVolume: .35, ambientMode: "off", ambientVolume: .28 };
+  await check("温柔陪伴", cozy);
+  await undo.click();
+  await check("夜间免打扰", silent);
+  await select("温柔陪伴");
+  await p.reload();
+  await check("温柔陪伴", cozy);
+  assert.equal(await undo.count(), 0);
+});
+
+test("audio preset undo expires at six seconds, on manual changes or leaving Voice", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: now });
+  await p.goto(origin + "/#sound");
+  await p.reload();
+  await p.clock.pauseAt(now + 10000);
+  const button = name => p.getByRole("button", { name, exact: true });
+  const undo = button("撤销情景");
+  await button("温柔陪伴").click();
+  assert.equal(await undo.count(), 0);
+  await button("专注沉浸").click();
+  await p.clock.fastForward(3000);
+  await button("夜间免打扰").click();
+  await p.clock.fastForward(5999);
+  await button("夜间免打扰").click();
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  await p.getByLabel("输出设备").selectOption("pc");
+  for (const [name, edit] of [
+    ["专注沉浸", () => p.getByLabel("音效音量").press("End")],
+    ["温柔陪伴", () => p.getByLabel("声景", { exact: true }).selectOption("hearth")],
+    ["夜间免打扰", () => p.getByRole("switch", { name: "朗读回复" }).click()],
+    ["专注沉浸", () => p.getByLabel("语速").press("Home")],
+  ]) {
+    await button(name).click();
+    await undo.waitFor();
+    await edit();
+    await undo.waitFor({ state: "detached" });
+  }
+  await button("温柔陪伴").click();
+  await undo.waitFor();
+  await p.goto(origin + "/#gear");
+  await p.getByRole("heading", { name: "通用设置" }).waitFor();
+  await p.goto(origin + "/#sound");
+  await button("温柔陪伴").waitFor();
+  assert.equal(await undo.count(), 0);
+});
+
+test("audio presets fit desktop day and 390px night with readable text and selection", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#sound");
+  const group = p.getByRole("group", { name: "声音情景" });
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 1040 } : { width: 1200, height: 920 });
+    if (night) {
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+      await p.locator("html[data-night=true]").waitFor();
+    }
+    const name = night ? "夜间免打扰" : "专注沉浸";
+    await group.getByRole("button", { name }).click();
+    await p.getByText(`已切换为「${name}」`).waitFor();
+    await p.getByRole("button", { name: "撤销情景" }).waitFor();
+    await p.mouse.move(0, 0);
+    const metrics = await group.evaluate(async el => {
+      const main = el.closest("main");
+      await Promise.all(main.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})));
+      const overflow = [document.documentElement, main, ...main.querySelectorAll("*")].filter(node =>
+        node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.outerHTML.slice(0, 90));
+      const cards = [...el.querySelectorAll("button")];
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      function luminance(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
+          .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+        return .2126 * r + .7152 * g + .0722 * b;
+      }
+      function contrast(node) {
+        const bg = luminance(getComputedStyle(node.closest("button")).backgroundColor);
+        const fg = luminance(getComputedStyle(node)[node.matches("i") ? "backgroundColor" : "color"]);
+        return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+      }
+      return {
+        overflow, rows: new Set(cards.map(card => card.offsetTop)).size,
+        widths: cards.map(card => card.offsetWidth),
+        text: Math.min(...Array.from(el.querySelectorAll("strong, small"), contrast)),
+        badge: contrast(el.querySelector("[aria-pressed=true] i")),
+      };
+    });
+    assert.deepEqual(metrics.overflow, []);
+    assert.equal(metrics.rows, night ? 3 : 1);
+    assert.equal(metrics.widths.length, 3);
+    assert.ok(Math.max(...metrics.widths) - Math.min(...metrics.widths) <= 1);
+    assert.ok(metrics.text >= 4.5 && metrics.badge >= 3, JSON.stringify(metrics));
+    if (process.env.AERI_P19A_SHOTS) await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p19a-voice-night-390.png" : "tmp/p19a-voice-day.png",
+    });
+  }
+});
+
 test("ambient preview follows summer daylight, stops on demand or after four seconds and persists", async (t) => {
   const { p } = await studio(t);
   await p.evaluate(() => localStorage.setItem("aeri_decor_v1",

@@ -1,9 +1,13 @@
 import { ambientLabels, type AmbientMode } from "../../systems/audio/ambient";
+import {
+  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, type AudioSnapshot,
+} from "../../systems/audio/presets";
 import { requestAmbientPreview } from "../../tauri/companion";
 import { previewMs } from "../../tauri/ambient";
 import { desktop } from "../../tauri/windows";
 import { useSeasonSound } from "./useSeasonSound";
 import { useEffect, useState } from "react";
+import { shallow } from "zustand/shallow";
 import { playSfx, useAudioStore } from "../../stores/useAudioStore";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { usePetStore } from "../../stores/usePetStore";
@@ -13,10 +17,49 @@ import { Group, Row, Slider, Toggle } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
 
+const presetIcons = { cozy: "heart", focus: "cloud", silent: "moon" } as const;
+type Notice = { message: string; snapshot?: AudioSnapshot; expires: number };
+
 export default function Voice() {
   const audio = useAudioStore();
   const seasonal = useSeasonSound();
   const [preview, setPreview] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  const active = activeAudioPreset(audio);
+  useEffect(() => {
+    if (!notice) return;
+    const clear = () => setNotice(undefined);
+    const timer = window.setTimeout(clear, notice.expires - Date.now());
+    // Include edits from other windows, but allow speech playback to start or finish.
+    const unsubscribe = useAudioStore.subscribe(({ isSpeaking: _now, ...next }, { isSpeaking: _was, ...prev }) => {
+      if (!shallow(next, prev)) clear();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [notice]);
+
+  function apply(patch: Partial<AudioSnapshot>) {
+    setPreview(false);
+    // Publish one coherent set of preferences to storage and the ambient player.
+    useAudioStore.setState(patch);
+    if (patch.ttsEnabled === false) audio.stop();
+  }
+
+  function selectPreset({ id, title }: typeof audioPresets[number]) {
+    if (active === id) return;
+    const snapshot = captureAudioSnapshot(audio);
+    apply(buildPresetPatch(id));
+    setNotice({ message: `已切换为「${title}」`, snapshot, expires: Date.now() + 6000 });
+  }
+
+  function undo() {
+    if (!notice?.snapshot || Date.now() >= notice.expires) return setNotice(undefined);
+    apply(notice.snapshot);
+    setNotice({ message: "已恢复原声音设置", expires: Date.now() + 3000 });
+  }
+
   const sleeping = usePetStore((p) => p.currentState === "SLEEPING" || p.currentClipName === "sleep");
   const muted = sleeping || audio.ambientMode === "off" || !audio.ambientVolume;
   useEffect(() => {
@@ -43,6 +86,32 @@ export default function Voice() {
   const available = pc ? Boolean(window.speechSynthesis) : connected;
   return (
     <>
+      <Group title="声音情景" action={
+        <div className={s.presetAction}>
+          <span role="status">{notice?.message}</span>
+          {notice?.snapshot && (
+            <button type="button" className={s.secondary} onClick={undo}>
+              <Icon name="reset" size={16} />
+              撤销情景
+            </button>
+          )}
+        </div>
+      }>
+        <div className={s.presets} role="group" aria-label="声音情景">
+          {audioPresets.map((preset) => (
+            <button key={preset.id} type="button" aria-pressed={active === preset.id}
+              aria-label={preset.title} aria-describedby={`preset-${preset.id}`}
+              onClick={() => selectPreset(preset)}>
+              <strong>
+                <Icon name={presetIcons[preset.id]} size={18} />
+                {preset.title}
+                {active === preset.id && <i><Icon name="check" size={14} /></i>}
+              </strong>
+              <small id={`preset-${preset.id}`}>{preset.description}</small>
+            </button>
+          ))}
+        </div>
+      </Group>
       <Group
         title="交互音效"
         action={
