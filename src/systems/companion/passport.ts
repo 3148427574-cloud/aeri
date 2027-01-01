@@ -1,6 +1,25 @@
 import { pets, type Pet } from "../animation/animations.ts";
+import { dateLabel, redact } from "../markdown.ts";
 import { balance, familyEarnings, journalData, type Decor, type FamilyJournals } from "./decor.ts";
 import { personality, species, stages } from "./growth.ts";
+
+export const passportCardSpec = { width: 960, height: 560 } as const;
+
+export function passportFilename(now = new Date()): string {
+  return `aeri-family-${dateLabel(now)}.png`;
+}
+
+export function cleanPassportOwner(userName: string, apiKey = ""): string {
+  const clean = redact(userName, apiKey.trim())
+    .replace(/(?:[a-z]:)?[\\/]+(?:users|home)[\\/].*/gi, "【已隐藏】")
+    .replace(/(?:bearer\b|sk[-_])\s*\S*/gi, "【已隐藏】")
+    .replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = Array.from(clean);
+  if (!chars.length) return "主人";
+  return chars.length > 14 ? chars.slice(0, 13).join("") + "…" : chars.join("");
+}
 
 export const birthdayDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 

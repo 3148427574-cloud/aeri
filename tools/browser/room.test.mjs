@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { hydrationTip, rollJournal, validJournal, week } from "../../src/systems/water/journal.ts";
 import { createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
@@ -3606,4 +3606,33 @@ test("hardware comfort dashboard previews six sensor cards cleanly without enabl
   if (process.env.AERI_P17B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p17b-hardware-night-390.png" });
   await p.getByRole("button", { name: "退出示例" }).click();
   assert.equal(await list.getByText("23.5 °C").count(), 0);
+});
+
+test("family passport exports a 960x560 five-pet portrait PNG offline and fits 390px dark mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 960, height: 900 });
+  await p.getByRole("link", { name: /个人资料/ }).click();
+  await p.getByRole("heading", { name: "五宠陪伴总览" }).waitFor();
+  const btn = p.getByRole("button", { name: "保存全家福" });
+  const waiting = p.waitForEvent("download");
+  await btn.click();
+  const file = await waiting;
+  assert.match(file.suggestedFilename(), /^aeri-family-\d{4}-\d{2}-\d{2}\.png$/);
+  const png = PNG.sync.read(readFileSync(await file.path()));
+  assert.equal(png.width, 960);
+  assert.equal(png.height, 560);
+  if (process.env.AERI_P17C_SHOTS) {
+    writeFileSync("tmp/p17c-family-card-day.png", readFileSync(await file.path()));
+  }
+  await p.getByText("已保存全家福").waitFor();
+  await p.evaluate(() => localStorage.setItem("aeri_preferences", JSON.stringify({ state: { night: true }, version: 0 })));
+  await p.reload();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.setViewportSize({ width: 390, height: 900 });
+  await p.getByRole("heading", { name: "五宠陪伴总览" }).waitFor();
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  assert.equal(overflow, false);
+  if (process.env.AERI_P17C_SHOTS) {
+    await p.screenshot({ animations: "disabled", path: "tmp/p17c-passport-night-390.png" });
+  }
 });

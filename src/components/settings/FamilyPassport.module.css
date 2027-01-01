@@ -30,6 +30,26 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.portraitAction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.savedHint {
+  font-size: 12px;
+  color: #157756;
+}
+.errorHint {
+  font-size: 12px;
+  color: #c24256;
+}
+:root[data-night=true] .savedHint {
+  color: #7ee3bf;
+}
+:root[data-night=true] .errorHint {
+  color: #ff9ead;
+}
 .totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

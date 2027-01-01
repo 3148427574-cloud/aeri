@@ -5,6 +5,7 @@ import { buildFamilyPassport } from "../../systems/companion/passport";
 import { keepsakes } from "../../systems/companion/wishes";
 import { avatars } from "../pet/avatars";
 import Keepsake from "../pet/Keepsake";
+import FamilyPortrait from "./FamilyPortrait";
 import s from "./FamilyPassport.module.css";
 import studio from "./Studio.module.css";
 
@@ -12,11 +13,13 @@ export default function FamilyPassport() {
   const { petAvatar, updateProfile } = useProfileStore();
   const decor = useDecorStore((state) => state.data);
   const journals = useFamilyJournals();
-  const { members, totals } = buildFamilyPassport({ activeAvatar: petAvatar, ...journals, decor });
+  const passport = buildFamilyPassport({ activeAvatar: petAvatar, ...journals, decor });
+  const { members, totals } = passport;
   return (
     <section className={s.passport} aria-label="五宠陪伴总览">
       <div className={studio.sectionHead}>
         <h2>五宠陪伴总览</h2>
+        <FamilyPortrait data={passport} />
       </div>
       <dl className={s.totals}>
         <div><dt>累计成长点</dt><dd>{totals.totalPoints}</dd></div>

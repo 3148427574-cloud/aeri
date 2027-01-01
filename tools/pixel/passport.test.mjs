@@ -5,7 +5,8 @@ import { balance, earned, freshDecor } from "../../src/systems/companion/decor.t
 import { newGrowth } from "../../src/systems/companion/growth.ts";
 import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
-  birthdayGreeting, buildFamilyPassport, isBirthday, isBirthdayToday, readCelebratedYear,
+  birthdayGreeting, buildFamilyPassport, cleanPassportOwner, isBirthday, isBirthdayToday,
+  passportCardSpec, passportFilename, readCelebratedYear,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { appVersion } from "../../src/systems/release/version.ts";
@@ -37,6 +38,17 @@ test("birthday papers have five voices and short printable names, and parse only
   assert.equal(readCelebratedYear("2027"), 2027);
   for (const raw of [null, "", "0", "-2027", " 2027", "2027.5", "2027x", "2e03", "99999"])
     assert.equal(readCelebratedYear(raw), null);
+});
+
+test("family portrait filename and owner redaction stay deterministic and secret-free", () => {
+  assert.equal(passportFilename(new Date(2026, 0, 5, 8, 30)), "aeri-family-2026-01-05.png");
+  assert.equal(passportCardSpec.width, 960);
+  assert.equal(passportCardSpec.height, 560);
+  assert.equal(cleanPassportOwner("   "), "主人");
+  assert.equal(cleanPassportOwner("一二三四五六七八九十十一十二十三"), "一二三四五六七八九十十一十…");
+  const safe = cleanPassportOwner("小雨 sk-secret-123 /Users/alice/docs", "myKey999");
+  assert.doesNotMatch(safe, /sk-secret|alice|myKey999/);
+  assert.equal(cleanPassportOwner("myKey999", "myKey999"), "【已隐藏】");
 });
 
 test("passport totals count distinct keepsakes but earn every copy, including focus, water and purchases", () => {
