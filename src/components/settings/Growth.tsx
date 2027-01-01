@@ -1,8 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { usePresenceStore } from "../../stores/usePresenceStore";
-import type { Entry } from "../../systems/companion/presence";
-import { keepsakes } from "../../systems/companion/wishes";
+import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
+import type { Diary, Entry } from "../../systems/companion/presence";
+import {
+  exportGrowthJournal,
+  formatMomentLine,
+  journalFilename,
+  recentMoments,
+} from "../../systems/companion/journalExport";
 import type { Pet } from "../../systems/animation/animations";
 import { useGrowthStore } from "../../stores/useGrowthStore";
 import {
@@ -14,6 +20,7 @@ import {
   stages,
   thresholds,
   traits,
+  type Growth as GrowthData,
   type Moment,
 } from "../../systems/companion/growth";
 import { noteText } from "../../systems/companion/notes";
@@ -62,30 +69,64 @@ function time(at: number) {
     hour12: false,
   });
 }
-const phrases = {
-  pat: "你摸了摸我的头。",
-  play: "我们一起玩了一会儿。",
-  sleep: "你守着我睡了个好觉。",
-  wake: "你叫醒了我，我伸了个懒腰。",
-  chat: "我们聊了会儿天。",
-};
 function line(m: Moment | Entry, pet: Pet) {
-  const text =
-    m.kind === "focus"
-      ? (m.complete ? "一起专注了 " : "一起安静待了 ") + m.minutes + " 分钟。"
-      : m.kind === "invite"
-        ? "你回应了我的「" + keepsakes[pet][m.item] + "」邀请。"
-        : m.kind === "return"
-          ? "隔了 " + m.days + " 天，我们又见面啦。"
-          : m.kind === "water"
-            ? "今天喝满 " + m.cups + " 杯水啦。"
-            : m.kind === "stretch"
-              ? "今天一起伸了个懒腰，松松肩。"
-              : phrases[m.kind];
   return (
     <>
       <time dateTime={new Date(m.at).toISOString()}>{time(m.at)}</time>
-      {text}
+      {formatMomentLine(m, pet)}
+    </>
+  );
+}
+
+function JournalDownload({ pet, growth, diary }: { pet: Pet; growth: GrowthData; diary?: Diary }) {
+  const keyStatus = useKeyStatus((state) => state.status);
+  const [result, setResult] = useState<"idle" | "saved" | "failed">("idle");
+  const blocked = keyStatus === "loading" || keyStatus === "failed";
+  const saved = result === "saved";
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setResult("idle"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  function download() {
+    if (blocked || saved) return;
+    try {
+      const { petName, userName } = useProfileStore.getState();
+      const { apiKey } = useConnectionStore.getState().config;
+      const exportedAt = new Date();
+      const content = exportGrowthJournal({ pet, petName, userName, growth, diary, apiKey, exportedAt });
+      const link = document.createElement("a");
+      link.download = journalFilename(pet, exportedAt);
+      const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+      try {
+        link.href = url;
+        link.click();
+        setResult("saved");
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setResult("failed");
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className={s.download} title="导出当前伙伴的成长手账 (Markdown)"
+        disabled={blocked || saved} onClick={download}>
+        <Icon name="download" size={16} /> 导出手账
+      </button>
+      {keyStatus === "loading" ? (
+        <span role="status">正在读取钥匙串，请稍后导出。</span>
+      ) : keyStatus === "failed" ? (
+        <span role="alert">无法读取钥匙串，恢复访问后再导出手账。</span>
+      ) : result === "failed" ? (
+        <span role="alert">这次没能导出手账，请再试一次。</span>
+      ) : saved && (
+        <span role="status"><Icon name="check" size={15} /> 已导出手账</span>
+      )}
     </>
   );
 }
@@ -98,7 +139,7 @@ export default function Growth() {
   const g = slot?.data;
   const presence = usePresenceStore((s) => pet && s.diaries[pet]);
   const diary = presence?.data;
-  const recent = [...(g?.recent ?? []), ...(diary?.entries ?? [])].sort((a, b) => b.at - a.at);
+  const recent = recentMoments(g, diary);
   const { rank, seed, trait, title } = pet && g ? personality(pet, g) : { rank: 0 };
   const target = thresholds[rank + 1];
   return (
@@ -198,6 +239,7 @@ export default function Growth() {
               <div className={s.prints}>
                 <Postcard pet={pet} growth={g} diary={diary} />
                 <Fortune pet={pet} />
+                <JournalDownload key={pet} pet={pet} growth={g} diary={diary} />
               </div>
               {!!g.notes?.length && (
                 <>

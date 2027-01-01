@@ -2352,6 +2352,153 @@ test("desk tasks send a happy clip to the desktop without interrupting focus or 
   assert.deepEqual(await p.evaluate(() => window.chimes), [523, 659, 784]);
 });
 
+async function openGrowthJournal(t) {
+  const { p } = await studio(t);
+  const now = new Date(2027, 0, 1, 12);
+  await p.clock.install({ time: now });
+  const storage = {};
+  for (const pet of ["puppy", "cat"]) {
+    let g = newGrowth(pet);
+    const puppy = pet === "puppy";
+    const minutes = puppy ? 25 : 15;
+    for (const [i, kind] of (puppy ? ["pat", "play", "sleep", "wake", "pat", "chat"] : ["play"]).entries())
+      g = grow(g, kind, +now - (6 - i) * 3600000);
+    g.wish = { ...dailyWish(pet, g, localDay(+now)), counts: puppy ? [2, 1, 1] : [1, 0, 0], completedAt: +now };
+    storage["aeri_growth_v1_" + pet] = g;
+    storage["aeri_presence_v1_" + pet] = {
+      sessions: 1, minutes, entries: [{ kind: "focus", at: +now, minutes, complete: true }], signals: [],
+    };
+  }
+  await p.evaluate((entries) => {
+    for (const [key, data] of Object.entries(entries)) localStorage.setItem(key, JSON.stringify(data));
+  }, storage);
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const book = p.getByRole("region", { name: "成长手账" });
+  const download = book.getByRole("button", { name: "导出手账" });
+  const saved = book.getByRole("status").filter({ hasText: "已导出手账" });
+  assert.equal(await download.count(), 0);
+  await book.getByText("翻看手账").click();
+  return { p, book, download, saved };
+}
+
+test("growth journal downloads follow the selected pet and redact both profile names", async (t) => {
+  const { p, book, download, saved } = await openGrowthJournal(t);
+  await p.evaluate(async () => {
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+    useConnectionStore.setState(({ config }) => ({ config: { ...config, apiKey: "onlyForJournal" } }));
+    useProfileStore.getState().updateProfile({
+      petName: "糯米 onlyForJournal\n# [链接](https://leak.invalid)", userName: "小林 Bearer abc123 sk-other /Users/alice/notes",
+    });
+  });
+  async function exportPet(pet) {
+    const waiting = p.waitForEvent("download");
+    await download.click();
+    const file = await waiting;
+    assert.equal(file.suggestedFilename(), `aeri-journal-${pet}-2027-01-01.md`);
+    const md = readFileSync(await file.path(), "utf8");
+    assert.ok(md.startsWith("# 糯米 【已隐藏】") && md.includes(`（${species[pet]}）· 成长手账`));
+    assert.match(md, /陪伴对象：小林 【已隐藏】/);
+    assert.doesNotMatch(md, /onlyForJournal|Bearer|abc123|sk-other|Users|alice|leak|\[链接\]|\n# /);
+    await saved.waitFor();
+    assert.equal(await download.isDisabled(), true);
+    return md;
+  }
+  const puppy = await exportPet("puppy");
+  assert.match(puppy, /专注：1 次 · 25 分钟.*飞盘：已收藏 ×2.*尾巴比我先跟你打招呼了.*一起专注了 25 分钟/s);
+  assert.doesNotMatch(puppy, /橘子猫|毛线球|15 分钟|这里挺暖/);
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  assert.equal(await saved.count(), 0);
+  assert.equal(await download.isEnabled(), true);
+  const cat = await exportPet("cat");
+  assert.match(cat, /专注：1 次 · 15 分钟.*毛线球：已收藏 ×1.*这里挺暖.*一起专注了 15 分钟/s);
+  assert.doesNotMatch(cat, /小边牧|飞盘|25 分钟|尾巴|你摸了摸/);
+  await p.clock.fastForward(3100);
+  await saved.waitFor({ state: "hidden" });
+  assert.equal(await download.isEnabled(), true);
+});
+
+test("growth journal tools fit day and narrow night paper and confirm a successful download", async (t) => {
+  const { p, book, download, saved } = await openGrowthJournal(t);
+  async function layout(width, height, file) {
+    await p.setViewportSize({ width, height });
+    await book.evaluate(el => {
+      el.scrollIntoView({ block: "start" });
+      el.closest("main").scrollBy(0, -16);
+    });
+    assert.ok(await book.evaluate(el => [el.closest("main"), el, ...el.querySelectorAll("*")].every(
+      node => !node.clientWidth || node.scrollWidth <= node.clientWidth + 1)));
+    const buttons = await download.evaluate(el => Array.from(el.parentElement.querySelectorAll(":scope > button"), b => {
+      const { left, right, top, bottom, height } = b.getBoundingClientRect();
+      return { text: b.textContent.trim(), left, right, top, bottom, height };
+    }));
+    assert.deepEqual(buttons.map(b => b.text), ["生成陪伴明信片", "抽一支今日小签", "导出手账"]);
+    assert.ok(buttons.every(b => b.left >= 0 && b.right <= width && b.top > 0 && b.bottom <= height && b.height === 34));
+    assert.equal(buttons[1].top, buttons[0].top);
+    assert.ok(buttons[0].right < buttons[1].left);
+    if (width === 390) {
+      assert.ok(buttons[2].top > buttons[1].bottom);
+      assert.equal(buttons[2].left, buttons[0].left);
+      assert.equal(buttons[2].right, buttons[1].right);
+    } else {
+      assert.equal(buttons[2].top, buttons[1].top);
+      assert.ok(buttons[1].right < buttons[2].left);
+      assert.ok(await saved.isVisible());
+    }
+    if (process.env.AERI_P15C_SHOTS)
+      await p.screenshot({ animations: "disabled", path: "tmp/p15c-journal-" + file + ".png" });
+  }
+  await p.setViewportSize({ width: 1120, height: 960 });
+  const waiting = p.waitForEvent("download");
+  await download.click();
+  await waiting;
+  await saved.waitFor();
+  await layout(1120, 960, "day");
+  await p.clock.fastForward(3100);
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await layout(390, 900, "night-390");
+});
+
+test("growth journal guards Keychain access and revokes the URL after a blocked download", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const book = p.getByRole("region", { name: "成长手账" });
+  await book.getByText("翻看手账").click();
+  const download = book.getByRole("button", { name: "导出手账" });
+  for (const status of ["loading", "failed"]) {
+    await p.evaluate(async status => {
+      const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+      useKeyStatus.setState({ status });
+    }, status);
+    await book.getByRole(status === "loading" ? "status" : "alert").filter({ hasText: "钥匙串" }).waitFor();
+    assert.equal(await download.isDisabled(), true);
+  }
+  await p.evaluate(async () => {
+    const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+    useKeyStatus.setState({ status: "secure" });
+    const revoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = url => {
+      if (url === window.failedUrl) window.released = true;
+      revoke(url);
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      window.failedUrl = this.href;
+      throw Error("download blocked");
+    };
+  });
+  await download.click();
+  await book.getByRole("alert").filter({ hasText: "没能导出手账" }).waitFor();
+  await p.waitForFunction(() => window.released);
+  assert.equal(await download.isEnabled(), true);
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  assert.equal(await book.getByRole("alert").count(), 0);
+});
+
 test("daily fortune draws once, survives reload and changes only the speaker on the night page", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1030, height: 950 });

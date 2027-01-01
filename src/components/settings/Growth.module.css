@@ -163,6 +163,35 @@
 .prints > section {
   width: 100%;
 }
+.prints .download,
+.prints > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+  min-height: 34px;
+  color: var(--coffee);
+  font-size: 13px;
+  font-weight: 550;
+}
+.prints .download {
+  padding: 5px 12px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--seam) 45%, var(--paper));
+}
+.prints .download:hover:enabled {
+  background: var(--seam);
+}
+.prints button.download:disabled {
+  opacity: 1;
+  background: transparent;
+  border-style: dashed;
+}
+.prints > span[role="alert"] {
+  color: var(--ink);
+}
 .traits {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -256,6 +285,20 @@
   }
   .entries {
     padding: 14px;
+  }
+  .prints {
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .book .prints > button,
+  .book .prints > span {
+    margin-top: 0;
+    flex-grow: 1;
+    justify-content: center;
+  }
+  .book .prints > button {
+    padding-inline: 8px;
+    white-space: nowrap;
   }
 }
 :root[data-night="true"] .name b {
