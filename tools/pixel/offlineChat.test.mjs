@@ -4,6 +4,9 @@ import { actions, pets } from "../../src/systems/animation/animations.ts";
 import {
   chatStarters, formatChatMarkdown, generateOfflineReply, isOfflineChatMode,
 } from "../../src/systems/ai/offlineChat.ts";
+import {
+  filterChatMessages, normalizeQuery, splitHighlight,
+} from "../../src/systems/ai/chatSearch.ts";
 
 test("only cloud without a nonblank key uses offline chat", () => {
   for (const apiKey of [undefined, "", " \t\n ", "  configured  "]) {
@@ -102,4 +105,35 @@ test("Markdown excludes metadata, endpoints, pasted credentials and unsafe filen
   assert.equal(result.filename, "aeri-chat-custom-20261231.md");
   assert.match(result.content, /你好/);
   assert.doesNotMatch(result.content, /outside|metadata|internal|apiKey|secret|sk-|abc123|https?|example|127\.0/i);
+});
+
+test("chat search normalizes whitespace and filters case-insensitively without mutating order", () => {
+  const msgs = [
+    { content: "早上好呀，Aeri！" },
+    { content: "陪我专注 25 分钟吧" },
+    { content: "今天喝满 8 杯水，AERI 太棒了" },
+  ];
+  assert.equal(normalizeQuery("  Hello   World \t "), "hello world");
+  assert.deepEqual(filterChatMessages(msgs, "   "), msgs);
+  assert.deepEqual(
+    filterChatMessages(msgs, "  aeri ").map((m) => m.content),
+    ["早上好呀，Aeri！", "今天喝满 8 杯水，AERI 太棒了"],
+  );
+  assert.deepEqual(filterChatMessages(msgs, "不存在"), []);
+});
+
+test("splitHighlight segments multiple case-insensitive hits safely without raw HTML", () => {
+  assert.deepEqual(splitHighlight("Aeri 和 aeri 一起玩", "AERI"), [
+    { text: "Aeri", hit: true },
+    { text: " 和 ", hit: false },
+    { text: "aeri", hit: true },
+    { text: " 一起玩", hit: false },
+  ]);
+  assert.deepEqual(splitHighlight("<script>aeri</script>", "aeri"), [
+    { text: "<script>", hit: false },
+    { text: "aeri", hit: true },
+    { text: "</script>", hit: false },
+  ]);
+  assert.deepEqual(splitHighlight("纯文本", "   "), [{ text: "纯文本", hit: false }]);
+  assert.deepEqual(splitHighlight("", "aeri"), []);
 });

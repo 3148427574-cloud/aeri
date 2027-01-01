@@ -4,11 +4,12 @@ import { personas } from "../../systems/ai/personas";
 import { relationshipLabel } from "../../systems/ai/relationship";
 import { sendMotion } from "../../tauri/motion";
 import ConfirmButton from "../ConfirmButton";
-import { useMemo, useEffect, useRef, useState } from "react";
+import { Fragment, useMemo, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { chatMode, useChatStore } from "../../stores/useChatStore";
 import { activeTarget } from "../../systems/ai/connection";
+import { filterChatMessages, normalizeQuery, splitHighlight } from "../../systems/ai/chatSearch";
 import { chatStarters, formatChatMarkdown, isExportableMessage } from "../../systems/ai/offlineChat";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useAudioStore } from "../../stores/useAudioStore";
@@ -60,13 +61,48 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   const greeting = pet ? personas[pet].greet(petName) : userName + "你好，我是 " + petName + "。想聊点什么？";
   const image = useAvatar();
   const [text, setText] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string>();
   const feed = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const hardware = outputChannel === "hardware";
+  const activeQuery = searchOpen ? normalizeQuery(query) : "";
+  const visibleMessages = useMemo(
+    () => (activeQuery ? filterChatMessages(messages, activeQuery) : messages),
+    [messages, activeQuery],
+  );
 
   useEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [messages, currentReply]);
+    setSearchOpen(false);
+    setQuery("");
+    setTopicsOpen(false);
+    setCopiedId(undefined);
+  }, [petAvatar]);
+
+  useEffect(() => {
+    if (!messages.length) {
+      setSearchOpen(false);
+      setQuery("");
+      setTopicsOpen(false);
+    }
+  }, [messages.length]);
+
+  useEffect(() => {
+    if (!copiedId) return;
+    const timer = window.setTimeout(() => setCopiedId(undefined), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedId]);
+
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!activeQuery && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [messages, currentReply, activeQuery]);
 
   useEffect(() => {
     if (compact) return;
@@ -93,8 +129,22 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     if (!message.trim() || isStreaming || blocked) return;
     void sendMessage(message);
     if (message === text) setText("");
+    setTopicsOpen(false);
+    if (searchOpen) {
+      setSearchOpen(false);
+      setQuery("");
+    }
     if (desktop && !compact) void emitTo("main", "aeri-pet-sync");
     input.current?.focus();
+  }
+
+  async function copyMessage(id: string, content: string) {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
+    } catch {
+      setCopiedId(undefined);
+    }
   }
 
   function download() {
@@ -118,7 +168,30 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
       className={s.chat}
       data-compact={compact}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) close();
+        if (e.nativeEvent.isComposing) return;
+        if (!compact && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
+          if (messages.length) {
+            e.preventDefault();
+            setSearchOpen(true);
+            searchInput.current?.focus();
+          }
+          return;
+        }
+        if (e.key === "Escape") {
+          if (searchOpen) {
+            e.preventDefault();
+            setSearchOpen(false);
+            setQuery("");
+            input.current?.focus();
+            return;
+          }
+          if (topicsOpen) {
+            e.preventDefault();
+            setTopicsOpen(false);
+            return;
+          }
+          close();
+        }
       }}
       onClick={(e) => e.stopPropagation()}
     >
@@ -178,14 +251,73 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           >
             试听
           </button>
+          <button
+            type="button"
+            title="搜索聊天记录 (⌘/Ctrl+F)"
+            aria-label="搜索聊天记录"
+            aria-pressed={searchOpen}
+            disabled={!messages.length}
+            onClick={() => {
+              if (searchOpen) {
+                setSearchOpen(false);
+                setQuery("");
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+          >
+            <Icon name="search" size={14} />
+          </button>
+          <button
+            type="button"
+            title="快捷话题"
+            aria-pressed={topicsOpen}
+            disabled={!messages.length || blocked || isStreaming}
+            onClick={() => setTopicsOpen((v) => !v)}
+          >
+            话题
+          </button>
+        </div>
+      )}
+      {!compact && searchOpen && (
+        <div className={s.searchBar} role="search" aria-label="搜索聊天记录">
+          <Icon name="search" size={14} />
+          <input
+            ref={searchInput}
+            type="search"
+            aria-label="搜索聊天记录"
+            placeholder="搜索当前伙伴的聊天…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {activeQuery && (
+            <span className={s.searchCount} role="status">
+              {visibleMessages.length ? `${visibleMessages.length}/${messages.length}` : "无匹配"}
+            </span>
+          )}
+          <button
+            type="button"
+            title="关闭搜索"
+            aria-label="关闭搜索"
+            onClick={() => {
+              setSearchOpen(false);
+              setQuery("");
+              input.current?.focus();
+            }}
+          >
+            <Icon name="close" size={14} />
+          </button>
         </div>
       )}
       <div className={s.feed} ref={feed} role="log">
-        {messages.map((msg, i) => {
+        {visibleMessages.map((msg, i) => {
           const mine = msg.role === "user";
-          const showTime = msg.timestamp && (!i || msg.timestamp - (messages[i - 1].timestamp || 0) > 180000);
+          const showTime =
+            msg.timestamp && (!i || msg.timestamp - (visibleMessages[i - 1].timestamp || 0) > 180000);
+          const key = msg.id ?? String(i);
+          const parts = activeQuery ? splitHighlight(msg.content, activeQuery) : null;
           return (
-            <div key={msg.id ?? i}>
+            <div key={key}>
               {showTime && msg.timestamp && <time>{timeLabel(msg.timestamp)}</time>}
               <div className={s.message} data-mine={mine}>
                 {!mine && (
@@ -193,7 +325,37 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
                     <img src={image} alt={petName} />
                   </span>
                 )}
-                <p title={msg.timestamp ? timeLabel(msg.timestamp) : undefined}>{msg.content}</p>
+                {mine && !compact && (
+                  <button
+                    type="button"
+                    className={s.copyBtn}
+                    data-copied={copiedId === key}
+                    aria-label={copiedId === key ? "已复制消息" : "复制消息"}
+                    title={copiedId === key ? "已复制" : "复制消息"}
+                    onClick={() => void copyMessage(key, msg.content)}
+                  >
+                    <Icon name={copiedId === key ? "check" : "copy"} size={13} />
+                  </button>
+                )}
+                <p title={msg.timestamp ? timeLabel(msg.timestamp) : undefined}>
+                  {parts
+                    ? parts.map((part, idx) =>
+                        part.hit ? <mark key={idx}>{part.text}</mark> : <Fragment key={idx}>{part.text}</Fragment>,
+                      )
+                    : msg.content}
+                </p>
+                {!mine && !compact && (
+                  <button
+                    type="button"
+                    className={s.copyBtn}
+                    data-copied={copiedId === key}
+                    aria-label={copiedId === key ? "已复制消息" : "复制消息"}
+                    title={copiedId === key ? "已复制" : "复制消息"}
+                    onClick={() => void copyMessage(key, msg.content)}
+                  >
+                    <Icon name={copiedId === key ? "check" : "copy"} size={13} />
+                  </button>
+                )}
                 {mine && (
                   <span title={userName}>
                     {/^(data:image\/|https?:)/.test(avatar) ? (
@@ -207,6 +369,14 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             </div>
           );
         })}
+        {activeQuery && !visibleMessages.length && (
+          <div className={s.searchEmpty} role="status">
+            <div>未找到包含「{query.trim()}」的聊天记录</div>
+            <button type="button" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>
+              清空搜索
+            </button>
+          </div>
+        )}
         {!messages.length && !isStreaming && (
           <>
             <div className={s.message}>
@@ -243,6 +413,15 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           </button>
         )}
       </div>
+      {!compact && topicsOpen && messages.length > 0 && (
+        <div className={s.topicDrawer} role="group" aria-label="快捷话题">
+          {chatStarters(pet).map((topic) => (
+            <button key={topic} type="button" disabled={blocked || isStreaming} onClick={() => send(topic)}>
+              {topic}
+            </button>
+          ))}
+        </div>
+      )}
       <form onSubmit={(e) => {
         e.preventDefault();
         send();

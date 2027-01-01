@@ -2907,20 +2907,22 @@ test("birthday rolls over at midnight and waits through sleep and chat before sp
   assert.equal(await year(), "2027");
 });
 
-async function chatWindow(t) {
+async function chatWindow(t, extra = {}) {
   const growth = newGrowth("puppy");
   growth.wish = { ...dailyWish("puppy", growth, localDay()), activity: "chat" };
+  const defaults = {
+    aeri_growth_v1_puppy: JSON.stringify(growth),
+    aeri_chat_store: JSON.stringify({ version: 0, state: { messages: [
+      { id: "cat_1", avatar: "cat", role: "assistant", content: "橘猫的秘密", timestamp: Date.now() },
+    ] } }),
+  };
+  const localStorage = Object.entries({ ...defaults, ...extra }).map(([name, value]) => ({ name, value }));
   const context = await browser.newContext({
     viewport: { width: 390, height: 520 },
     serviceWorkers: "block",
     storageState: {
       cookies: [],
-      origins: [{ origin, localStorage: [
-        { name: "aeri_growth_v1_puppy", value: JSON.stringify(growth) },
-        { name: "aeri_chat_store", value: JSON.stringify({ version: 0, state: { messages: [
-          { id: "cat_1", avatar: "cat", role: "assistant", content: "橘猫的秘密", timestamp: Date.now() },
-        ] } }) },
-      ] }],
+      origins: [{ origin, localStorage }],
     },
   });
   const errors = [], external = [];
@@ -3499,4 +3501,80 @@ test("AI connection ignores late cloud replies and checks local models in narrow
   await button("本地模型（隐私离线）").click();
   await button("复制诊断").click();
   await p.getByText(/无法复制诊断/).waitFor();
+});
+
+test("standalone chat supports history search, highlight, Escape-first close and message copy", async (t) => {
+  const now = Date.now();
+  const p = await chatWindow(t, {
+    aeri_chat_store: JSON.stringify({
+      state: {
+        messages: [
+          { id: "m1", avatar: "puppy", role: "user", content: "陪我专注 25 分钟", timestamp: now - 300000 },
+          { id: "m2", avatar: "puppy", role: "assistant", content: "冲呀！先专注 25 分钟，我来站岗。", timestamp: now - 299000 },
+          { id: "m3", avatar: "puppy", role: "user", content: "碰杯喝水吧", timestamp: now - 60000 },
+          { id: "m4", avatar: "puppy", role: "assistant", content: "水杯拿稳，碰个杯！咕嘟一口再出发。", timestamp: now - 59000 },
+          { id: "m5", avatar: "cat", role: "assistant", content: "橘猫专属喝水记录", timestamp: now - 50000 },
+        ],
+      },
+      version: 0,
+    }),
+  });
+  await p.setViewportSize({ width: 360, height: 500 });
+  await p.evaluate(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copied.push(text); } },
+    });
+  });
+  const searchBtn = p.getByRole("button", { name: "搜索聊天记录" });
+  await searchBtn.click();
+  const searchInput = p.getByRole("searchbox", { name: "搜索聊天记录" });
+  await searchInput.fill("喝水");
+  await p.getByText("1/4", { exact: true }).waitFor();
+  assert.equal(await p.locator("[role=log] mark").textContent(), "喝水");
+  assert.equal(await p.getByText("橘猫专属喝水记录").count(), 0);
+  await p.locator("[role=log] button[aria-label='复制消息']").first().click();
+  await p.locator("[role=log] button[aria-label='已复制消息']").first().waitFor();
+  assert.deepEqual(await p.evaluate(() => window.__copied), ["碰杯喝水吧"]);
+  if (process.env.AERI_P17A_SHOTS) await p.screenshot({ path: "tmp/p17a-chat-search-day.png" });
+  await searchInput.fill("不存在的关键词");
+  await p.getByText(/未找到包含「不存在的关键词」的聊天记录/).waitFor();
+  await p.getByRole("button", { name: "清空搜索" }).click();
+  assert.equal(await p.locator("[role=log] p").count(), 4);
+  await p.keyboard.press("Escape");
+  assert.equal(await searchInput.count(), 0);
+  assert.equal(await p.getByRole("log").count(), 1);
+  await chatWidths(p);
+});
+
+test("standalone chat opens anytime five-pet topics drawer and fits 314px dark mode", async (t) => {
+  const now = Date.now();
+  const p = await chatWindow(t, {
+    aeri_preferences: JSON.stringify({ state: { night: true }, version: 0 }),
+    aeri_chat_store: JSON.stringify({
+      state: {
+        messages: [
+          { id: "m1", avatar: "puppy", role: "user", content: "今天好累", timestamp: now - 120000 },
+          { id: "m2", avatar: "puppy", role: "assistant", content: "先放下手里的活儿吧，我陪你去窗边透口气！", timestamp: now - 119000 },
+        ],
+      },
+      version: 0,
+    }),
+  });
+  await p.setViewportSize({ width: 360, height: 500 });
+  await p.locator("html[data-night=true]").waitFor();
+  const topicBtn = p.getByRole("button", { name: "话题" });
+  await topicBtn.click();
+  const drawer = p.getByRole("group", { name: "快捷话题" });
+  assert.equal(await drawer.getByRole("button").count(), 3);
+  if (process.env.AERI_P17A_SHOTS) await p.screenshot({ path: "tmp/p17a-chat-topics-night.png" });
+  await p.setViewportSize({ width: 314, height: 420 });
+  const overflow = await p.evaluate(() => [...document.querySelectorAll(
+    "header, header small, header + div, [role=log], [role=group], form, button, [role=log] p",
+  )].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.outerHTML.slice(0, 100)));
+  assert.deepEqual(overflow, [], "chat overflow at 314px");
+  await drawer.getByRole("button").first().click();
+  assert.equal(await drawer.count(), 0);
+  await p.waitForFunction(() => document.querySelectorAll("[role=log] p").length === 4);
 });
