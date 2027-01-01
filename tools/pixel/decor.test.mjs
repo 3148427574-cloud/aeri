@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { pets } from "../../src/systems/animation/animations.ts";
+import { accessories, accessoryIds } from "../../src/systems/companion/accessories.ts";
 import { newGrowth } from "../../src/systems/companion/growth.ts";
 import { emptyDiary, recordEntry, pastBonus } from "../../src/systems/companion/presence.ts";
 import {
@@ -13,6 +14,7 @@ import {
   catalog,
   cozyLayout,
   earned,
+  familyEarnings,
   festival,
   freshDecor,
   furnitureTrip,
@@ -21,6 +23,7 @@ import {
   nearest,
   resolveSeason,
   safePlacement,
+  starLedger,
   validDecor,
 } from "../../src/systems/companion/decor.ts";
 const date = (month, day = 1) => new Date(2028, month - 1, day);
@@ -42,6 +45,68 @@ test("warm stars are derived without changing growth and survive diary truncatio
   assert.equal(earned(g, d), 62);
   assert.equal(old.entries.length, 2);
 });
+function journals() {
+  return {
+    growths: Object.fromEntries(pets.map((pet) => [pet, newGrowth(pet)])),
+    diaries: Object.fromEntries(pets.map((pet) => [pet, emptyDiary()])),
+    waterBonus: 0,
+  };
+}
+
+function checkLedger(data, family) {
+  const ledger = starLedger(data, family);
+  const total = familyEarnings(family);
+  assert.equal(ledger.totalEarned, 20 + total);
+  assert.equal(ledger.totalEarned, ledger.welcome + ledger.growth + ledger.wishes + ledger.presence + ledger.water);
+  assert.equal(ledger.totalSpent, ledger.furnitureSpent + ledger.accessorySpent);
+  assert.equal(ledger.available, balance(data, total));
+  return ledger;
+}
+
+test("star ledger reconciles shared purchases, raw journals and live snapshots", () => {
+  const family = journals();
+  family.growths.puppy.points = 7;
+  family.growths.cat = { data: { ...newGrowth("cat"), points: 4, wish: { counts: [1, 0, 2] } }, error: false };
+  family.diaries.puppy = { data: { ...emptyDiary(), bonus: 30 }, error: false };
+  family.diaries.cat.entries = [{ kind: "return", days: 3, at: 1 }];
+  family.waterBonus = 6;
+  const data = { ...freshDecor(), owned: ["frame", "books"], accessories: ["red_scarf", "clover"] };
+  const before = structuredClone({ data, family });
+  assert.deepEqual(checkLedger(data, family), {
+    welcome: 20, growth: 22, wishes: 24, presence: 42, water: 6, totalEarned: 114,
+    furnitureSpent: 26, accessorySpent: 30, totalSpent: 56, available: 58,
+    furnitureOwned: 2, furnitureTotal: 15, accessoryOwned: 2, accessoryTotal: 5,
+  });
+  assert.deepEqual({ data, family }, before);
+});
+
+test("either failed journal excludes all of that pet's stars but keeps other pets and water", () => {
+  const family = journals();
+  for (const pet of ["puppy", "cat", "bunny"]) {
+    family.growths[pet].points = 5;
+    family.growths[pet].wish = { counts: [0, 1, 1] };
+    family.diaries[pet].bonus = 12;
+  }
+  family.growths.puppy = { data: family.growths.puppy, error: true };
+  family.diaries.cat = { data: family.diaries.cat, error: true };
+  family.waterBonus = 6;
+  const ledger = checkLedger(freshDecor(), family);
+  assert.deepEqual([ledger.growth, ledger.wishes, ledger.presence, ledger.available], [10, 16, 12, 64]);
+});
+
+test("star ledger handles empty, exactly spent and fully collected rooms with a zero floor", () => {
+  const family = journals();
+  const empty = checkLedger(freshDecor(), family);
+  assert.deepEqual([empty.furnitureOwned, empty.accessoryOwned, empty.totalSpent, empty.available], [0, 0, 0, 20]);
+  assert.equal(checkLedger({ ...freshDecor(), owned: ["music"] }, family).available, 0);
+  const full = checkLedger({ ...freshDecor(), owned: items, accessories: accessoryIds }, family);
+  assert.equal(full.furnitureOwned, full.furnitureTotal);
+  assert.equal(full.accessoryOwned, full.accessoryTotal);
+  assert.equal(full.furnitureSpent, items.reduce((n, id) => n + catalog[id].price, 0));
+  assert.equal(full.accessorySpent, accessoryIds.reduce((n, id) => n + accessories[id].price, 0));
+  assert.equal(full.available, 0);
+});
+
 test("single purchase, enough stars, correct species and holiday only", () => {
   const start = freshDecor(),
     pay = (id) => buy(start, id, 0, "puppy", date(3));

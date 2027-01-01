@@ -1335,6 +1335,107 @@ test("earn, redeem, drag, store and revisit furniture across pets without changi
   }
 });
 
+test("warm star ledger reconciles shared collections live and fits day and narrow lamp light", async (t) => {
+  const { p, room } = await studio(t);
+  const now = new Date(2027, 0, 1, 12).getTime();
+  await p.clock.install({ time: now });
+  await p.setViewportSize({ width: 1080, height: 900 });
+  const storage = {
+    aeri_decor_v1: {
+      owned: ["rug", "puppy", "books", "tea", "vine", "cat", "music"],
+      accessories: ["red_scarf", "sakura_clip"],
+      layouts: { puppy: {
+        rug: { x: 164, y: 128 }, puppy: { x: 268, y: 116 }, books: { x: 48, y: 116 },
+        tea: { x: 108, y: 104 }, vine: { x: 296, y: 48 }, music: { x: 232, y: 104 },
+      } },
+      season: "auto", festive: true,
+    },
+    aeri_water_v1: { ...rollJournal(undefined, now), bonus: 12 },
+    aeri_presence_v1_puppy: {
+      sessions: 1, minutes: 25, signals: [],
+      entries: [{ kind: "focus", complete: true, minutes: 25, at: now }],
+    },
+    aeri_presence_v1_cat: {
+      sessions: 0, minutes: 0, signals: [], entries: [{ kind: "return", days: 3, at: now }],
+    },
+  };
+  for (const [i, pet] of pets.entries()) {
+    const g = newGrowth(pet);
+    g.points = [12, 8, 5, 4, 2][i];
+    g.wish = { ...dailyWish(pet, g, localDay(now)), counts: [1, 1, 0] };
+    storage["aeri_growth_v1_" + pet] = g;
+  }
+  await p.evaluate((entries) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, JSON.stringify(value));
+  }, storage);
+  await p.reload();
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const trigger = button("暖星账本明细");
+  const workshop = p.getByRole("region", { name: "小屋装修" });
+  const card = workshop.getByRole("region", { name: "暖星账本" });
+  async function checkLedger(owned, spent, available) {
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+    assert.equal(await trigger.textContent(), available + " 暖星");
+    assert.deepEqual(await card.locator("dt").allTextContents(),
+      ["初次入住", "成长互动", "达成心愿", "专注重逢", "喝水达标", "已兑换"]);
+    assert.deepEqual(await card.locator("dd").allTextContents(), ["+20", "+62", "+80", "+22", "+12", "-" + spent]);
+    assert.equal(await card.locator("p").first().textContent(),
+      "累计获得 196 · 已兑换 " + spent + " · 可用 " + available);
+    assert.equal(await card.getByText(/再攒 8 颗暖星/).count(), Number(available < 12));
+    for (const [name, count, total] of [["家具收藏", owned, 15], ["配饰收藏", 2, 5]]) {
+      const bar = card.getByRole("progressbar", { name });
+      assert.equal(await bar.getAttribute("aria-valuenow"), String(count));
+      assert.equal(await bar.getAttribute("aria-valuemax"), String(total));
+      assert.equal(await bar.locator("..").locator("b").textContent(), count + " / " + total);
+      const fraction = await bar.evaluate((el) => el.firstElementChild.offsetWidth / el.offsetWidth);
+      assert.ok(Math.abs(fraction - count / total) < 0.01, name);
+    }
+  }
+  async function checkLayout(shot, columns) {
+    await p.mouse.move(0, 0);
+    await p.getByRole("heading", { name: "外观装扮" }).evaluate((el) => el.closest("main").scrollTop = 0);
+    await p.locator("img").evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+    const rows = await card.locator("dl > div").evaluateAll((nodes) => new Set(nodes.map((el) => el.offsetTop)).size);
+    assert.equal(rows, 6 / columns);
+    const overflow = await workshop.evaluate((el) => [el, ...el.querySelectorAll("*")]
+      .filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || (node.clientWidth && node.scrollWidth > node.clientWidth);
+      }).map((node) => node.outerHTML.slice(0, 100)));
+    assert.deepEqual(overflow, []);
+    assert.ok((await room.boundingBox()).y >= 0);
+    const box = await card.boundingBox();
+    assert.ok(box.y + box.height <= p.viewportSize().height);
+    if (process.env.AERI_P19B_SHOTS === "1") {
+      await p.screenshot({ animations: "disabled", path: "tmp/p19b-ledger-" + shot + ".png" });
+    }
+  }
+
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await trigger.click();
+  await checkLedger(7, 174, 22);
+  await checkLayout("day", 3);
+  await button("橘子猫").click();
+  await checkLedger(7, 174, 22);
+  await button("小边牧").click();
+  await button("布置小屋").click();
+  await p.keyboard.press("Escape");
+  await card.waitFor({ state: "hidden" });
+  await button("商店").click();
+  await trigger.click();
+  await button("兑换暮色小画，12暖星").click();
+  await checkLedger(8, 186, 10);
+  await button("完成布置").click();
+  await p.setViewportSize({ width: 390, height: 856 });
+  await p.getByTitle("切换到夜晚").click();
+  assert.equal(await room.getAttribute("data-lit"), "true");
+  await checkLedger(8, 186, 10);
+  await checkLayout("night-390", 2);
+  await trigger.click();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(await card.count(), 0);
+});
+
 async function cozyWorkshop(t) {
   const { p, room } = await studio(t);
   await p.clock.install({ time: new Date(2027, 0, 1, 12) });

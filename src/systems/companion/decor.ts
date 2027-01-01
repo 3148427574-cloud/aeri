@@ -76,8 +76,18 @@ export type Decor = {
 export const freshDecor = (): Decor => ({ owned: [], layouts: {}, season: "auto", festive: true });
 export const fitsPet = (id: PieceId, pet: Pet) =>
   basics.includes(id) || Object.prototype.hasOwnProperty.call(festivals, id) || id === pet;
-export const earned = (g: Growth, diary: Diary) =>
-  g.points * 2 + (g.wish?.counts.reduce((a, b) => a + b, 0) ?? 0) * 8 + pastBonus(diary);
+const welcome = 20;
+function petEarnings(g: Growth, diary: Diary) {
+  return {
+    growth: g.points * 2,
+    wishes: (g.wish?.counts.reduce((a, b) => a + b, 0) ?? 0) * 8,
+    presence: pastBonus(diary),
+  };
+}
+export function earned(g: Growth, diary: Diary) {
+  const { growth, wishes, presence } = petEarnings(g, diary);
+  return growth + wishes + presence;
+}
 // Raw journals and live store snapshots share the same wallet. A failed
 // read can leave a stale snapshot on screen, but it must never fund a purchase.
 type Journal<T> = T | { data: T; error: boolean };
@@ -89,18 +99,45 @@ export type FamilyJournals = {
 export function journalData<T extends Growth | Diary>(journal: Journal<T>): T {
   return "data" in journal ? journal.data : journal;
 }
-export function familyEarnings({ growths, diaries, waterBonus }: FamilyJournals) {
-  return pets.reduce((sum, pet) => {
+function income({ growths, diaries, waterBonus }: FamilyJournals) {
+  let growth = 0, wishes = 0, presence = 0;
+  for (const pet of pets) {
     const g = growths[pet], d = diaries[pet];
-    if (("error" in g && g.error) || ("error" in d && d.error)) return sum;
-    return sum + earned(journalData(g), journalData(d));
-  }, waterBonus);
+    if (("error" in g && g.error) || ("error" in d && d.error)) continue;
+    const part = petEarnings(journalData(g), journalData(d));
+    growth += part.growth;
+    wishes += part.wishes;
+    presence += part.presence;
+  }
+  return { growth, wishes, presence, water: waterBonus };
+}
+function incomeTotal({ growth, wishes, presence, water }: ReturnType<typeof income>) {
+  return growth + wishes + presence + water;
+}
+export function familyEarnings(journals: FamilyJournals) {
+  return incomeTotal(income(journals));
+}
+
+function spending(data: Decor) {
+  const furnitureSpent = data.owned.reduce((sum, id) => sum + catalog[id].price, 0);
+  const accessorySpent = (data.accessories ?? []).reduce((sum, id) => sum + accessories[id].price, 0);
+  return { furnitureSpent, accessorySpent, totalSpent: furnitureSpent + accessorySpent };
 }
 
 export const balance = (data: Decor, total: number) =>
-  Math.max(0, 20 + total
-    - data.owned.reduce((sum, id) => sum + catalog[id].price, 0)
-    - (data.accessories ?? []).reduce((sum, id) => sum + accessories[id].price, 0));
+  Math.max(0, welcome + total - spending(data).totalSpent);
+
+export function starLedger(data: Decor, journals: FamilyJournals) {
+  const credits = income(journals);
+  const totalEarned = welcome + incomeTotal(credits);
+  const costs = spending(data);
+  return {
+    welcome, ...credits, totalEarned, ...costs,
+    available: Math.max(0, totalEarned - costs.totalSpent),
+    furnitureOwned: data.owned.length, furnitureTotal: items.length,
+    accessoryOwned: data.accessories?.length ?? 0, accessoryTotal: accessoryIds.length,
+  };
+}
 
 export function buyAccessory(data: Decor, id: Accessory, total: number): Decor {
   const owned = data.accessories ?? [];

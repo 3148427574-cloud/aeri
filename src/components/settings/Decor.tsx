@@ -26,13 +26,14 @@ import {
   resolveSeason,
   sameLayout,
   seasons,
+  starLedger,
   type Festival,
   type Layout,
   type PieceId,
   type Point,
   type Season,
 } from "../../systems/companion/decor";
-import { editDecor, useDecorStore, useEarnings } from "../../stores/useDecorStore";
+import { editDecor, useDecorStore, useFamilyJournals } from "../../stores/useDecorStore";
 import { useLocalDay } from "../pet/useLocalDay";
 import Icon from "./Icon";
 import s from "./Decor.module.css";
@@ -53,6 +54,7 @@ export function useDecorator(
   const { data, error } = useDecorStore();
 
   const [tab, setTab] = useState<(typeof tabs)[number]>("布置");
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [selected, select] = useState<PieceId>();
   const [drag, setDrag] = useState<{ id: PieceId; point: Point }>();
   const [preview, setPreview] = useState<Festival>();
@@ -90,14 +92,18 @@ export function useDecorator(
     }
   }, [pet, indoors]);
   useEffect(() => {
-    if (!active) return;
-    stage.current?.scrollIntoView({ block: "nearest" });
+    if (active) stage.current?.scrollIntoView({ block: "nearest" });
+  }, [active, stage]);
+  useEffect(() => {
+    if (!active && !ledgerOpen) return;
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") reset();
+      if (e.key !== "Escape") return;
+      if (ledgerOpen) setLedgerOpen(false);
+      else reset();
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [active]);
+  }, [active, ledgerOpen]);
   function place(id: PieceId, target?: Point) {
     if (!pet) return;
     setCozyUndo(undefined);
@@ -218,6 +224,8 @@ export function useDecorator(
   }
   return {
     active,
+    ledgerOpen,
+    toggleLedger: () => setLedgerOpen((open) => !open),
     reset,
     begin: () => {
       setOpen(true);
@@ -260,12 +268,54 @@ function Star() {
     </svg>
   );
 }
+function Collection({ label, owned, total }: { label: string; owned: number; total: number }) {
+  return (
+    <div className={s.collection}>
+      <span>{label}</span>
+      <b>{owned} / {total}</b>
+      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={owned}>
+        <div style={{ width: (owned / total) * 100 + "%" }} />
+      </div>
+    </div>
+  );
+}
+
+function Ledger({ ledger }: { ledger: ReturnType<typeof starLedger> }) {
+  const rows = [
+    ["初次入住", "+" + ledger.welcome],
+    ["成长互动", "+" + ledger.growth],
+    ["达成心愿", "+" + ledger.wishes],
+    ["专注重逢", "+" + ledger.presence],
+    ["喝水达标", "+" + ledger.water],
+    ["已兑换", "-" + ledger.totalSpent],
+  ];
+  return (
+    <section className={s.ledger} aria-label="暖星账本">
+      <h2><Icon name="memory" size={16} />暖星账本<small>五宠共享</small></h2>
+      <div className={s.collections}>
+        <Collection label="家具收藏" owned={ledger.furnitureOwned} total={ledger.furnitureTotal} />
+        <Collection label="配饰收藏" owned={ledger.accessoryOwned} total={ledger.accessoryTotal} />
+      </div>
+      <dl className={s.entries}>
+        {rows.map(([label, amount]) => (
+          <div key={label}><dt>{label}</dt><dd>{amount}</dd></div>
+        ))}
+      </dl>
+      <p className={s.summary}>
+        <span>累计获得 {ledger.totalEarned}</span> · <span>已兑换 {ledger.totalSpent}</span> · <strong>可用 {ledger.available}</strong>
+      </p>
+      {ledger.available < 12 && <p>陪小伙伴完成一次心愿，就能再攒 8 颗暖星。</p>}
+    </section>
+  );
+}
+
 export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
   useLocalDay();
   const { data } = useDecorStore();
   const { night, update } = useSettingsStore();
-  const total = useEarnings();
-  const stars = balance(data, total);
+  const ledger = starLedger(data, useFamilyJournals());
+  const total = ledger.totalEarned - ledger.welcome;
+  const stars = ledger.available;
   const today = new Date(),
     holiday = festival(today);
   const featured = e.preview ?? holiday;
@@ -298,15 +348,18 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
           <Icon name="home" size={18} />
           {species[pet]}的小屋
         </div>
-        <span className={s.balance} title="五宠共享的暖星">
+        <button type="button" className={s.balance} title="五宠共享的暖星"
+          aria-expanded={e.ledgerOpen} aria-label="暖星账本明细" onClick={e.toggleLedger}>
           <Star />
           {stars} 暖星
-        </span>
+          <Icon name="right" size={13} />
+        </button>
         <button className={s.open} aria-expanded={e.active} onClick={e.active ? e.reset : e.begin}>
           <Icon name={e.active ? "check" : "edit"} size={15} />
           {e.active ? "完成布置" : "布置小屋"}
         </button>
       </div>
+      {e.ledgerOpen && <Ledger ledger={ledger} />}
       {e.error && <p role="alert">装修存档暂时无法读写，原有布置未覆盖。</p>}
       {e.active && (
         <div className={s.panel}>
