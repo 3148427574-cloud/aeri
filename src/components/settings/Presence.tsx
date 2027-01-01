@@ -5,7 +5,7 @@ import Icon from "./Icon";
 import { useState } from "react";
 import { pets, type Pet } from "../../systems/animation/animations";
 import {
-  durations, familiarTime, focusTagLabels, focusTags, todayFocusSummary, type Diary, type FocusTag,
+  durations, familiarTime, focusTagLabels, focusTags, focusWeekSummary, type Diary, type FocusTag,
 } from "../../systems/companion/presence";
 import { companion, species } from "../../systems/companion/growth";
 import { useGrowthStore } from "../../stores/useGrowthStore";
@@ -17,6 +17,45 @@ import { Hourglass, FocusTime } from "../pet/FocusTime";
 import { Group, Toggle } from "./Controls";
 import DeskTasks from "./DeskTasks";
 import s from "./Presence.module.css";
+
+// localDay encodes the local calendar date as a UTC day number.
+const calendarDate = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "UTC", month: "long", day: "numeric", weekday: "short",
+});
+
+function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
+  const { days, totalMinutes, totalSessions, activeDays, peakMinutes, streak, topPet } = week;
+  return (
+    <section className={s.week} aria-label="近 7 天专注">
+      <header>
+        <strong>近 7 天专注</strong>
+        <span className={s.totals}>
+          {totalSessions
+            ? `共 ${totalMinutes} 分钟 · ${totalSessions} 次 · ${activeDays} 天`
+            : "近 7 天还没有记录，满 3 分钟即会点亮"}
+        </span>
+        {streak >= 2 && <span className={s.streak}>连伴 {streak} 天</span>}
+        {topPet && <span className={s.owner}>最常相伴：{species[topPet.pet]}（{topPet.minutes} 分钟）</span>}
+      </header>
+      <ol>
+        {days.map(({ day, label, minutes, sessions, today }) => {
+          const date = calendarDate.format(day * 86400000);
+          const detail = sessions ? `专注 ${minutes} 分钟，${sessions} 次` : "未专注";
+          const description = `${today ? "今天 " : ""}${date} · ${detail}`;
+          return (
+            <li key={day} title={description} aria-label={description} aria-current={today ? "date" : undefined}>
+              <b>{minutes > 0 && `${minutes}m`}</b>
+              <span className={s.track}>
+                {minutes > 0 && <i style={{ height: `${minutes / peakMinutes * 100}%` }} />}
+              </span>
+              <span>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
 
 export default function Presence() {
   const { proactive, frequency, focusMinutes, update } = useSettingsStore();
@@ -31,10 +70,11 @@ export default function Presence() {
   const [error, setError] = useState(false);
   const [tag, setTag] = useState<FocusTag>();
   const now = Date.now();
-  const today = todayFocusSummary(
+  const week = focusWeekSummary(
     Object.fromEntries(pets.map((id) => [id, diaries[id].data])) as Record<Pet, Diary>,
     now,
   );
+  const today = week.days[6];
   const hint = !pet
     ? "选择内置伙伴后，就能一起专注和收集回忆。"
     : frequency === "off"
@@ -118,6 +158,7 @@ export default function Presence() {
         </div>
       </div>
       {error && <p role="alert">暂时联系不上桌宠，请重试。</p>}
+      <FocusWeek week={week} />
       <DeskTasks pet={pet} />
     </Group>
   );

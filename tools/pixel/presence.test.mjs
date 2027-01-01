@@ -12,6 +12,7 @@ import {
   focusTags,
   isFocusTag,
   todayFocusSummary,
+  focusWeekSummary,
   recordEntry,
   period,
   familiarTime,
@@ -50,6 +51,86 @@ test("today sums every pet's retained focus entries by local finish day, includi
   assert.deepEqual(todayFocusSummary(diaries, midnight - 1), { minutes: 15, sessions: 1 });
   assert.deepEqual(todayFocusSummary(diaries, midnight), { minutes: 93, sessions: 7 });
   assert.deepEqual(todayFocusSummary(diaries, midnight + 1), { minutes: 108, sessions: 8 });
+});
+
+const blankDiaries = () => Object.fromEntries(pets.map((pet) => [pet, emptyDiary()]));
+const focus = (at, minutes = 15) => ({ kind: "focus", at, minutes, complete: true });
+
+test("focus week merges retained sessions across five pets and excludes old, future and corrupt entries", () => {
+  const diaries = blankDiaries();
+  const first = +new Date(2026, 11, 24);
+  diaries.puppy.entries = [focus(first - 1, 45), focus(first), focus(noon + 1, 45)];
+  diaries.cat.entries = [focus(noon, 25), { ...focus(first, 5), complete: false }];
+  diaries.bunny.entries = [focus(noon, 15)];
+  diaries.panda.entries = [focus(+new Date(2026, 11, 26), 25)];
+  diaries.chick.entries = [focus(noon, 3), { kind: "stretch", at: noon },
+    ...[NaN, Infinity, 0, -1, null, "bad", noon - 0.5].map(at => focus(at)),
+    focus(noon, -1), focus(noon, NaN)];
+  const week = focusWeekSummary(diaries, noon);
+  assert.deepEqual(week.days, [20, 0, 25, 0, 0, 0, 43].map((minutes, i) => ({
+    day: localDay(+new Date(2026, 11, 24 + i)), label: "四五六日一二今"[i],
+    minutes, sessions: [2, 0, 1, 0, 0, 0, 3][i], today: i === 6,
+  })));
+  assert.deepEqual([week.totalMinutes, week.totalSessions, week.activeDays, week.peakMinutes], [88, 6, 3, 43]);
+  assert.deepEqual(week.topPet, { pet: "cat", minutes: 30, sessions: 2 });
+});
+
+test("empty weeks have no leader and equal minutes always prefer the earlier pet over more sessions", () => {
+  const diaries = blankDiaries();
+  const empty = focusWeekSummary(diaries, noon);
+  assert.deepEqual([empty.totalMinutes, empty.totalSessions, empty.activeDays, empty.peakMinutes, empty.streak],
+    [0, 0, 0, 0, 0]);
+  assert.equal(empty.topPet, undefined);
+  for (const pet of [...pets].reverse()) {
+    diaries[pet].entries = [focus(noon, 45)];
+    assert.deepEqual(focusWeekSummary(diaries, noon).topPet, { pet, minutes: 45, sessions: 1 });
+    diaries[pet].entries = [focus(noon, 25), focus(noon, 20)];
+  }
+});
+
+test("focus streak keeps yesterday's run until today starts and stops at a gap or the week boundary", () => {
+  const diaries = blankDiaries();
+  const streak = (...ages) => {
+    diaries.cat.entries = ages.map(age => focus(+new Date(2026, 11, 30 - age)));
+    return focusWeekSummary(diaries, noon).streak;
+  };
+  assert.equal(streak(1, 2, 3, 5), 3);
+  assert.equal(streak(0, 1, 2, 3, 5), 4);
+  assert.equal(streak(0, 2, 3), 1);
+  assert.equal(streak(2, 3), 0);
+  assert.equal(streak(0, 1, 2, 3, 4, 5, 6, 7), 7);
+});
+
+test("midnight advances the local focus window over leap day and the year boundary", () => {
+  for (const midnight of [+new Date(2024, 2, 1), +new Date(2027, 0, 1)]) {
+    const diaries = blankDiaries();
+    const date = new Date(midnight);
+    const start = +new Date(date.getFullYear(), date.getMonth(), date.getDate() - 6);
+    diaries.panda.entries = [focus(start - 1), focus(start), focus(midnight - 1), focus(midnight, 25)];
+    const minutes = now => focusWeekSummary(diaries, now).days.map(day => day.minutes);
+    assert.deepEqual(minutes(midnight - 1), [15, 15, 0, 0, 0, 0, 15]);
+    assert.deepEqual(minutes(midnight), [15, 0, 0, 0, 0, 15, 25]);
+  }
+});
+
+test("focus days stay distinct over 23 and 25 hour days", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    for (const [month, day, hours] of [[2, 10, 23], [10, 3, 25]]) {
+      const start = +new Date(2024, month, day);
+      const next = +new Date(2024, month, day + 1);
+      assert.equal(next - start, hours * hour);
+      const diaries = blankDiaries();
+      diaries.bunny.entries = [focus(start - 1), focus(start), focus(next - 1), focus(next)];
+      const week = focusWeekSummary(diaries, next);
+      assert.deepEqual(week.days.map(d => d.minutes), [0, 0, 0, 0, 15, 30, 15]);
+      assert.equal(week.streak, 3);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });
 
 test("local time distinguishes bedtime and learns only from separate interaction days", () => {

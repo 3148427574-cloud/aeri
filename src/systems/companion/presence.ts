@@ -85,18 +85,50 @@ export function focusFinishText(minutes: number, tag?: FocusTag) {
   return "陪你" + (tag ? focusTagLabels[tag] : "专注") + "了" + minutes + "分钟，松松肩吧。";
 }
 
-export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
-  const day = localDay(now);
-  let minutes = 0;
-  let sessions = 0;
+export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
+  const end = new Date(now);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (6 - i));
+    const today = i === 6;
+    return {
+      day: localDay(date.getTime()),
+      label: today ? "今" : "日一二三四五六"[date.getDay()],
+      minutes: 0, sessions: 0, today,
+    };
+  });
+  const byDay = new Map(days.map((day) => [day.day, day]));
+  let topPet: { pet: Pet; minutes: number; sessions: number } | undefined;
   for (const pet of pets) {
+    let minutes = 0;
+    let sessions = 0;
     for (const entry of diaries[pet].entries) {
-      if (entry.kind !== "focus" || !Number.isSafeInteger(entry.at) || entry.at <= 0 || entry.at > now) continue;
-      if (localDay(entry.at) !== day) continue;
+      if (entry?.kind !== "focus" || !Number.isSafeInteger(entry.at) || entry.at <= 0 || entry.at > now) continue;
+      if (!Number.isSafeInteger(entry.minutes) || entry.minutes < 0) continue;
+      const day = byDay.get(localDay(entry.at));
+      if (!day) continue;
+      day.minutes += entry.minutes;
+      day.sessions++;
       minutes += entry.minutes;
       sessions++;
     }
+    if (minutes > (topPet?.minutes ?? 0)) topPet = { pet, minutes, sessions };
   }
+  // Leave today open until the first session, so mornings keep yesterday's streak.
+  let streak = 0;
+  for (let i = days[6].sessions ? 6 : 5; i >= 0 && days[i].sessions; i--) streak++;
+  return {
+    days,
+    totalMinutes: days.reduce((sum, day) => sum + day.minutes, 0),
+    totalSessions: days.reduce((sum, day) => sum + day.sessions, 0),
+    activeDays: days.filter((day) => day.sessions > 0).length,
+    peakMinutes: Math.max(...days.map((day) => day.minutes)),
+    streak,
+    topPet,
+  };
+}
+
+export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
+  const { minutes, sessions } = focusWeekSummary(diaries, now).days[6];
   return { minutes, sessions };
 }
 

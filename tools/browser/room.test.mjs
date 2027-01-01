@@ -886,6 +886,115 @@ test("focus tags survive a desktop reload, personalize the break and refresh tod
   await empty.waitFor();
 });
 
+test("focus week shows all five diaries, aligned bars and readable day and narrow night layouts", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2027, 0, 1, 23, 59) });
+  const focus = (daysAgo, minutes) => ({
+    kind: "focus", at: +new Date(2027, 0, 1 - daysAgo, 12), minutes, complete: minutes >= 15,
+  });
+  await p.evaluate((diaries) => {
+    for (const [pet, entries] of Object.entries(diaries)) {
+      localStorage.setItem("aeri_presence_v1_" + pet, JSON.stringify({
+        entries, signals: [], sessions: entries.length, minutes: entries.reduce((sum, e) => sum + e.minutes, 0),
+      }));
+    }
+  }, {
+    puppy: [focus(1, 15), focus(6, 25)], cat: [focus(0, 25), focus(4, 45)],
+    bunny: [focus(3, 5)], panda: [focus(2, 25)], chick: [focus(0, 15)],
+  });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const week = p.getByRole("region", { name: "近 7 天专注" });
+  const days = week.getByRole("listitem");
+  await week.getByText("共 155 分钟 · 7 次 · 6 天").waitFor();
+  await week.getByText("连伴 5 天").waitFor();
+  await week.getByText("最常相伴：橘子猫（70 分钟）").waitFor();
+  assert.deepEqual(await days.locator("b").allTextContents(), ["25m", "", "45m", "5m", "25m", "15m", "40m"]);
+  assert.deepEqual(await days.locator("span:last-child").allTextContents(), [..."六日一二三四今"]);
+  const labels = await days.evaluateAll(items => items.map(el => el.title === el.ariaLabel && el.title));
+  assert.ok(labels.every(Boolean));
+  assert.match(labels[1], /12月27日.*周日.*未专注/);
+  assert.match(labels[6], /今天.*1月1日.*专注 40 分钟，2 次/);
+  for (const task of ["读完手边的两章书", "整理本周的笔记", "给薄荷浇水"]) await addDeskTask(p, task);
+  await deskTasks(p).getByRole("checkbox").first().check();
+  await p.mouse.move(0, 0);
+
+  async function layout(width, height, file) {
+    await p.setViewportSize({ width, height });
+    await p.getByRole("heading", { name: "陪伴时光" }).evaluate(el => {
+      el.scrollIntoView({ block: "start" });
+      el.closest("main").scrollBy(0, -14);
+    });
+    assert.ok(await week.evaluate(el => {
+      const group = el.parentElement;
+      return [el.closest("main"), group, ...group.querySelectorAll("*")].every(node =>
+        !node.clientWidth || node.scrollWidth <= node.clientWidth + 1);
+    }));
+    const columns = await days.evaluateAll(items => items.map(el => {
+      const track = el.querySelector("span");
+      const bar = track.querySelector("i");
+      return {
+        width: el.offsetWidth, bottom: track.getBoundingClientRect().bottom,
+        height: bar ? bar.offsetHeight : parseFloat(getComputedStyle(track, "::after").height),
+      };
+    }));
+    assert.deepEqual(columns.map(col => col.height), [21, 3, 38, 6, 21, 13, 34]);
+    assert.ok(columns.every(col => col.bottom === columns[0].bottom && Math.abs(col.width - columns[0].width) <= 1));
+    const contrast = await week.evaluate(el => {
+      // Resolve theme color-mix() values to sRGB against the actual card background.
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      function luminance(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
+          .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      function ratio(node) {
+        let surface = node.matches("i") ? node.parentElement : node;
+        while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+        const bg = luminance(getComputedStyle(surface).backgroundColor);
+        const fg = luminance(getComputedStyle(node)[node.matches("i") ? "backgroundColor" : "color"]);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      }
+      const minimum = selector => Math.min(...Array.from(el.querySelectorAll(selector), ratio));
+      return { text: minimum("header > *, li b, li span:last-child"), bars: minimum("li i") };
+    });
+    assert.ok(contrast.text >= 4.5 && contrast.bars >= 3, JSON.stringify(contrast));
+    if (process.env.AERI_P15B_SHOTS)
+      await p.screenshot({ animations: "disabled", path: "tmp/p15b-focus-" + file + ".png" });
+  }
+  await layout(1120, 680, "day");
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await layout(390, 800, "night-390");
+
+  await p.clock.fastForward(61000);
+  await week.getByText("共 130 分钟 · 6 次 · 5 天").waitFor();
+  await week.getByText("连伴 5 天").waitFor();
+  assert.match(await days.last().getAttribute("aria-label"), /今天.*1月2日.*未专注/);
+  await p.getByRole("button", { name: "开始陪伴" }).click();
+  await p.getByRole("timer").waitFor();
+  await p.clock.fastForward(181000);
+  await p.getByRole("button", { name: "结束专注" }).click();
+  await week.getByText("共 133 分钟 · 7 次 · 6 天").waitFor();
+  await week.getByText("连伴 6 天").waitFor();
+  assert.equal(await days.last().locator("b").innerText(), "3m");
+});
+
+test("empty focus week offers a gentle hint without zero labels, streak or owner", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const week = p.getByRole("region", { name: "近 7 天专注" });
+  await week.getByText("近 7 天还没有记录，满 3 分钟即会点亮").waitFor();
+  assert.equal(await week.getByRole("listitem", { name: /未专注/ }).count(), 7);
+  assert.doesNotMatch(await week.innerText(), /连伴|最常相伴|0m/);
+  assert.equal(await week.locator("li i").count(), 0);
+});
+
 test("legacy and invalid stored tags resume as plain focus without losing elapsed time", async (t) => {
   const { p } = await studio(t);
   const { main } = await desktopPet(p);
