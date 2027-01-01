@@ -1,7 +1,7 @@
 .page {
   container: water / inline-size;
   display: grid;
-  gap: 21px;
+  gap: 16px;
   font-variant-numeric: tabular-nums;
 }
 .book {
@@ -29,7 +29,7 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  padding: 12px 26px;
+  padding: 10px 26px;
   gap: 18px;
   background: radial-gradient(var(--seam) .66px, transparent .8px) 0 0/12px 12px;
 }
@@ -37,6 +37,7 @@
   font-size: 19px;
   font-weight: 650;
   color: var(--coffee);
+  overflow-wrap: anywhere;
 }
 .progress strong {
   font: 750 36px/1.3 var(--font-round);
@@ -58,21 +59,52 @@
   gap: 8px;
   min-width: 110px;
 }
-.week {
-  border-top: 1px dashed var(--seam);
-  display: grid;
-  grid-template-columns: 112px 1fr;
-  padding: 12px 24px;
+.care, .care p, .caption {
+  display: flex;
   align-items: center;
+  gap: 10px;
+}
+.care {
+  justify-content: space-between;
+  padding: 6px 26px;
+  background: color-mix(in srgb, var(--water) 10%, var(--paper));
+  font-size: 13px;
+}
+.care img {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.care button {
+  flex: none;
+  min-height: 30px;
+  min-width: 110px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--deep);
+  border-radius: 8px;
+}
+.care button:hover { background: var(--wash); }
+.week {
+  display: grid;
+  gap: 10px;
+  padding: 12px 26px;
 }
 .caption {
+  flex-wrap: wrap;
   color: var(--coffee);
   font-size: 12px;
-  text-align: center;
-  border-right: 1px solid var(--seam);
-  padding-right: 14px;
 }
-.caption h2 { font-size: 15px; margin-bottom: 5px; }
+.caption h2 { font-size: 15px; }
+.summary { margin-left: auto; color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+.streak {
+  padding: 2px 9px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--gold) 22%, var(--paper));
+}
 .week ol {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -86,6 +118,7 @@
   display: grid;
   justify-items: center;
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 .week b { color: var(--ink); font-weight: 550; }
 .week time { padding: 1px 6px; border-radius: 6px; }
@@ -114,15 +147,21 @@
   .progress strong { font-size: 28px; margin-left: 2px; }
   .progress div { font-size: 12px; }
   .progress span { margin-left: 7px; padding-left: 7px; }
-  .week { grid-template-columns: 1fr; gap: 10px; padding: 11px 8px 13px; }
-  .caption { padding: 0 6px; border: 0; display: flex; align-items: center; justify-content: space-between; }
-  .caption h2 { font-size: 14px; margin: 0; }
+  .care { padding-inline: 14px; font-size: 12px; }
+  .care p { gap: 7px; }
+  .care button { min-width: 0; }
+  .week { gap: 10px; padding: 11px 8px 13px; }
+  .caption { padding: 0 6px; gap: 5px 8px; }
+  .caption h2 { font-size: 14px; }
+  .summary { font-size: 12px; }
   .week ol { font-size: 11px; }
 }
 @container water (max-width: 445px) {
   .hero { grid-template-columns: auto 1fr; }
   .actions { grid-column: 1/-1; grid-template-columns: 1fr 1fr; }
   .hero svg { width: 80px; height: 80px; }
+  .summary { flex-basis: 100%; }
+  .streak { margin-left: auto; }
 }
 @container water (max-width: 320px) {
   .progress span { display: block; margin: 0; padding: 0; border: 0; }

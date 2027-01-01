@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { DrinkWaterConfig, DrinkWaterState } from "../systems/water/types";
 import { evaluateDistance, evaluateVibrationWithCup } from "../systems/water/engine";
 import {
-  allowHealth, checkIn, rollJournal, todayKey, validJournal, waterDefaults, waterKey, type Health, type Journal,
+  allowHealth, checkIn, rollJournal, todayKey, undoDrink, validJournal, waterDefaults, waterKey, type Health, type Journal,
 } from "../systems/water/journal";
 import { companion } from "../systems/companion/growth";
 import { recordEntry } from "../systems/companion/presence";
@@ -21,17 +21,23 @@ interface WaterStore extends DrinkWaterState {
   updateDistance: (distanceCm: number) => void;
   handleVibrationImpact: () => boolean;
   record: (action: Health | number, sound?: (cue: "pat" | "play") => void) => void;
+  undoDrink: (day?: string) => boolean;
   tickWater: (dtMs: number) => void;
   setConfig: (cfg: DrinkWaterConfig) => void;
   dismissReminder: (kind: Health) => void;
 }
 
-function read(persistRollover = false) {
+function write(journal: Journal) {
+  if (!validJournal(journal)) throw Error("Invalid water journal");
+  localStorage.setItem(waterKey, JSON.stringify(journal));
+}
+
+function read(persistRollover = false, at = Date.now()) {
   const raw = localStorage.getItem(waterKey);
   const journal = raw === null ? undefined : JSON.parse(raw);
   if (journal !== undefined && !validJournal(journal)) throw Error("Invalid water journal");
-  const current = rollJournal(journal);
-  if (persistRollover && current !== journal) localStorage.setItem(waterKey, JSON.stringify(current));
+  const current = rollJournal(journal, at);
+  if (persistRollover && current !== journal) write(current);
   return current;
 }
 
@@ -48,7 +54,7 @@ export function syncWater(key: string | null, persistRollover = false) {
   const next = load(persistRollover);
   const prev = useWaterStore.getState().journal;
   const { day, history, stretchToday } = next.journal;
-  const drank = prev.day === day && (prev.history[day] ?? 0) !== (history[day] ?? 0);
+  const drank = prev.day === day && (history[day] ?? 0) > (prev.history[day] ?? 0);
   const stretched = prev.day === day && prev.stretchToday !== stretchToday;
   useWaterStore.setState({
     ...next,
@@ -97,10 +103,9 @@ export const useWaterStore = create<WaterStore>((set, get) => ({
     let journal: Journal;
     let previous: Journal;
     try {
-      previous = read();
+      previous = read(false, at);
       journal = checkIn(previous, action, at);
-      if (!validJournal(journal)) throw Error("Invalid water journal");
-      localStorage.setItem(waterKey, JSON.stringify(journal));
+      write(journal);
     } catch {
       set({ error: true });
       return;
@@ -127,6 +132,22 @@ export const useWaterStore = create<WaterStore>((set, get) => ({
       const hw = useHardwareStore.getState();
       void hw.setLedMode(LedMode.HAPPY).catch(() => {});
       void hw.playBeepPattern(BeepPattern.HAPPY).catch(() => {});
+    }
+  },
+
+  undoDrink: (day = todayKey()) => {
+    const at = Date.now();
+    try {
+      const previous = read(false, at);
+      if (previous.day !== day) return false;
+      const journal = undoDrink(previous, at);
+      if (journal === previous) return false;
+      write(journal);
+      set({ journal, error: false });
+      return true;
+    } catch {
+      set({ error: true });
+      return false;
     }
   },
 

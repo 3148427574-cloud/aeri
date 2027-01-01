@@ -1,8 +1,14 @@
+import { useEffect, useRef, useState } from "react";
 import { useHardwareStore } from "../../stores/useHardwareStore";
+import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useWaterStore } from "../../stores/useWaterStore";
-import { goals, intervals, stretchIntervals, week, type Journal } from "../../systems/water/journal";
+import { companion } from "../../systems/companion/growth";
+import {
+  goals, hydrationSummary, hydrationTip, intervals, stretchIntervals, todayKey, week, type Journal,
+} from "../../systems/water/journal";
 import { requestHealth } from "../../tauri/companion";
+import { useAvatar } from "../pet/avatars";
 import { Group, Row, Toggle } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
@@ -46,11 +52,13 @@ function Glass({ cups, goal }: { cups: number; goal: number }) {
 
 function Week({ journal }: { journal: Journal }) {
   const { day, dailyGoal, history, reached } = journal;
+  const { weekTotal, weekAverage, reachedDays, streak } = hydrationSummary(journal);
   return (
     <section className={w.week} aria-label="近 7 天饮水打卡">
       <div className={w.caption}>
         <h2>近 7 天打卡</h2>
-        <span>达标 {Object.keys(reached).length} 天</span>
+        {streak >= 2 && <span className={w.streak}>连击 {streak} 天</span>}
+        <span className={w.summary}>本周 {weekTotal} 杯 · 日均 {weekAverage.toFixed(1)} · 达标 {reachedDays} 天</span>
       </div>
       <ol>
         {week(day).map((key) => {
@@ -73,6 +81,40 @@ function Week({ journal }: { journal: Journal }) {
   );
 }
 
+function useDrinkUndo() {
+  const pending = useRef(0);
+  const [until, setUntil] = useState(0);
+
+  // A remote request returns before the desktop writes. Wait for the actual +1.
+  useEffect(() => useWaterStore.subscribe(({ journal, error }, prev) => {
+    if (journal === prev.journal && !error) return;
+    const { day, history } = journal;
+    const delta = (history[day] ?? 0) - (prev.journal.history[day] ?? 0);
+    if (!error && day === prev.journal.day && delta === 0) return;
+    if (!error && delta > 0 && pending.current > Date.now()) setUntil(pending.current);
+    else if (error || delta < 0 || day !== prev.journal.day) setUntil(0);
+    pending.current = 0;
+  }), []);
+
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setUntil(0), until - Date.now());
+    return () => clearTimeout(timer);
+  }, [until]);
+
+  function drink() {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    pending.current = Math.min(Date.now() + 6000, midnight.getTime());
+    void requestHealth("drink");
+  }
+  function undo() {
+    setUntil(0);
+    if (until > Date.now() && useWaterStore.getState().journal.day === todayKey()) void requestHealth("undo");
+  }
+  return { drink, undo: until > Date.now() ? undo : undefined };
+}
+
 function Interval({ label, value, options, change }: {
   label: string; value: number; options: number[]; change: (v: number) => void;
 }) {
@@ -90,6 +132,9 @@ export default function Water() {
   const { journal, error, filteredDistance, secondsSinceLastDrink, cupPresent, wasDrinking } = useWaterStore();
   const { day, history, dailyGoal, stretchToday } = journal;
   const count = history[day] ?? 0;
+  const avatar = useAvatar();
+  const pet = useProfileStore((p) => companion(p.petAvatar));
+  const { drink, undo } = useDrinkUndo();
   const { connected, sensorData } = useHardwareStore();
   const hasDistance = connected && sensorData.distance !== null && !!filteredDistance;
   const left = Math.max(0, water.intervalSeconds - Math.floor(secondsSinceLastDrink));
@@ -107,9 +152,16 @@ export default function Water() {
             </div>
           </div>
           <div className={w.actions}>
-            <button className={s.primary} onClick={() => requestHealth("drink")}>喝了一杯</button>
+            <button className={s.primary} onClick={drink}>喝了一杯</button>
             <button className={s.secondary} onClick={() => requestHealth("stretch")}>伸个懒腰</button>
           </div>
+        </div>
+        <div className={w.care}>
+          <p role="status">
+            <img src={avatar} alt="" data-custom={!pet} />
+            {hydrationTip(pet, count, dailyGoal, stretchToday)}
+          </p>
+          {count > 0 && undo && <button onClick={undo}>误点了？撤销 +1</button>}
         </div>
         <Week journal={journal} />
       </div>

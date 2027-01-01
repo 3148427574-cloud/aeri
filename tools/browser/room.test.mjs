@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
-import { rollJournal, week } from "../../src/systems/water/journal.ts";
+import { hydrationTip, rollJournal, validJournal, week } from "../../src/systems/water/journal.ts";
 import { createDefaultEmotion } from "../../src/systems/emotion/engine.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -1386,6 +1386,130 @@ test("voice settings control real Web Audio independently of TTS, focus and slee
   assert.deepEqual((await tones()).slice(-2), [830, 494]);
 });
 
+test("water undo removes only the last cup and expires at six seconds, midnight or reload", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
+  await p.goto(origin + "/#water");
+  await p.reload();
+  await p.clock.pauseAt(new Date(2026, 11, 31, 23, 59, 48));
+  const add = p.getByRole("button", { name: "喝了一杯" });
+  const undo = p.getByRole("button", { name: "误点了？撤销 +1" });
+  await add.click();
+  await p.getByText(/今日饮水 1/).waitFor();
+  await undo.click();
+  await p.getByText(/今日饮水 0/).waitFor();
+  assert.equal(await undo.count(), 0);
+  await add.click();
+  await p.clock.fastForward(3000);
+  await add.click();
+  await p.getByText(/今日饮水 2/).waitFor();
+  await p.clock.fastForward(5999);
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  await add.click();
+  await undo.waitFor();
+  await p.clock.fastForward(3100);
+  await p.getByText(/今日饮水 0/).waitFor();
+  assert.equal(await undo.count(), 0);
+  await add.click();
+  await undo.waitFor();
+  const history = await p.evaluate(() => JSON.parse(localStorage.aeri_water_v1).history);
+  assert.deepEqual(history, { "2026-12-31": 3, "2027-01-01": 1 });
+  await p.clock.resume();
+  await p.reload();
+  await add.waitFor();
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_water_v1).history), history);
+  assert.ok(await p.getByText(/今日饮水 1/).isVisible());
+  assert.equal(await undo.count(), 0);
+});
+
+test("water undo mirrors the desktop and reaching the goal again earns no extra stars or diary entry", async (t) => {
+  const { p } = await studio(t);
+  const { main } = await desktopPet(p);
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const add = p.getByRole("button", { name: "喝了一杯" });
+  const undo = p.getByRole("button", { name: /撤销 \+1/ });
+  const read = () => main.evaluate(async () => {
+    const { useWaterStore } = await import("/src/stores/useWaterStore.ts");
+    return useWaterStore.getState().journal;
+  });
+  await p.getByLabel("每日目标").selectOption("4");
+  for (let n = 1; n <= 4; n++) {
+    await add.click();
+    await p.getByText("今日饮水 " + n + " / 4 杯").waitFor();
+  }
+  const paid = await read();
+  assert.equal(paid.bonus, 6);
+  assert.equal(paid.reached[paid.day], 4);
+  await undo.click();
+  await p.getByText(/今日饮水 3/).waitFor();
+  assert.equal(await undo.count(), 0);
+  const undone = await read();
+  assert.ok(validJournal(undone));
+  assert.equal(undone.history[paid.day], 3);
+  assert.equal(undone.reached[paid.day], undefined);
+  assert.equal(undone.lastDrinkCredit, paid.day);
+  assert.equal(undone.bonus, 6);
+  await add.click();
+  await p.getByText(/今日饮水 4/).waitFor();
+  assert.deepEqual(await read(), paid);
+  const diary = await main.evaluate(() => JSON.parse(localStorage.aeri_presence_v1_puppy));
+  assert.equal(diary.entries.filter(e => e.kind === "water").length, 1);
+});
+
+test("water insights show a gentle streak and all five companions fit in narrow night mode", async (t) => {
+  const { p } = await studio(t);
+  const now = new Date(2027, 0, 1, 14);
+  await p.clock.setFixedTime(now);
+  const journal = rollJournal(undefined, +now);
+  const days = week(journal.day);
+  const cups = [5, 8, 6, 8, 9, 8, 3];
+  journal.history = Object.fromEntries(days.map((day, i) => [day, cups[i]]));
+  journal.reached = Object.fromEntries(days.filter(day => journal.history[day] >= 8).map(day => [day, 8]));
+  journal.lastDrinkCredit = days[5];
+  journal.bonus = 32;
+  journal.stretchToday = 1;
+  journal.lastStretchCredit = journal.day;
+  await p.evaluate(j => localStorage.setItem("aeri_water_v1", JSON.stringify(j)), journal);
+  await p.setViewportSize({ width: 1120, height: 950 });
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const chart = p.getByRole("region", { name: "近 7 天饮水打卡" });
+  const care = p.locator("main p[role=status]");
+  await chart.getByText("本周 47 杯 · 日均 6.7 · 达标 4 天").waitFor();
+  await p.getByRole("button", { name: "喝了一杯" }).click();
+  await chart.getByText("本周 48 杯 · 日均 6.9 · 达标 4 天").waitFor();
+  await chart.getByText("连击 3 天").waitFor();
+  async function check(pet, file) {
+    await care.getByText(hydrationTip(pet, 4, 8, 1)).waitFor();
+    assert.ok((await care.locator("img").getAttribute("src")).includes(pet + ".png"));
+    await care.locator("img").evaluate(img => img.decode());
+    assert.ok(await p.getByRole("button", { name: /撤销 \+1/ }).isVisible());
+    assert.ok(await p.locator("main").evaluate(el => [el, ...el.querySelectorAll("*")].every(
+      node => !node.clientWidth || node.scrollWidth <= node.clientWidth + 1)));
+    if (process.env.AERI_P13B_SHOTS && file) {
+      await p.locator("main").evaluate(el => el.scrollTo(0, 0));
+      await p.screenshot({ animations: "disabled", path: "tmp/p13b-water-" + file + ".png" });
+    }
+  }
+  await check("puppy", "day");
+  await p.setViewportSize({ width: 390, height: 1120 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  for (const pet of pets) {
+    await p.evaluate(async pet => {
+      const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+      useProfileStore.getState().updateProfile({ petAvatar: pet });
+    }, pet);
+    await check(pet, pet === "cat" ? "night-390" : undefined);
+  }
+});
+
 test("health notes share a single slot, pause on hover and focus, and rearm without credit on timeout", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#water");
@@ -1452,6 +1576,8 @@ test("STC-B calibration, vibration and drink credit survive reload and roll over
   await p.getByText("19 cm", { exact: true }).last().waitFor();
   await p.evaluate(() => [19, 19, 41, 41, 0, 19, 19, 41, 41, 19, 19].forEach(window.sampleCup));
   await p.getByText(/今日饮水 2/).waitFor();
+  assert.equal(await p.getByRole("button", { name: /撤销 \+1/ }).count(), 0);
+  await p.getByText(hydrationTip("puppy", 2, 4, 0)).waitFor();
   const add = p.getByRole("button", { name: "喝了一杯" });
   await add.click();
   await p.evaluate(() => [41, 41, 19, 19].forEach(window.sampleCup));

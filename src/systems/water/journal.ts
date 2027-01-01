@@ -39,6 +39,18 @@ export function week(day: string) {
   return Array.from({ length: 7 }, (_, i) => dateKey(end + i - 6));
 }
 
+export function hydrationSummary(journal: Journal) {
+  const days = week(journal.day);
+  const weekTotal = days.reduce((total, day) => total + (journal.history[day] ?? 0), 0);
+  const weekAverage = Math.round((weekTotal / 7) * 10) / 10;
+  const reachedDays = days.filter(day => journal.reached[day]).length;
+  // Give today until midnight to continue yesterday's streak.
+  const end = days.length - (journal.reached[journal.day] ? 1 : 2);
+  let streak = 0;
+  for (let i = end; i >= 0 && journal.reached[days[i]]; i--) streak++;
+  return { weekTotal, weekAverage, reachedDays, streak };
+}
+
 export function rollJournal(saved?: Journal, at = Date.now()): Journal {
   const day = todayKey(at);
   if (saved?.day === day) return saved;
@@ -101,6 +113,17 @@ export function checkIn(before: Journal, action: Health | number, at = Date.now(
   };
 }
 
+export function undoDrink(before: Journal, at = Date.now()): Journal {
+  const j = rollJournal(before, at);
+  const { day } = j;
+  const cups = j.history[day] ?? 0;
+  if (cups <= 0) return j;
+  const reached = { ...j.reached };
+  if (reached[day] && cups - 1 < reached[day]) delete reached[day];
+  // Stars may already have been spent. Keep both the credit and its daily guard.
+  return { ...j, history: { ...j.history, [day]: cups - 1 }, reached };
+}
+
 export const reminders: Record<Health, Record<Pet, string>> = {
   drink: {
     puppy: "汪！喝口水，我陪你歇会儿。",
@@ -117,6 +140,54 @@ export const reminders: Record<Health, Record<Pet, string>> = {
     chick: "啾！展展小翅膀，眨眨眼！",
   },
 };
+
+const tips: Record<Pet | "custom", { sipping: string; halfway: string; met: string; extra: string }> = {
+  puppy: {
+    sipping: "汪，喝一口水，再陪你走一小段。",
+    halfway: "喝到一半啦，给你摇摇尾巴！",
+    met: "今天喝够啦，来碰个爪！",
+    extra: "汪，水杯先放一放，陪我歇会儿吧。",
+  },
+  cat: {
+    sipping: "喵，小口喝水，我陪你晒太阳。",
+    halfway: "喝到一半啦，给你踩踩奶。",
+    met: "今天达标啦，奖励你摸摸下巴。",
+    extra: "喵，先歇会儿，渴了再慢慢喝。",
+  },
+  bunny: {
+    sipping: "小口小口喝，像我嚼嫩叶一样。",
+    halfway: "蹦过一半啦，接着慢慢来。",
+    met: "今天喝够啦，耳朵都开心得竖起来了。",
+    extra: "水杯歇一歇，陪我听听风吧。",
+  },
+  panda: {
+    sipping: "我嚼一口竹笋，你抿一口水。",
+    halfway: "喝到一半啦，咱们慢悠悠地来。",
+    met: "今天达标啦，来竹荫下歇歇吧。",
+    extra: "靠着竹子歇歇，渴了再慢慢喝。",
+  },
+  chick: {
+    sipping: "啾，咕嘟一小口，嗓子润润的。",
+    halfway: "过半啦，啾啾两声给你加油！",
+    met: "啾！今天喝够啦，为你拍拍翅膀。",
+    extra: "啾，先缓一缓，水留着慢慢喝。",
+  },
+  custom: {
+    sipping: "有空抿一口，按自己的节奏来。",
+    halfway: "已经过半啦，慢慢来就好。",
+    met: "今天达标啦，照顾好自己的感觉真好。",
+    extra: "喝得挺多啦，歇一歇，渴了再喝。",
+  },
+};
+
+export function hydrationTip(pet: Pet | undefined, cups: number, goal: number, stretchToday: number): string {
+  const lines = tips[pet ?? "custom"];
+  if (!cups) return pet ? reminders.drink[pet] : "把水杯放在手边，想喝时就抿一口吧。";
+  if (cups >= goal + 2) return lines.extra;
+  if (cups >= goal) return lines.met;
+  if (cups >= 2 && !stretchToday) return pet ? reminders.stretch[pet] : "起身伸个懒腰，放松一下肩膀吧。";
+  return cups >= goal / 2 ? lines.halfway : lines.sipping;
+}
 
 export function allowHealth(state: PetState, focus: boolean, chat: boolean, occupied: boolean) {
   return state === "IDLE" && !focus && !chat && !occupied;

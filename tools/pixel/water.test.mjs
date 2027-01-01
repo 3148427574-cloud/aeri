@@ -5,11 +5,77 @@ import { emptyDiary, recordEntry } from "../../src/systems/companion/presence.ts
 import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { evaluateDistance, evaluateVibrationWithCup } from "../../src/systems/water/engine.ts";
 import {
-  allowHealth, checkIn, reminders, rollJournal, validJournal, waterDefaults, waterKey, waterPreferences, week,
+  allowHealth, checkIn, hydrationSummary, hydrationTip, reminders, rollJournal, undoDrink, validJournal,
+  waterDefaults, waterKey, waterPreferences, week,
 } from "../../src/systems/water/journal.ts";
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
 const drink = (j, n, time) => Array.from({ length: n }).reduce(s => checkIn(s, "drink", time), j);
+
+test("seven-day totals include empty days and keep yesterday's streak until midnight", () => {
+  let j = rollJournal(undefined, at(25));
+  assert.deepEqual(hydrationSummary(j), { weekTotal: 0, weekAverage: 0, reachedDays: 0, streak: 0 });
+  for (const d of [25, 26, 30, 31]) j = drink(j, 8, at(d));
+  j = rollJournal(j, at(32));
+  assert.deepEqual(hydrationSummary(j), { weekTotal: 24, weekAverage: 3.4, reachedDays: 3, streak: 2 });
+  j = drink(j, 3, at(32));
+  assert.deepEqual(hydrationSummary(j), { weekTotal: 27, weekAverage: 3.9, reachedDays: 3, streak: 2 });
+  assert.equal(hydrationSummary(rollJournal(j, at(33))).streak, 0);
+  j = drink(j, 5, at(32));
+  assert.equal(hydrationSummary(j).streak, 3);
+  for (let d = 33; d <= 37; d++) j = drink(j, 8, at(d));
+  assert.deepEqual(hydrationSummary(j), { weekTotal: 56, weekAverage: 8, reachedDays: 7, streak: 7 });
+  assert.equal(hydrationSummary(rollJournal(j, at(38))).streak, 6);
+});
+
+test("undo never borrows from yesterday or drops below zero", () => {
+  const empty = rollJournal(undefined, at(31));
+  assert.equal(undoDrink(empty, at(31)), empty);
+  const one = drink(empty, 1, at(31));
+  const zero = undoDrink(one, at(31));
+  assert.equal(zero.history[zero.day] ?? 0, 0);
+  assert.equal(undoDrink(zero, at(31)), zero);
+  assert.deepEqual(undoDrink(one, at(32)), rollJournal(one, at(32)));
+});
+
+test("undo uses the original reached goal and never refunds or repays stars", () => {
+  const t = at(31);
+  const paid = checkIn(drink(rollJournal(undefined, t), 9, t), "stretch", t);
+  const eight = undoDrink(checkIn(paid, 10, t), t);
+  assert.equal(eight.reached[paid.day], 8);
+  assert.ok(validJournal(eight));
+  let j = checkIn(eight, 8, t);
+  for (let i = 0; i < 3; i++) {
+    j = undoDrink(j, t);
+    assert.equal(j.history[j.day], 7);
+    assert.equal(j.reached[j.day], undefined);
+    assert.equal(j.lastDrinkCredit, paid.day);
+    assert.equal(j.bonus, 8);
+    assert.ok(validJournal(j));
+    j = drink(JSON.parse(JSON.stringify(j)), 1, t);
+    assert.equal(j.reached[j.day], 8);
+    assert.equal(j.bonus, 8);
+    assert.ok(validJournal(j));
+  }
+  assert.equal(paid.history[paid.day], 9);
+  assert.equal(paid.reached[paid.day], 8);
+});
+
+test("all pets and custom portraits have distinct hydration tips for each stage", () => {
+  const stages = [[0, 0], [1, 0], [4, 1], [2, 0], [8, 0], [10, 0]];
+  const portraits = [...pets, undefined];
+  for (const [cups, stretches] of stages) {
+    const lines = portraits.map(pet => hydrationTip(pet, cups, 8, stretches));
+    assert.ok(lines.every(line => line.trim()));
+    assert.equal(new Set(lines).size, portraits.length);
+  }
+  for (const pet of portraits) {
+    const lines = stages.map(([cups, stretches]) => hydrationTip(pet, cups, 8, stretches));
+    assert.equal(new Set(lines).size, stages.length);
+    assert.equal(hydrationTip(pet, 9, 8, 1), lines[4]);
+    assert.equal(hydrationTip(pet, 2, 4, 1), lines[2]);
+  }
+});
 
 test("local midnight resets stretch and cups, including on the first click after sleep", () => {
   const late = at(31, 23, 59);
