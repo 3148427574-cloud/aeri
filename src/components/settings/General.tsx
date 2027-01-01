@@ -101,15 +101,17 @@ export default function General() {
   );
 }
 
+const fullBackupHint = `保留全部 v1 备份字段，与 ${appVersion} 完全互通`;
 const legacyHints = {
   "2.0.0": "不含自动昼夜、主人生日、环境音、交互音效、饰品、健康记录及桌宠显示偏好",
   "2.1.0": "不含自动昼夜、主人生日与环境轻音设置",
   "2.2.0": "不含自动昼夜与主人生日",
   "2.3.0": "保留自动昼夜、主人生日与环境轻音设置",
-  "2.4.0": "保留全部 v1 备份字段，与 2.8.0 完全互通",
-  "2.5.0": "保留全部 v1 备份字段，与 2.8.0 完全互通",
-  "2.6.0": "保留全部 v1 备份字段，与 2.8.0 完全互通",
-  "2.7.0": "保留全部 v1 备份字段，与 2.8.0 完全互通",
+  "2.4.0": fullBackupHint,
+  "2.5.0": fullBackupHint,
+  "2.6.0": fullBackupHint,
+  "2.7.0": fullBackupHint,
+  "2.8.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };

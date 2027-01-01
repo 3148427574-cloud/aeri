@@ -1,42 +1,43 @@
-# Aeri 2.8.0 发布手册
+# Aeri 2.9.0 发布手册
 
-## v2.8.0 亮点
+## v2.9.0 亮点
 
-- 「语音设置」可一键切换「温柔陪伴」「专注沉浸」「夜间免打扰」三种声音情景。切换后 6 秒内可撤销，手动调整声音设置后撤销入口消失。
-- 「外观装扮 → 小屋装修」可点开暖星账本，查看各项收入、兑换支出和可用余额，以及家具和配饰的收藏进度。
-- 「记忆库」支持按最近更新、重要度优先或最早记录排序。筛选时显示匹配数量，可一键清空筛选。空库可从快捷模板起草记忆，删除单条记忆后有 6 秒可撤销。
-- 「通用设置 → 数据与备份」支持 2.0.0 至 2.8.0 九版 v1 JSON 的导出、预览和恢复。默认导出 2.8.0，2.3.0 至 2.8.0 保留全部 v1 字段。备份不含 API 密钥。
+- 在 Studio 按 `⌘ / Ctrl + K` 打开「快速跳转」（Quick Jump），可用中英文关键词搜索 9 个主页面和 13 项常用功能。窄屏可点页头的放大镜。
+- 在「互动行为 → 桌面互动」切换「元气满屋」「轻量相伴」「安静勿扰」，6 秒内可撤销。开启「多宠同屏」后，可用「全员出场」或「暂回小屋」一次调整所有同伴。自定义主宠也计入五宠名额。
+- 恢复前可只读对比本机和备份的进度、展开五宠明细并查看 AI 连接与密钥保护提示。若进度会回退，可点「先备份当前存档」保存完整的 2.9.0 存档。
+- 「通用设置 → 数据与备份」支持 2.0.0 至 2.9.0 十版 v1 JSON 的导出、预览和恢复。默认导出 2.9.0，2.3.0 至 2.9.0 保留全部 v1 字段。备份不含 API 密钥。
 
 ## 本次本机构建
 
-macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.8.0`。两者均通过严格签名校验，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 链接指向 `/Applications`。
+macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.9.0`。两者均通过严格签名校验，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 链接指向 `/Applications`。
 
-对 `dist/`、应用包内全部文件、签名后的 DMG 与只读挂载卷内容进行全量扫描，未检出 `/Users/`、`/var/folders/`、`/private/tmp/` 或 `/Volumes/`。
+对 `dist/`（54 个文件）、应用包（4 个文件）、签名后的 DMG 和只读挂载卷（5 个文件）逐一扫描，未检出 `/Users/`、`/var/folders/`、`/private/tmp/` 或 `/Volumes/`。
 
-以下 SHA256 对应 `src-tauri/target/p20a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
+以下 SHA256 对应 `src-tauri/target/p22a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
 
 ```text
-79387fc58d937bc5ad5439080d73655514f6debe5087902e1f9b0e5ce4a42281  dmg/aeri_2.8.0_aarch64.dmg
-5d27fb759d04df9c4aefedf7f29f23b3e27c4c4c59139928bf0ed0f03ec65812  macos/aeri.app/Contents/MacOS/aeri
+3a16d180b92ac94f6bbdc3237e7d40d331bc2383d38328973bd13725edf320b0  dmg/aeri_2.9.0_aarch64.dmg
+051dc91d7004a9957a0190f488e63ab891ddd7b0dafe22d0a20e65f6f16081a4  macos/aeri.app/Contents/MacOS/aeri
 ```
 
 ## 验收与发布
 
-1. 在干净的 macOS 工作区核对 npm 与 Cargo 清单、锁文件、Tauri 配置和 `src/systems/release/version.ts`。应用标识始终为 `com.maka.aeri`。使用 Node 24、Rust stable、Xcode 命令行工具，运行 `npm ci` 及 `npx playwright install chromium`。
-2. 依次执行 `npm run test:motion`、`AERI_P20A_SHOTS=1 npm run test:room`、`npm run build` 和 `cargo test --locked --offline --quiet --manifest-path src-tauri/Cargo.toml`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
-3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.8.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
+1. 在干净的 macOS 工作区核对 npm 与 Cargo 清单、锁文件、Tauri 配置和 `src/systems/release/version.ts`。应用标识始终为 `com.maka.aeri`。离线验收前备好 Node、Rust stable、Xcode 命令行工具、锁定版本的 npm 依赖、Chromium 及 Cargo 缓存。本次使用 Node 26.0.0。
+2. 依次执行 `npm run test:motion`、`AERI_P22A_SHOTS=1 npm run test:room`、`npm run build` 和 `cargo test --locked --offline --quiet --manifest-path src-tauri/Cargo.toml`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
+3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.9.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
 4. 下载对应架构的 DMG 或应用 ZIP。下载全部附件后执行 `shasum -a 256 -c SHA256SUMS.txt`。核对发布说明，测试断网、无 Release 和有新版的提示。客户端只在主动检查时读取固定仓库的最新版本，下载交给系统浏览器。
 
-## 2.8.0 升级验收
+## 2.9.0 升级验收
 
-- 运行 `AERI_P20A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p20a-general-day.png` 和夜间窄屏 `tmp/p20a-general-night-390.png`。确认版本号、九版兼容提示、默认导出选项和快捷键帮助行在 390px 下也清晰完整。截图仅供本机验收，不提交 `tmp/`。前端构建后可用 `AERI_BROWSER=webkit node tools/browser/flock.mjs` 在模拟的多窗口环境中检查托盘事件。
-- 在「语音设置」切换三种情景，核对交互音效、环境轻音和朗读设置。6 秒内点击「撤销情景」应恢复上一次设置。确认超时或手动改动音量后无法撤销。
-- 在「小屋装修」点击暖星余额，核对收入合计减已兑换等于可用余额。兑换一件家具后，检查支出、余额和家具收藏进度同步更新，配饰进度保持不变。
-- 在空记忆库用快捷模板创建草稿，取消后应为空，保存后才写入。切换三种排序，叠加关键词、分类和归属筛选，核对匹配数，再清空筛选。删除一条记忆后分别检查 6 秒内可恢复和超时后撤销入口消失。
-- 分别导入 2.0.0、2.1.0、2.2.0、2.3.0、2.4.0、2.5.0、2.6.0、2.7.0、2.8.0 的 v1 JSON（最大 10 MB），核对来源版本、五宠手账和偏好。默认导出 2.8.0。兼容导出 2.7.0、2.6.0、2.5.0、2.4.0 和 2.3.0 均保留全部 v1 字段，2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
+- 运行 `AERI_P22A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p22a-general-day.png`（1080×860）和夜间窄屏 `tmp/p22a-general-night-390.png`（390×844）。核对 Aeri v2.9.0、十版兼容提示和默认选项「当前版本 2.9.0」。向下滚动到「使用帮助」，确认页面快捷键说明完整，390px 下无横向溢出。截图只供本机验收，不提交 `tmp/`。
+- 用 `⌘ / Ctrl + K` 和窄屏放大镜打开快速跳转。空查询应按数字快捷键顺序列出 9 页。输入「备份 JSON」，用方向键和回车进入「通用设置」。检查 Escape 关闭面板，`⌘ / Ctrl + 1–9` 仍可切页。
+- 依次切换三种桌面模式，核对多宠、漫游、爬窗、鼠标反应、动作频率和成长纸条。6 秒内点「撤销模式」应恢复原设置，超时或手动修改相关设置后入口消失。
+- 开启「多宠同屏」，分别用内置和自定义主宠测试「全员出场」与「暂回小屋」。确认人数在 5/5 和 1/5 之间切换，主宠始终保留且不重复。
+- 逐一导出并导入 2.0.0、2.1.0、2.2.0、2.3.0、2.4.0、2.5.0、2.6.0、2.7.0、2.8.0、2.9.0 的 v1 JSON（最大 10 MB）。核对来源版本、五宠手账与偏好。2.3.0 及以后完整保留 v1 字段。2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
+- 预览进度较少的存档，核对成长点、纪念物、长期记忆、聊天和家具的增减，展开五宠明细。确认取消预览不改存档。即使选择了兼容导出，「先备份当前存档」也应导出完整的 2.9.0。已有本机密钥时，恢复不同来源的云端配置应保留本机接口和密钥。
 - 确认隐藏桌宠、切换到自定义形象或开始专注后，托盘抛玩入口禁用。轻音开关恢复本次运行中上次选用的声景，首次默认跟随季节。开关反映设置状态，实际发声仍受主窗口音频解锁、仅专注播放、睡眠与音量设置控制。
 - 在 260×280 桌面窗等专注自然结束。分别检查伸展动画、今日伸展次数和饮水杯数。关闭纸条、按 Escape 或超时均不应记入健康记录。
-- 在 macOS 菜单栏隐藏桌宠，切换主伙伴，再从另一块屏幕的菜单栏唤回。核对主宠不重复、留在小屋的伙伴未出场、置顶偏好未改变。检查聊天窗、设置窗和退出操作。
+- 在 macOS 菜单栏隐藏桌宠，切换主伙伴，再从另一块屏幕的菜单栏唤回。核对主宠不重复、留在小屋的伙伴未出场、置顶偏好未改变。检查聊天窗、设置窗和退出操作。前端构建后可用 `AERI_BROWSER=webkit node tools/browser/flock.mjs` 在模拟的多窗口环境中检查托盘事件。
 - 核对设置页与菜单栏双向同步。菜单栏固定开始 25 分钟专注，退出期间暂停计时，重启从最近一次保存的进度继续。切宠结束专注。当天首次达到喝水目标奖励 6 暖星，继续记录不重复奖励。
 
 ## Apple 签名与公证
@@ -62,27 +63,26 @@ macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。
 
 ## 本机临时签名
 
-在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p20a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。路径扫描跳过符号链接，预期无命中。
+在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p22a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。路径扫描跳过符号链接，预期无命中。
 
 ```sh
 (
   set -eo pipefail
   dist_dir="$PWD/dist"
-  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p20a"
+  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p22a"
   export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=/private/var/folders=/build/tmp --remap-path-prefix=/var/folders=/build/tmp"
   CI=true CARGO_NET_OFFLINE=true npm_config_offline=true APPLE_SIGNING_IDENTITY=- npm run tauri build -- --ci --bundles app,dmg -- --locked --offline
   cd "$CARGO_TARGET_DIR/release/bundle"
-  codesign -dv --verbose=4 macos/aeri.app
+  codesign -dv --verbose=4 macos/aeri.app 2>&1 | grep -Fx "Signature=adhoc"
   codesign --verify --deep --strict macos/aeri.app
   test "$(lipo -archs macos/aeri.app/Contents/MacOS/aeri)" = arm64
   test "$(plutil -extract CFBundleIdentifier raw macos/aeri.app/Contents/Info.plist)" = com.maka.aeri
-  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.8.0
-  dmg=dmg/aeri_2.8.0_aarch64.dmg
+  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.9.0
+  dmg=dmg/aeri_2.9.0_aarch64.dmg
   codesign --sign - "$dmg"
-  codesign -dv --verbose=4 "$dmg"
+  codesign -dv --verbose=4 "$dmg" 2>&1 | grep -Fx "Signature=adhoc"
   codesign --verify --deep --strict "$dmg"
   hdiutil verify "$dmg"
-  shasum -a 256 "$dmg" macos/aeri.app/Contents/MacOS/aeri
 
   mount_dir=$(mktemp -d "$CARGO_TARGET_DIR/check.XXXXXX")
   if ! hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "$dmg" >/dev/null; then
@@ -100,6 +100,7 @@ macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。
       LC_ALL=C grep -aEq '/Users/|/var/folders/|/private/tmp/|/Volumes/' "$file" || result=$?
       test "$result" -eq 1 || exit 1
     done
+  shasum -a 256 "$dmg" macos/aeri.app/Contents/MacOS/aeri
 )
 ```
 
