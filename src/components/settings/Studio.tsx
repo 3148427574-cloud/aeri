@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { desktop } from "../../tauri/windows";
+import { isQuickJumpShortcut, pageTitles } from "../../systems/release/quickJump";
 import { pageKeys, shortcutPage } from "../../systems/release/shortcuts";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { ProfileImage } from "./Controls";
@@ -14,18 +15,19 @@ import Profile from "./Profile";
 import Voice from "./Voice";
 import Water from "./Water";
 import Icon from "./Icon";
+import QuickJump from "./QuickJump";
 import s from "./Studio.module.css";
 
 const pages = {
-  shirt: ["外观装扮", Appearance],
-  paw: ["互动行为", Behavior],
-  chat: ["对话与 AI", Connection],
-  sound: ["语音设置", Voice],
-  memory: ["记忆管理", Memory],
-  water: ["喝水提醒", Water],
-  chip: ["硬件连接", Hardware],
-  gear: ["通用设置", General],
-  user: ["个人资料", Profile],
+  shirt: Appearance,
+  paw: Behavior,
+  chat: Connection,
+  sound: Voice,
+  memory: Memory,
+  water: Water,
+  chip: Hardware,
+  gear: General,
+  user: Profile,
 } as const;
 const pageFor = (key: string) => pageKeys.find((page) => page === key) ?? "shirt";
 
@@ -37,16 +39,23 @@ function isEditable(element: EventTarget | null) {
 export default function Studio() {
   const [page, setPage] = useState(() => pageFor(location.hash.slice(1)));
   const [open, setOpen] = useState(false);
+  const [jumpOpen, setJumpOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
   const userName = useProfileStore((p) => p.userName);
-  const [title, View] = pages[page];
+  const title = pageTitles[page];
+  const View = pages[page];
 
   useEffect(() => {
-    const update = () => {
-      setPage(pageFor(location.hash.slice(1)));
-      setOpen(false);
-    };
     const navigate = (event: KeyboardEvent) => {
+      if (isQuickJumpShortcut(event)) {
+        event.preventDefault();
+        if (!event.repeat) setJumpOpen((visible) => !visible);
+        return;
+      }
+      if (jumpOpen) {
+        if (shortcutPage(event)) event.preventDefault();
+        return;
+      }
       const { key, metaKey, ctrlKey, altKey, shiftKey, isComposing } = event;
       const target = shortcutPage({
         key, metaKey, ctrlKey, altKey, shiftKey, isComposing,
@@ -58,6 +67,14 @@ export default function Studio() {
       location.hash = "#" + target;
     };
     window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [jumpOpen]);
+  useEffect(() => {
+    const update = () => {
+      setPage(pageFor(location.hash.slice(1)));
+      setOpen(false);
+      setJumpOpen(false);
+    };
     window.addEventListener("hashchange", update);
     // Navigation can finish while the lazy settings chunk is mounting.
     update();
@@ -67,7 +84,6 @@ export default function Studio() {
         location.hash = pageFor(payload);
       });
     return () => {
-      window.removeEventListener("keydown", navigate);
       window.removeEventListener("hashchange", update);
       if (remove) void remove.then((f) => f());
     };
@@ -86,6 +102,11 @@ export default function Studio() {
             <img alt="" src="/paw.svg" />
             Aeri
           </a>
+          <button className={s.jumpTrigger} aria-label="快速跳转" aria-haspopup="dialog" onClick={() => setJumpOpen(true)}>
+            <Icon name="search" size={16} />
+            快速跳转
+            <kbd>⌘K</kbd>
+          </button>
           <nav aria-label="设置">
             {pageKeys.map(
               (key) =>
@@ -97,7 +118,7 @@ export default function Studio() {
                     onClick={() => setOpen(false)}
                   >
                     <Icon name={key} />
-                    {pages[key][0]}
+                    {pageTitles[key]}
                   </a>
                 ),
             )}
@@ -127,6 +148,9 @@ export default function Studio() {
               <Icon name="menu" />
             </button>
             <h1>{title}</h1>
+            <button className={s.jumpMobile} aria-label="快速跳转" aria-haspopup="dialog" onClick={() => setJumpOpen(true)}>
+              <Icon name="search" size={18} />
+            </button>
             {page === "shirt" && <ResetAppearance />}
           </header>
           <div key={page} className={s.content}>
@@ -134,6 +158,16 @@ export default function Studio() {
           </div>
         </main>
       </div>
+      {jumpOpen && (
+        <QuickJump
+          onClose={() => setJumpOpen(false)}
+          onJump={(target) => {
+            setJumpOpen(false);
+            setOpen(false);
+            location.hash = "#" + target;
+          }}
+        />
+      )}
     </div>
   );
 }

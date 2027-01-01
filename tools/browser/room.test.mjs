@@ -1204,6 +1204,121 @@ test("settings shortcuts navigate and close the drawer without stealing editing 
   await p.getByRole("heading", { level: 1, name: "通用设置" }).waitFor();
 });
 
+test("quick jump filters settings, wraps selection and protects IME and background shortcuts", async (t) => {
+  const { p } = await studio(t);
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+  const options = dialog.getByRole("option");
+  const selected = dialog.getByRole("option", { selected: true });
+  await p.keyboard.press("Meta+k");
+  await input.waitFor();
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  assert.deepEqual(await options.locator("span").allTextContents(),
+    ["外观装扮", "互动行为", "对话与 AI", "语音设置", "记忆管理", "喝水提醒", "硬件连接", "通用设置", "个人资料"]);
+  assert.deepEqual(await options.locator("kbd").allTextContents(), Array.from("123456789", n => "⌘" + n));
+  await p.keyboard.press("ArrowUp");
+  assert.equal(await selected.locator("span").innerText(), "个人资料");
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await selected.locator("span").innerText(), "外观装扮");
+  for (const [term, title] of [["暖星", "暖星账本与商店"], ["全家福", "五宠全家福护照与生日"]]) {
+    await input.fill(term);
+    assert.deepEqual(await options.locator("span").allTextContents(), [title]);
+  }
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await dialog.getByRole("button", { name: "关闭快速跳转" }).focus();
+  await p.keyboard.press("Control+8");
+  assert.equal(new URL(p.url()).hash, "");
+  await input.fill("声音");
+  assert.equal(await selected.locator("span").innerText(), "一键声音情景");
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await selected.locator("span").innerText(), "语音设置");
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByRole("heading", { level: 1, name: "语音设置" }).waitFor();
+  assert.equal(new URL(p.url()).hash, "#sound");
+
+  await p.keyboard.press("Control+k");
+  await input.fill("火星漫游");
+  await dialog.getByText("没有找到「火星漫游」相关设置").waitFor();
+  assert.equal(await options.count(), 0);
+  await dialog.getByRole("button", { name: "清空搜索" }).click();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await options.count(), 9);
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  await p.keyboard.press("Control+k");
+  await dialog.waitFor({ state: "hidden" });
+  await p.keyboard.press("Meta+k");
+  await dialog.waitFor();
+  await p.mouse.click(3, 3);
+  await dialog.waitFor({ state: "hidden" });
+});
+
+test("quick jump handles Escape before the drawer and closes both on navigation", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 560 });
+  const menu = p.getByRole("button", { name: "打开菜单" });
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  await menu.click();
+  await p.keyboard.press("Control+k");
+  await dialog.getByLabel("搜索设置项").fill("备份");
+  await p.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await menu.getAttribute("aria-expanded"), "true");
+  await p.keyboard.press("Control+k");
+  await dialog.waitFor();
+  await p.keyboard.press("ArrowUp");
+  const last = dialog.getByRole("option", { selected: true });
+  assert.equal(await last.evaluate(el =>
+    el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1), true);
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByRole("heading", { level: 1, name: "个人资料" }).waitFor();
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
+  assert.equal(new URL(p.url()).hash, "#user");
+});
+
+test("quick jump fits the desktop sidebar by day and the 390px header by night", async (t) => {
+  const { p } = await studio(t);
+  const trigger = p.getByRole("button", { name: "快速跳转", exact: true });
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  for (const width of [1200, 761, 760, 390]) {
+    const night = width === 390;
+    await p.setViewportSize({ width, height: night ? 844 : 900 });
+    if (night) await p.getByTitle("切换到夜晚").click();
+    await p.locator("html[data-night=" + night + "]").waitFor();
+    assert.equal(await trigger.evaluate(el => !!el.closest("header")), width <= 760);
+    await p.getByRole("button", { name: "恢复默认", exact: true }).waitFor();
+    await trigger.click();
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole("option").count(), 9);
+    if (width === 1200) {
+      await dialog.getByLabel("搜索设置项").fill("小屋");
+      assert.equal(await dialog.getByRole("option").count(), 4);
+    }
+    const overflow = await dialog.evaluate(panel => {
+      const nodes = [document.documentElement, document.querySelector("main"), panel,
+        ...document.querySelectorAll("header, header > *, aside > button"), ...panel.querySelectorAll("*")];
+      return nodes.filter(el => {
+        if (!el.clientWidth) return false;
+        const box = el.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth ||
+          (el.matches("h1") && box.height > parseFloat(getComputedStyle(el).lineHeight));
+      }).map(el => el.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(overflow, [], String(width) + "px");
+    if (process.env.AERI_P21A_SHOTS === "1" && (width === 1200 || night)) {
+      await p.mouse.move(0, 0);
+      await p.screenshot({ animations: "disabled",
+        path: night ? "tmp/p21a-quickjump-night-390.png" : "tmp/p21a-quickjump-day.png" });
+    }
+    if (night) {
+      await dialog.getByRole("option", { name: /互动行为/ }).click();
+      await p.getByRole("heading", { level: 1, name: "互动行为" }).waitFor();
+    } else await p.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  }
+});
+
 test("General defaults to v2.8.0, shows shortcut help and previews and restores all nine v1 exports", async (t) => {
   const { p } = await studio(t);
   await p.clock.setFixedTime(new Date(2026, 11, 31, 21));

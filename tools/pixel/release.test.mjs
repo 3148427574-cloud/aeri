@@ -18,7 +18,8 @@ import {
 } from "../../src/systems/release/backup.ts";
 import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
 import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/daylight.ts";
-import { shortcutPage } from "../../src/systems/release/shortcuts.ts";
+import { isQuickJumpShortcut, quickJumpEntries, searchQuickJump } from "../../src/systems/release/quickJump.ts";
+import { pageKeys, shortcutPage } from "../../src/systems/release/shortcuts.ts";
 
 const shortcut = { key: "5", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
 
@@ -37,6 +38,49 @@ test("settings shortcuts leave editing, composition, extra modifiers and other k
     assert.equal(shortcutPage({ ...shortcut, [flag]: true }), null, flag);
   for (const key of ["0", "10", "01", " 1", "１", "Digit1", "a", ""])
     assert.equal(shortcutPage({ ...shortcut, key }), null, key);
+});
+
+test("quick jump accepts Command or Control K without extra modifiers or composition", () => {
+  const command = { ...shortcut, key: "k" };
+  assert.equal(isQuickJumpShortcut(command), true);
+  assert.equal(isQuickJumpShortcut({ ...command, key: "K", metaKey: false, ctrlKey: true }), true);
+  assert.equal(isQuickJumpShortcut({ ...command, metaKey: false }), false);
+  for (const flag of ["altKey", "shiftKey", "isComposing"])
+    assert.equal(isQuickJumpShortcut({ ...command, [flag]: true }), false, flag);
+  for (const key of ["1", "p", "Enter", "KeyK", ""])
+    assert.equal(isQuickJumpShortcut({ ...command, key }), false, key);
+});
+
+test("quick jump opens with all nine pages in shortcut order", () => {
+  for (const query of ["", "  \t\n "]) {
+    const pages = searchQuickJump(query);
+    assert.deepEqual(pages.map((item) => item.page), pageKeys);
+    assert.ok(pages.every((item, i) => item.primary && item.shortcut === i + 1));
+    assert.deepEqual(pages, quickJumpEntries.slice(0, 9));
+  }
+  for (const item of quickJumpEntries)
+    assert.equal(shortcutPage({ ...shortcut, key: String(item.shortcut) }), item.page);
+});
+
+test("quick jump matches Chinese and English terms across title, page and keywords", () => {
+  for (const [query, page] of [
+    ["温馨 布置", "shirt"], ["暖星", "shirt"], ["外观 SnApShOt PNG", "shirt"],
+    ["明信片", "paw"], ["专注 timer", "paw"], ["今日 todo", "paw"],
+    ["诊断", "chat"], ["模型 OLLAMA deepseek", "chat"], ["静音 ambient TTS", "sound"],
+    ["记忆 模板", "memory"], ["喝水 stretch", "water"], ["stc-b 舒适度", "chip"],
+    ["  备份\tJsOn ", "gear"], ["全家福", "user"], ["生日 passport", "user"],
+  ]) {
+    assert.deepEqual(searchQuickJump(query).map((item) => item.page), [page], query);
+  }
+  assert.deepEqual(searchQuickJump("暖星 备份"), []);
+  assert.deepEqual(searchQuickJump("不存在的入口"), []);
+});
+
+test("quick jump ranks title prefixes before substrings and keywords, keeping ties stable", () => {
+  const titles = (query) => searchQuickJump(query).map((item) => item.title);
+  assert.deepEqual(titles("设置"), ["语音设置", "通用设置", "一键声音情景", "数据备份与自动昼夜"]);
+  assert.deepEqual(titles("喝水"), ["喝水提醒", "7 天喝水洞察与伸懒腰"]);
+  assert.deepEqual(titles("声音"), ["一键声音情景", "语音设置"]);
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {

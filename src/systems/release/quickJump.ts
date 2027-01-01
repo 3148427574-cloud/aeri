@@ -1,0 +1,74 @@
+import { pageKeys, type PageKey } from "./shortcuts.ts";
+
+export function isQuickJumpShortcut(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  isComposing?: boolean;
+}) {
+  const { key, metaKey, ctrlKey, altKey, shiftKey, isComposing } = event;
+  return (metaKey || ctrlKey) && !altKey && !shiftKey && !isComposing && key.toLowerCase() === "k";
+}
+
+export const pageTitles: Record<PageKey, string> = {
+  shirt: "外观装扮",
+  paw: "互动行为",
+  chat: "对话与 AI",
+  sound: "语音设置",
+  memory: "记忆管理",
+  water: "喝水提醒",
+  chip: "硬件连接",
+  gear: "通用设置",
+  user: "个人资料",
+};
+
+const pageKeywords: Record<PageKey, string> = {
+  shirt: "宠物 皮肤 小屋 主题色 透明度 appearance outfit room theme",
+  paw: "陪伴 动作 抚摸 behavior interaction companion",
+  chat: "聊天 人工智能 连接 chat ai connection",
+  sound: "声音 音量 语音合成 sound voice audio volume tts",
+  memory: "记忆库 记忆宫殿 memory memories",
+  water: "补水 饮水 water hydration reminder",
+  chip: "设备 串口 硬件 hardware serial device stc-b",
+  gear: "偏好 快捷键 版本 general settings preferences shortcuts",
+  user: "用户 昵称 头像 profile account nickname avatar",
+};
+
+function entry(page: PageKey, title: string, keywords: string, primary = false) {
+  return { page, title, keywords, primary, section: pageTitles[page], shortcut: pageKeys.indexOf(page) + 1 };
+}
+
+export const quickJumpEntries = [
+  ...pageKeys.map((page) => entry(page, pageTitles[page], pageKeywords[page], true)),
+  entry("shirt", "一键温馨布置", "小屋 装饰 家具 布局 cozy room decor layout"),
+  entry("shirt", "暖星账本与商店", "小屋 余额 收支 兑换 商城 star ledger shop store"),
+  entry("shirt", "保存小屋合影", "拍照 照片 导出 截图 room snapshot photo png"),
+  entry("paw", "成长手账与明信片", "日记 纪念物 相册 growth journal diary postcard"),
+  entry("paw", "专注陪伴与近 7 天节奏", "番茄钟 计时 统计 近7天 专注节奏 focus timer pomodoro week"),
+  entry("paw", "今日三件小事", "任务 清单 待办 today tasks todo checklist"),
+  entry("chat", "云端测试与脱敏诊断", "连接 模型 本地 密钥 cloud test diagnostics model api ollama deepseek"),
+  entry("sound", "一键声音情景", "静音 免打扰 音效 环境音 声景 专注 sound presets mute ambient tts sfx"),
+  entry("memory", "记忆排序与快捷模板", "记忆库 重要性 分类 memory sort templates"),
+  entry("water", "7 天喝水洞察与伸懒腰", "喝水 7天 补水 拉伸 统计 water hydration week insights stretch"),
+  entry("chip", "传感器舒适度预览", "温度 湿度 温湿度 stc-b sensor comfort temperature humidity"),
+  entry("gear", "数据备份与自动昼夜", "导出 导入 恢复 深色模式 夜间 白天 backup restore json auto day night"),
+  entry("user", "五宠全家福护照与生日", "家庭 合照 纪念日 family portrait passport birthday"),
+];
+
+export function searchQuickJump(query: string) {
+  const text = query.trim().toLowerCase();
+  if (!text) return quickJumpEntries.filter((item) => item.primary);
+
+  const words = text.split(/\s+/);
+  const matches = quickJumpEntries.flatMap((item) => {
+    const title = item.title.toLowerCase();
+    const fields = [title, item.section.toLowerCase(), item.keywords];
+    if (!words.every((word) => fields.some((field) => field.includes(word)))) return [];
+    const score = words.reduce((sum, word) =>
+      sum + (title.startsWith(word) ? 2 : title.includes(word) ? 1 : 0), 0);
+    return [{ item, score }];
+  });
+  return matches.sort((a, b) => b.score - a.score).map(({ item }) => item);
+}
