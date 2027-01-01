@@ -1,11 +1,71 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatMemoriesMarkdown, memoryScopeCounts } from "../../src/systems/memory/export.ts";
-import { maxMemories } from "../../src/systems/memory/types.ts";
+import { memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
+import { CATEGORY_LABELS, maxMemories } from "../../src/systems/memory/types.ts";
 
 const now = new Date(2026, 0, 2, 0, 3);
 const note = (avatar, content = "周末散步") => ({
   avatar, content, category: "habit", importance: 4, source: "manual",
+});
+
+test("memory sorts use both keys, preserve ties and leave the original array untouched", () => {
+  const entry = (id, createdAt, updatedAt, importance) => Object.freeze({ id, createdAt, updatedAt, importance });
+  const items = Object.freeze([
+    entry("a", 1, 5, 3), entry("b", 2, 5, 3), entry("c", 1, 3, 5),
+    entry("d", 1, 3, 5), entry("e", 3, 6, 2), entry("f", 2, 4, 5),
+  ]);
+  assert.deepEqual(memorySortLabels, { recent: "最近更新", importance: "重要度优先", oldest: "最早记录" });
+  const ids = (entries) => entries.map((m) => m.id).join("");
+  for (const [sort, expected] of Object.entries({ recent: "ebafcd", importance: "fcdabe", oldest: "cdafbe" })) {
+    const result = sortMemories(items, sort);
+    assert.notEqual(result, items);
+    assert.equal(ids(result), expected);
+    assert.equal(ids(items), "abcdef");
+  }
+});
+
+test("memory templates are distinct, editable drafts with valid categories and importance", () => {
+  assert.deepEqual(memoryTemplates.map((t) => t.label), ["饮品与口味", "作息习惯", "工作与学习", "互动偏好"]);
+  assert.equal(new Set(memoryTemplates.map((t) => t.content)).size, 4);
+  for (const template of memoryTemplates) {
+    assert.ok(Object.hasOwn(CATEGORY_LABELS, template.category));
+    assert.ok(Number.isInteger(template.importance) && template.importance >= 1 && template.importance <= 5);
+    assert.ok(template.content.trim().length > 0 && template.content.length <= 160);
+  }
+});
+
+test("undo restores every field, rejects full libraries and conflicts without updating other notes", async (t) => {
+  const data = new Map();
+  globalThis.window = { localStorage: {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: (key) => data.delete(key),
+  } };
+  t.after(() => { delete globalThis.window; });
+  const { useMemoryStore: store } = await import("../../src/stores/useMemoryStore.ts");
+  const { restoreMemory, deleteMemory } = store.getState();
+  const item = Object.freeze({
+    ...note("cat"), id: "original", createdAt: 10, updatedAt: 20,
+    lastAccessedAt: 30, accessCount: 4, source: "auto",
+  });
+  const other = { ...item, id: "other", avatar: "puppy" };
+  store.setState({ memories: [item, other] });
+  deleteMemory(item.id);
+  assert.equal(restoreMemory(item), true);
+  assert.deepEqual(store.getState().memories, [item, other]);
+  assert.deepEqual(JSON.parse(data.get("aeri_memory_palace")).state.memories, [item, other]);
+  for (const memories of [
+    [{ ...other, id: item.id, content: "不同内容" }],
+    [{ ...item, id: "duplicate", content: "周末 散步！", importance: 1 }],
+    Array.from({ length: maxMemories }, (_, i) => ({ ...other, id: String(i), content: "散步 " + i })),
+  ]) {
+    store.setState({ memories });
+    const before = data.get("aeri_memory_palace");
+    assert.equal(restoreMemory(item), false);
+    assert.equal(store.getState().memories, memories);
+    assert.equal(data.get("aeri_memory_palace"), before);
+  }
 });
 
 test("memory counts separate shared, built-in and custom entries and cap capacity", () => {

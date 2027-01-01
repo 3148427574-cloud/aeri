@@ -2,9 +2,10 @@ import { avatars } from "../pet/avatars";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { formatMemoriesMarkdown, memoryOwner, memoryScopeCounts } from "../../systems/memory/export";
+import { memorySortLabels, memoryTemplates, sortMemories, type MemorySort } from "../../systems/memory/organize";
 import { companion, species } from "../../systems/companion/growth";
 import ConfirmButton from "../ConfirmButton";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMemoryStore } from "../../stores/useMemoryStore";
 import { CATEGORY_LABELS, maxMemories, type MemoryCategory, type MemoryItem } from "../../systems/memory/types";
 import { Group, Slider, Toggle } from "./Controls";
@@ -19,6 +20,8 @@ export default function Memory() {
   const [filter, setFilter] = useState("");
   const current = useProfileStore((p) => p.petAvatar);
   const [scope, setScope] = useState("");
+  const [sortBy, setSortBy] = useState<MemorySort>("recent");
+  const [notice, setNotice] = useState<{ message: string; deleted?: MemoryItem }>();
   const [exportFailed, setExportFailed] = useState(false);
   const keyStatus = useKeyStatus((s) => s.status);
   const blocked = keyStatus === "loading" || keyStatus === "failed";
@@ -33,19 +36,54 @@ export default function Memory() {
   ];
   const [draft, setDraft] =
     useState<Pick<MemoryItem, "id" | "category" | "importance" | "content" | "avatar">>();
-  const visible = memory.memories.filter(
+  const query = search.trim().toLowerCase();
+  const matches = memory.memories.filter(
     (m) =>
       (!scope || memoryOwner(m) === scope) &&
       (!filter || m.category === filter) &&
-      m.content.toLowerCase().includes(search.trim().toLowerCase()),
+      m.content.toLowerCase().includes(query),
   );
+  const visible = sortMemories(matches, sortBy);
+
+  useEffect(() => {
+    if (!notice) return;
+    const clear = () => setNotice(undefined);
+    const timer = window.setTimeout(clear, notice.deleted ? 6000 : 2500);
+    window.addEventListener("aeri-restored", clear);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("aeri-restored", clear);
+    };
+  }, [notice]);
+
+  function clearFilters() {
+    setScope("");
+    setSearch("");
+    setFilter("");
+  }
+
+  function startDraft(template?: typeof memoryTemplates[number]) {
+    setDraft({
+      id: "",
+      category: template?.category ?? "preference",
+      importance: template?.importance ?? 3,
+      content: template?.content ?? "",
+      avatar: scope === "shared" ? undefined : scope || current,
+    });
+  }
+
+  function undoDelete() {
+    if (!notice?.deleted) return;
+    const restored = memory.restoreMemory(notice.deleted);
+    setNotice({ message: restored ? "已恢复该条记忆" : "无法恢复，可能已达容量上限或已存在重复记忆" });
+  }
 
   function download() {
     if (blocked || !visible.length) return;
     setExportFailed(false);
     try {
       const { filename, content } = formatMemoriesMarkdown(
-        { memories: visible, scope, now: new Date() },
+        { memories: visible, scope, now: new Date(), preserveOrder: true },
         useConnectionStore.getState().config.apiKey,
       );
       const link = document.createElement("a");
@@ -101,18 +139,7 @@ export default function Memory() {
               <Icon name="download" size={15} />
               导出
             </button>
-            <button
-              className={s.secondary}
-              onClick={() => {
-                setDraft({
-                  id: "",
-                  category: "preference",
-                  importance: 3,
-                  content: "",
-                  avatar: scope === "shared" ? undefined : scope || current,
-                });
-              }}
-            >
+            <button className={s.secondary} onClick={() => startDraft()}>
               <Icon name="plus" size={15} />
               添加记忆
             </button>
@@ -140,11 +167,12 @@ export default function Memory() {
               const item = { category, importance, content: content.trim(), avatar: draft.avatar };
               if (!item.content) return;
               if (id) memory.updateMemory(id, item);
-              else if (!memory.addMemory(item)) return;
-              setScope("");
+              else {
+                if (!memory.addMemory(item)) return;
+                setNotice(undefined);
+              }
+              clearFilters();
               setDraft(undefined);
-              setSearch("");
-              setFilter("");
             }}
           >
             <label className={s.scopeSelect}>
@@ -221,7 +249,7 @@ export default function Memory() {
                 </button>
               ))}
             </div>
-            <div className={s.row}>
+            <div className={s.row + " " + s.memoryFilters}>
               <input
                 className={s.search}
                 type="search"
@@ -238,15 +266,47 @@ export default function Memory() {
                   </option>
                 ))}
               </select>
+              <select aria-label="排序方式" value={sortBy} onChange={(e) => setSortBy(e.target.value as MemorySort)}>
+                {Object.entries(memorySortLabels).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
+              </select>
             </div>
+            {(scope || filter || query) && (
+              <div className={s.memorySummary}>
+                <span aria-live="polite">已筛选 {visible.length} / {total} 条</span>
+                <button className={s.link} onClick={clearFilters}>清空筛选</button>
+              </div>
+            )}
           </div>
         )}
-        {!visible.length && !draft && (
-          <p className={s.empty}>
-            {total
-              ? "没有匹配的记忆，试试其他关键词或分类。"
-              : "还没有记忆。可以添加一条喜好，或开启自动归纳后去聊天。"}
-          </p>
+        {notice && (
+          <div role="status" className={s.memoryNotice}>
+            <span>{notice.message}</span>
+            {notice.deleted && (
+              <button className={s.secondary} onClick={undoDelete}>
+                <Icon name="reset" size={15} />
+                撤销删除
+              </button>
+            )}
+          </div>
+        )}
+        {total > 0 && !visible.length && !draft && (
+          <p className={s.empty}>没有匹配的记忆，试试其他关键词或分类。</p>
+        )}
+        {!total && !draft && (
+          <div className={s.memoryIntro}>
+            <p>还没有记忆</p>
+            <p className={s.note}>选个模板写下喜好，编辑后再点「保存记忆」。</p>
+            <div className={s.pills + " " + s.memoryTemplates} role="group" aria-label="快捷记忆模板">
+              {memoryTemplates.map((template) => (
+                <button key={template.label} onClick={() => startDraft(template)}>
+                  <Icon name="plus" size={14} />
+                  {template.label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         {visible.map((m) => (
           <div key={m.id} className={s.item}>
@@ -270,6 +330,7 @@ export default function Memory() {
               onConfirm={() => {
                 if (draft?.id === m.id) setDraft(undefined);
                 memory.deleteMemory(m.id);
+                setNotice({ message: "已删除 1 条记忆", deleted: m });
               }}
             >
               <Icon name="remove" size={18} />
@@ -285,6 +346,8 @@ export default function Memory() {
             confirm="清空"
             onConfirm={() => {
               memory.clearAllMemories();
+              setNotice(undefined);
+              clearFilters();
               setDraft(undefined);
               setExportFailed(false);
             }}

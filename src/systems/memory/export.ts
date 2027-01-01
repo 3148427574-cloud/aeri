@@ -23,25 +23,29 @@ export function memoryScopeCounts(memories: MemoryItem[]) {
 }
 
 export function formatMemoriesMarkdown(
-  { memories, scope, now }: { memories: MemoryItem[]; scope?: string; now: Date },
+  { memories, scope, now, preserveOrder }: {
+    memories: MemoryItem[]; scope?: string; now: Date; preserveOrder?: boolean;
+  },
   runtimeKey = "",
 ) {
   const safeScope = owners.find((owner) => owner === scope) ?? "all";
   const date = dateLabel(now);
   const key = runtimeKey.trim();
   const parts = ["# Aeri 记忆库", `导出日期：${date}`];
-  for (const owner of owners) {
+  // A sorted view may revisit an owner. Keep adjacent entries under one heading.
+  const ordered = preserveOrder ? memories : owners.flatMap((owner) =>
+    memories.filter((memory) => memoryOwner(memory) === owner));
+  let previousOwner;
+  for (const memory of ordered) {
+    const owner = memoryOwner(memory);
     if (safeScope !== "all" && safeScope !== owner) continue;
-    const group = memories.filter((memory) => memoryOwner(memory) === owner);
-    if (!group.length) continue;
-    parts.push(`## ${labels[owner]}`);
-    for (const memory of group) {
-      const category = Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, memory.category)
-        ? CATEGORY_LABELS[memory.category].name : "未分类";
-      const importance = Number.isInteger(memory.importance) ? memory.importance : 3;
-      const source = memory.source === "manual" ? "手动添加" : "自动归纳";
-      parts.push(`**${category} · 重要度 ${importance} · ${source}**`, markdownBody(memory.content, key));
-    }
+    if (owner !== previousOwner) parts.push(`## ${labels[owner]}`);
+    previousOwner = owner;
+    const category = Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, memory.category)
+      ? CATEGORY_LABELS[memory.category].name : "未分类";
+    const importance = Number.isInteger(memory.importance) ? memory.importance : 3;
+    const source = memory.source === "manual" ? "手动添加" : "自动归纳";
+    parts.push(`**${category} · 重要度 ${importance} · ${source}**`, markdownBody(memory.content, key));
   }
   return {
     filename: `aeri-memories-${safeScope}-${date.replace(/-/g, "")}.md`,

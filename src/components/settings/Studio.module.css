@@ -325,7 +325,6 @@
 .banner img { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; }
 .banner small { font-size: 13px; color: var(--soft); }
 .banner strong { display: block; font: 700 24px/1.5 var(--font-round); }
-.search { flex: 1; }
 .empty { text-align: center; color: var(--soft); padding: 38px 0; }
 .item { display: flex; align-items: center; padding: 14px 0; gap: 14px; }
 .item div { flex: 1; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
@@ -681,6 +680,36 @@
 .scopes { padding-top: 12px; }
 .scopes button { white-space: nowrap; }
 .scopes small { font: 400 12px/1 var(--font-round); font-variant-numeric: tabular-nums; color: inherit; }
+.memoryFilters { flex-wrap: wrap; }
+.memoryFilters .search { flex: 1 1 150px; }
+.memorySummary, .memoryNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.memorySummary {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  padding: 0 3px 4px;
+}
+.memorySummary .link:hover { text-decoration: underline; }
+.memoryNotice {
+  position: sticky;
+  top: 6px;
+  z-index: 1;
+  margin: 10px 0;
+  padding: 8px 10px 8px 14px;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--deep);
+}
+.memoryIntro { text-align: center; padding: 30px 0; font-weight: 550; }
+.memoryTemplates { justify-content: center; margin-top: 16px; gap: 10px; }
+.memoryTemplates button { color: var(--deep); background: var(--pale); min-height: 36px; }
+.memoryTemplates button:hover { background: var(--wash); border-color: var(--accent); }
 .owner { background: var(--wash); color: var(--deep); font-size: 11px; padding: 2px 8px; margin-right: 7px; }
 .owner[data-shared=true] { color: var(--soft); background: var(--pale); }
 .form .scopeSelect { display: flex; align-items: center; gap: 12px; }
@@ -689,6 +718,9 @@
   .providers button { font-size: 12px; padding: 6px 9px; gap: 4px; }
   .pills button { padding: 5px 9px; gap: 4px; }
   .memoryTools .secondary { padding-inline: 9px; gap: 4px; }
+  .memoryFilters .search { flex-basis: 100%; }
+  .memoryFilters select { flex: 1; }
+  .memoryTemplates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scopes button { flex: 1 0 auto; }
   .scopes button:nth-child(-n+2) { flex-basis: 42%; }
   .scopes button:nth-child(n+3) { flex-direction: column; font-size: 11px; padding: 5px 5px; border-radius: 13px; }

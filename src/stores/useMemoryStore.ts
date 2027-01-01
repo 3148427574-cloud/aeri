@@ -20,6 +20,7 @@ interface MemoryStoreActions {
     updates: Partial<Pick<MemoryItem, "content" | "category" | "importance" | "avatar">>,
   ) => void;
   deleteMemory: (id: string) => void;
+  restoreMemory: (item: MemoryItem) => boolean;
   clearAllMemories: () => void;
   setConfig: (cfg: Partial<MemoryConfig>) => void;
   getRelevantMemories: (query: string, avatar: string) => MemoryItem[];
@@ -79,6 +80,16 @@ export const useMemoryStore = create<MemoryStoreState & MemoryStoreActions>()(
         set((s) => ({
           memories: s.memories.filter((m) => m.id !== id),
         }));
+      },
+
+      restoreMemory: (item) => {
+        const { memories } = get();
+        if (memories.length >= maxMemories) return false;
+        if (memories.some((m) =>
+          m.id === item.id || (m.avatar === item.avatar && similarMemory(m.content, item.content))
+        )) return false;
+        set({ memories: [item, ...memories] });
+        return true;
       },
 
       clearAllMemories: () => {

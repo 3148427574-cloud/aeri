@@ -3382,6 +3382,190 @@ test("standalone offline typing uses only local voices and stays silent if none 
   assert.deepEqual(await p.evaluate(() => window.readings), ["local"]);
 });
 
+async function checkMemoryLayout(p, night, shot) {
+  const main = p.getByRole("main");
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.night === "true"), night);
+  const overflow = await main.evaluate((el) => [document.documentElement, el, ...el.querySelectorAll("*")]
+    .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+    .map((node) => node.getAttribute("aria-label") || node.className || node.tagName));
+  assert.deepEqual(overflow, []);
+  if (shot && process.env.AERI_P19C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p19c-memory-" + shot + ".png" });
+  }
+}
+
+const savedMemories = (p) => p.evaluate(() =>
+  JSON.parse(localStorage.getItem("aeri_memory_palace"))?.state.memories ?? []);
+
+async function deleteNote(p, index = 0) {
+  await p.getByLabel("删除记忆", { exact: true }).nth(index).click();
+  await p.getByRole("dialog").getByRole("button", { name: "删除" }).click();
+  await p.getByRole("status").getByText("已删除 1 条记忆").waitFor();
+}
+
+test("memory templates fit 390px night and write only after an edited draft is saved", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByTitle("切换到夜晚").click();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.goto(origin + "/#memory");
+  const templates = p.getByRole("group", { name: "快捷记忆模板" });
+  await templates.waitFor();
+  assert.deepEqual(await templates.getByRole("button").allTextContents(),
+    ["饮品与口味", "作息习惯", "工作与学习", "互动偏好"]);
+  await checkMemoryLayout(p, true, "night-390");
+  await templates.getByText("作息习惯").click();
+  const content = p.getByLabel("记忆内容");
+  assert.equal(await content.inputValue(), "工作日通常晚上十一点半前准备休息");
+  assert.equal(await p.getByLabel("记忆分类").inputValue(), "habit");
+  assert.equal(await p.getByLabel("重要度", { exact: true }).inputValue(), "4");
+  assert.equal(await templates.count(), 0);
+  await p.getByRole("button", { name: "取消", exact: true }).click();
+  assert.deepEqual(await savedMemories(p), []);
+  await templates.getByText("工作与学习").click();
+  assert.equal(await content.inputValue(), "常用电脑写代码和阅读，专注时喜欢安静陪伴");
+  const edited = "阅读时喜欢安静陪伴";
+  await content.fill(edited);
+  assert.deepEqual(await savedMemories(p), []);
+  await p.getByRole("button", { name: "保存记忆" }).click();
+  const saved = await savedMemories(p);
+  assert.equal(saved.length, 1);
+  assert.deepEqual([saved[0].content, saved[0].category, saved[0].importance, saved[0].source],
+    [edited, "profile", 3, "manual"]);
+  assert.equal(await templates.count(), 0);
+  await p.getByLabel("排序方式").selectOption("importance");
+  await p.getByLabel("搜索记忆").fill("阅读");
+  await p.getByText("已筛选 1 / 1 条").waitFor();
+  await checkMemoryLayout(p, true);
+  await deleteNote(p);
+  await templates.waitFor();
+  await checkMemoryLayout(p, true);
+  await templates.getByText("饮品与口味").click();
+  await p.getByRole("button", { name: "保存记忆" }).click();
+  assert.equal(await p.getByText("撤销删除").count(), 0);
+  assert.equal((await savedMemories(p)).length, 1);
+});
+
+test("memory sorting drives export, combined filters reset and undo preserves the complete entry", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1240, height: 1080 });
+  await p.goto(origin + "/#memory");
+  const notes = [
+    ["喜欢在窗边读书，手边放一杯热茶。", "cat", "preference", 5, 3, 6],
+    ["散步时喜欢走河边的小路。", "puppy", "preference", 3, 1, 9],
+    ["雨天喜欢听窗外的声音。", "cat", "preference", 2, 5, 7],
+    ["工作日午休后，习惯走一小圈。", undefined, "habit", 4, 2, 8],
+    ["写代码时喜欢安静陪伴。", "cat", "preference", 4, 4, 5],
+    ["睡前喜欢读几页纸质书。", "cat", "habit", 1, 6, 10],
+    ["把周末的早晨留给花草。", "cat", "preference", 2, 7, 11],
+  ].map(([content, avatar, category, importance, createdAt, updatedAt], i) => ({
+    id: "note-" + i, content, avatar, category, importance, createdAt, updatedAt,
+    lastAccessedAt: 12, accessCount: i, source: i === 2 ? "auto" : "manual",
+  }));
+  await p.evaluate(async (memories) => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    useMemoryStore.setState({ memories });
+  }, notes);
+  const sort = p.getByLabel("排序方式");
+  const search = p.getByLabel("搜索记忆");
+  const category = p.getByLabel("筛选记忆");
+  const scopes = p.getByRole("group", { name: "按归属筛选" });
+  const clear = p.getByRole("button", { name: "清空筛选" });
+  const order = async (...indices) => {
+    const lines = (await p.getByRole("main").innerText()).split("\n");
+    assert.deepEqual(lines.filter((line) => notes.some((n) => n.content === line)), indices.map((i) => notes[i].content));
+  };
+  assert.equal(await sort.inputValue(), "recent");
+  await order(6, 5, 1, 3, 2, 0, 4);
+  await sort.selectOption("oldest");
+  await order(1, 3, 0, 4, 2, 5, 6);
+  await sort.selectOption("importance");
+  const ranked = [0, 3, 4, 1, 6, 2, 5];
+  await order(...ranked);
+  const downloading = p.waitForEvent("download");
+  await p.getByLabel("导出记忆").click();
+  const markdown = readFileSync(await (await downloading).path(), "utf8");
+  assert.deepEqual(markdown.split("\n").filter((line) => line.startsWith("    ")).map((line) => line.trim()),
+    ranked.map((i) => notes[i].content));
+  await search.fill("   ");
+  assert.equal(await clear.count(), 0);
+  await scopes.getByRole("button", { name: "橘子猫 5" }).click();
+  await p.getByText("已筛选 5 / 7 条").waitFor();
+  await category.selectOption("preference");
+  await p.getByText("已筛选 4 / 7 条").waitFor();
+  await search.fill("没有这条");
+  await p.getByText("已筛选 0 / 7 条").waitFor();
+  assert.equal(await p.getByLabel("快捷记忆模板").count(), 0);
+  await search.fill("喜欢");
+  await p.getByText("已筛选 3 / 7 条").waitFor();
+  await order(0, 4, 2);
+  await deleteNote(p, 2);
+  await p.getByText("已筛选 2 / 6 条").waitFor();
+  assert.ok(!(await savedMemories(p)).some((m) => m.id === notes[2].id));
+  await checkMemoryLayout(p, false, "day");
+  await p.getByRole("button", { name: "撤销删除" }).click();
+  await p.getByText("已恢复该条记忆").waitFor();
+  assert.deepEqual((await savedMemories(p)).find((m) => m.id === notes[2].id), notes[2]);
+  await order(0, 4, 2);
+  await clear.click();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await category.inputValue(), "");
+  assert.equal(await scopes.getByRole("button", { name: "全部 7" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await clear.count(), 0);
+  assert.equal(await sort.inputValue(), "importance");
+  await order(...ranked);
+  await sort.selectOption("recent");
+  await order(6, 5, 1, 3, 2, 0, 4);
+});
+
+test("memory undo expires at six seconds, protects conflicts and clears on navigation or bulk deletion", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: new Date(now) });
+  await p.clock.pauseAt(new Date(now + 10000));
+  await p.goto(origin + "/#memory");
+  await p.evaluate(async () => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    for (const content of ["晨跑", "午睡", "看书", "散步", "喝茶"]) {
+      useMemoryStore.getState().addMemory({ category: "habit", content });
+    }
+  });
+  const undo = p.getByRole("button", { name: "撤销删除" });
+  await deleteNote(p);
+  await p.clock.fastForward(5999);
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  assert.equal((await savedMemories(p)).length, 4);
+  await deleteNote(p);
+  await undo.click();
+  const restored = p.getByText("已恢复该条记忆");
+  await restored.waitFor();
+  await p.clock.fastForward(2500);
+  await restored.waitFor({ state: "detached" });
+  const [deleted] = await savedMemories(p);
+  await deleteNote(p);
+  await p.evaluate(async (item) => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    useMemoryStore.getState().updateMemory(useMemoryStore.getState().memories[0].id, { content: item.content });
+  }, deleted);
+  await undo.click();
+  await p.getByText("无法恢复，可能已达容量上限或已存在重复记忆").waitFor();
+  assert.equal((await savedMemories(p)).length, 3);
+  await deleteNote(p);
+  await p.goto(origin + "/#shirt");
+  await p.getByRole("heading", { name: "外观装扮", exact: true }).waitFor();
+  await p.goto(origin + "/#memory");
+  await p.getByLabel("排序方式").waitFor();
+  assert.equal(await undo.count(), 0);
+  await deleteNote(p);
+  await p.getByRole("button", { name: "清空全部记忆" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "清空" }).click();
+  assert.equal(await undo.count(), 0);
+  assert.deepEqual(await savedMemories(p), []);
+});
+
 test("memory library counts owners, fits night mode and exports only the filtered notes", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#memory");
