@@ -262,12 +262,14 @@ function tile(rows: string[]) {
 const tiles = new Map(Object.entries(art).map(([name, rows]) => [name, tile(rows)]));
 
 export function drawKeepsake(
-  ctx: CanvasRenderingContext2D, pet: Pet, index: number, x: number, y: number, scale: number,
+  ctx: CanvasRenderingContext2D, pet: Pet, index: number, x: number, y: number, scale: number, grounded = false,
 ) {
+  const icon = tiles.get(keepsakes[pet][index])!;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  for (const [color, d] of tiles.get(keepsakes[pet][index])!.outlines) {
+  if (grounded) ctx.translate(0, icon.drop);
+  for (const [color, d] of icon.outlines) {
     ctx.fillStyle = ink[color];
     ctx.fill(new Path2D(d));
   }

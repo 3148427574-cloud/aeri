@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import puppy from "../../assets/images/puppy.png";
+import { drawIdlePet, petSource, roomSource } from "./roomArt";
 import { useDecorStore } from "../../stores/useDecorStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useWaterStore } from "../../stores/useWaterStore";
 import { cell } from "../../systems/animation/animations";
-import { puppyPose, puppySize } from "../../systems/animation/puppy";
+import { puppySize } from "../../systems/animation/puppy";
 import { species } from "../../systems/companion/growth";
 import { buildPostcard, postcardFilename, type PostcardData, type PostcardInput } from "../../systems/companion/postcard";
 import { drawKeepsake } from "../pet/Keepsake";
@@ -14,9 +14,6 @@ import { useLocalDay } from "../pet/useLocalDay";
 import Icon from "./Icon";
 import s from "./Postcard.module.css";
 
-const images = import.meta.glob<string>(["../../assets/studio/room-*.png", "../../assets/motion/*.png"], {
-  eager: true, import: "default",
-});
 type Context = CanvasRenderingContext2D;
 const dayPaper = {
   paper: "#fdf8f0", line: "#e8dcc8", ink: "#493631", soft: "#795f52", seal: "#b64c42", tint: "#fae8d9",
@@ -46,19 +43,7 @@ function scene(
   ctx.fillRect(158, 258, 140, 10);
   ctx.fillRect(172, 268, 112, 4);
 
-  // Use the same native coordinate space for both layers. The 494×505 master
-  // needs a whole-number reduction, whereas the 48px atlas cells enlarge 5×.
-  if (data.pet === "puppy") {
-    const pose = puppyPose("idle", 0);
-    ctx.translate(228 - puppySize / 6, 264 - pose.baseline / 3);
-    ctx.scale(1 / 3, 1 / 3);
-    ctx.drawImage(pet, pose.x, pose.y);
-  } else {
-    ctx.translate(228 - cell * 5 / 2, 264 - 44 * 5);
-    ctx.scale(5, 5);
-    ctx.drawImage(pet, 0, 0, cell, cell, 0, 0, cell, cell);
-  }
-  if (accessory) ctx.drawImage(accessory, 0, 0);
+  drawIdlePet(ctx, data.pet, pet, accessory, 228, 264, 5);
   ctx.restore();
 }
 
@@ -191,13 +176,11 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
     const target = canvas.current!;
     const room = new Image();
     const sprite = new Image();
-    const prefix = data.season === "spring" ? "" : data.season + "-";
-    const light = data.night ? (lit ? "night" : "night-off") : (lit ? "day-on" : "day");
     let cancelled = false;
     setReady(false);
     setError("");
-    room.src = images["../../assets/studio/room-" + prefix + light + ".png"];
-    sprite.src = data.pet === "puppy" ? puppy : images["../../assets/motion/" + data.pet + ".png"];
+    room.src = roomSource(data.season, data.night, lit);
+    sprite.src = petSource(data.pet);
     Promise.all([room.decode(), sprite.decode()]).then(() => {
       if (cancelled) return;
       draw(target, data, room, sprite, overlay.current?.querySelector("canvas") ?? undefined);

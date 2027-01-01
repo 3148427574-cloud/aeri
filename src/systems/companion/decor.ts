@@ -134,7 +134,7 @@ export function buy(data: Decor, id: PieceId, total: number, pet: Pet, date: Dat
 export function layer(id: PieceId, p: Point) {
   return catalog[id].zone === "rug" ? -1 : p.y > 113 ? 2 : 0;
 }
-function safe(id: PieceId, { x, y }: Point) {
+export function safePlacement(id: PieceId, { x, y }: Point) {
   const { zone } = catalog[id];
   if (zone === "rug") return x === 164 && y === 128;
   if (x % 4 || y % 4) return false;
@@ -160,7 +160,7 @@ export function nearest(id: PieceId, target: Point, layout: Layout): Point | und
     distance = Infinity;
   for (let y = 44; y <= 124; y += 4)
     for (let x = 40; x <= 300; x += 4) {
-      if (!safe(id, { x, y })) continue;
+      if (!safePlacement(id, { x, y })) continue;
       const score = (x - target.x) ** 2 + (y - target.y) ** 2;
       if (score >= distance) continue;
       if (others.some((other) => overlaps(id, { x, y }, other, layout[other]!))) continue;
@@ -168,6 +168,9 @@ export function nearest(id: PieceId, target: Point, layout: Layout): Point | und
       distance = score;
     }
   return best;
+}
+export function festivalSpot(holiday: Festival | undefined, placed: Layout) {
+  return holiday && !placed[holiday] ? nearest(holiday, { x: 52, y: 52 }, placed) : undefined;
 }
 export function arrange(data: Decor, pet: Pet, id: PieceId, target?: Point) {
   if (!data.owned.includes(id) || !fitsPet(id, pet)) return data;
@@ -226,7 +229,7 @@ export function validDecor(value: Decor) {
           p &&
           Number.isInteger(p.x) &&
           Number.isInteger(p.y) &&
-          safe(id, p) &&
+          safePlacement(id, p) &&
           !items.some((other) => other !== id && layout[other] && overlaps(id, p, other, layout[other]!))
         );
       }),

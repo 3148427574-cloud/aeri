@@ -15,6 +15,7 @@ import {
   catalog,
   festival,
   festivals,
+  festivalSpot,
   fitsPet,
   holidayDates,
   holidays,
@@ -499,7 +500,7 @@ export function Furnishings({
   const placed = { ...layout };
   if (e?.drag) placed[e.drag.id] = e.drag.point;
   // Preview a full wall without altering the saved collection.
-  let festive = holiday && !placed[holiday] ? nearest(holiday, { x: 52, y: 52 }, placed) : undefined;
+  let festive = festivalSpot(holiday, placed);
   if (e?.preview && !placed[e.preview] && !festive) {
     const replace = items.find((id) => placed[id] && catalog[id].zone === "wall");
     if (replace) {

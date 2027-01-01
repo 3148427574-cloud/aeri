@@ -3,6 +3,7 @@ import { useRoomVisit } from "./useRoomVisit";
 import { useDecorator, Workshop } from "./Decor";
 import { companion } from "../../systems/companion/growth";
 import { Scenery } from "./Room";
+import RoomSnapshot from "./RoomSnapshot";
 import ConfirmButton from "../ConfirmButton";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -112,6 +113,7 @@ export default function Appearance() {
                 </select>
               )}
             </span>
+            {indoors && pet && <RoomSnapshot key={pet} pet={pet} />}
             <button
               className={s.day}
               onClick={() => update({ night: !night })}

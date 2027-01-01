@@ -2679,3 +2679,119 @@ test("memory library warns at 85%, guards Keychain access and releases failed do
   await p.getByRole("alert").filter({ hasText: "没能导出记忆" }).waitFor();
   await p.waitForFunction(() => window.released);
 });
+
+const pixel = (image, x, y) => image.data.readUInt32BE(4 * (y * image.width + x));
+const asset = (name) => PNG.sync.read(readFileSync("src/assets/" + name + ".png"));
+
+async function downloadRoom(p, name) {
+  const waiting = p.waitForEvent("download");
+  await p.getByRole("button", { name: "保存小屋合影" }).click();
+  const file = await waiting;
+  assert.equal(file.suggestedFilename(), name);
+  const png = PNG.sync.read(readFileSync(await file.path()));
+  assert.deepEqual([png.width, png.height], [960, 396]);
+  return { file, png };
+}
+
+test("room snapshot captures the lit, furnished home, keepsakes and scarf offline", async (t) => {
+  const { p, room } = await studio(t);
+  await p.clock.setFixedTime(new Date(2026, 11, 31, 12));
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.setViewportSize({ width: 1280, height: 960 });
+  await p.evaluate(() => {
+    const layout = {
+      vine: { x: 296, y: 44 }, books: { x: 48, y: 116 }, puppy: { x: 232, y: 116 },
+      music: { x: 276, y: 108 }, rug: { x: 164, y: 128 },
+    };
+    localStorage.setItem("aeri_decor_v1", JSON.stringify({
+      owned: Object.keys(layout), layouts: { puppy: layout }, season: "auto", festive: true,
+    }));
+  });
+  await p.reload();
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  const camera = p.getByRole("button", { name: "保存小屋合影" });
+  await click("樱花草地");
+  assert.equal(await camera.count(), 0);
+  await click("宠物的家");
+  assert.equal(await camera.getAttribute("title"), "保存小屋合影 (PNG)");
+  await click("布置小屋");
+  assert.equal(await camera.count(), 0);
+  await click("配饰");
+  await click(/兑换暖红小围巾/);
+  await click("完成布置");
+  await room.getByRole("switch", { name: "小屋台灯" }).click();
+  await room.locator("[data-piece=puppy]").waitFor();
+  await p.mouse.move(0, 0);
+  if (process.env.AERI_P13A_SHOTS) {
+    await p.screenshot({ animations: "disabled", path: "tmp/p13a-room-ui-day.png" });
+  }
+  const { png, file } = await downloadRoom(p, "aeri-room-puppy-winter-20261231.png");
+  if (process.env.AERI_P13A_SHOTS) await file.saveAs("tmp/p13a-room-snapshot-export.png");
+
+  // Verify every pixel in the lamp, ceiling lights and dog bed, including 3× block edges.
+  function checkTile(source, left, top, width = source.width, height = source.height, sx = 0, sy = 0) {
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const color = pixel(source, sx + x, sy + y);
+      if ((color & 255) !== 255) continue;
+      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++)
+        assert.equal(pixel(png, (left + x) * 3 + dx, (top + y) * 3 + dy), color);
+    }
+  }
+  checkTile(asset("studio/room-winter-day-on"), 256, 42, 26, 26, 256, 42);
+  checkTile(asset("studio/decor-lights"), 166, 0);
+  checkTile(asset("studio/decor-puppy"), 215, 93);
+  checkTile(asset("studio/decor-wreath"), 41, 30);
+  for (const [x, y] of [[198, 42], [83, 110], [237, 69]]) {
+    assert.ok(Array.from({ length: 16 }, (_, row) => pixel(png, x * 3, (y - 16 + row) * 3)).includes(0x50344aff));
+  }
+  assert.equal(pixel(png, 480, 257), pixel(asset("images/puppy"), 247, 253));
+  assert.equal(pixel(png, 480, 277), 0xe54d45ff);
+  await p.getByLabel("上传形象文件").setInputFiles("src/assets/studio/chick.png");
+  await p.getByTitle("点击跳跃").locator("img").waitFor();
+  assert.equal(await camera.count(), 0);
+});
+
+test("room snapshot keeps narrow night controls clear and uses each original idle atlas", async (t) => {
+  const { p, room } = await studio(t);
+  await p.clock.setFixedTime(new Date(2027, 3, 2, 12));
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByTitle("切换到夜晚").click();
+  await room.getByRole("switch", { name: "小屋台灯" }).click();
+  const camera = p.getByRole("button", { name: "保存小屋合影" });
+  const a = await camera.boundingBox();
+  for (const control of [p.getByTitle("切换到白天"), p.getByTitle("切换到樱花草地"),
+    p.getByLabel("预览动作"), p.getByTitle("点击跳跃")]) {
+    const b = await control.boundingBox();
+    assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+  }
+  const night = asset("studio/room-night-off");
+  for (const pet of pets.slice(1)) {
+    await p.getByRole("button", { name: species[pet], exact: true }).click();
+    const { png } = await downloadRoom(p, `aeri-room-${pet}-spring-20270402.png`);
+    assert.equal(pixel(png, 268 * 3, 55 * 3), pixel(night, 268, 55));
+    const atlas = asset("motion/" + pet);
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
+      const color = pixel(atlas, x, y);
+      if ((color & 255) === 255) assert.equal(pixel(png, 336 + x * 6, 69 + y * 6), color);
+    }
+  }
+});
+
+test("room snapshot disables repeat clicks, reports encoding failure and releases the overlay", async (t) => {
+  const { p } = await studio(t);
+  const camera = p.getByRole("button", { name: "保存小屋合影" });
+  await p.getByRole("button", { name: "布置小屋" }).click();
+  await p.getByRole("button", { name: "配饰", exact: true }).click();
+  await p.getByRole("button", { name: /兑换暖红小围巾/ }).click();
+  await p.getByRole("button", { name: "完成布置" }).click();
+  await p.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = (callback) => { window.failSnapshot = () => callback(null); };
+  });
+  await camera.click();
+  await p.waitForFunction(() => !!window.failSnapshot);
+  assert.equal(await camera.isDisabled(), true);
+  await p.evaluate(() => window.failSnapshot());
+  await p.getByRole("alert").filter({ hasText: "合影暂时没能保存" }).waitFor();
+  assert.equal(await camera.isEnabled(), true);
+  assert.equal(await p.locator("canvas[data-accessory]").count(), 1);
+});
