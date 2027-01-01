@@ -2,6 +2,8 @@
  * Aeri 记忆系统 - 类型定义
  */
 
+export const maxMemories = 500;
+
 export type MemoryCategory =
   | "profile"      // 个人画像/称呼 (如: "主人叫 Ethan", "是一名工科学生")
   | "preference"   // 喜好与厌恶 (如: "喜欢喝无糖冰美式", "喜欢小狗", "讨厌下雨")

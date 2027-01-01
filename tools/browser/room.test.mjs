@@ -2503,3 +2503,132 @@ test("standalone offline typing uses only local voices and stays silent if none 
   await p.getByText(/守着书桌/).waitFor();
   assert.deepEqual(await p.evaluate(() => window.readings), ["local"]);
 });
+
+test("memory library counts owners, fits night mode and exports only the filtered notes", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#memory");
+  const download = p.getByRole("button", { name: "导出记忆" });
+  const capacity = p.getByRole("progressbar", { name: "记忆库容量" });
+  const scopes = p.getByRole("group", { name: "按归属筛选" });
+  const search = p.getByLabel("搜索记忆");
+  const filter = p.getByLabel("筛选记忆");
+  assert.equal(await download.isDisabled(), true);
+  assert.equal(await capacity.count(), 0);
+
+  async function add(avatar, category, text) {
+    await p.getByRole("button", { name: "添加记忆" }).click();
+    await p.getByLabel("归属范围").selectOption(avatar);
+    await p.getByLabel("记忆分类").selectOption(category);
+    await p.getByLabel("记忆内容").fill(text);
+    await p.getByRole("button", { name: "保存记忆" }).click();
+    await p.getByLabel("记忆内容").waitFor({ state: "hidden" });
+  }
+  await add("", "habit", "工作日午饭后，习惯去楼下走一圈。");
+  assert.equal(await capacity.getAttribute("aria-valuenow"), "1");
+  await add("puppy", "interaction", "周六早上一起去公园玩飞盘。");
+  await add("cat", "preference", "喜欢靠窗读书，手边放一杯热茶。");
+  await p.getByRole("heading", { name: "记忆库 · 3 / 500" }).waitFor();
+  assert.equal(await capacity.getAttribute("aria-valuenow"), "3");
+  assert.equal(await capacity.getAttribute("aria-valuemax"), "500");
+  assert.equal(await capacity.evaluate((el) => el.firstElementChild.style.width), "0.6%");
+  assert.deepEqual(await scopes.getByRole("button").allTextContents(), [
+    "全部 3", "全员共享 1", "小边牧 1", "橘子猫 1", "雪团兔", "小熊猫", "小黄鸡",
+  ]);
+
+  async function layout(night) {
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 960 });
+    await p.getByRole("main").evaluate((el) => el.scrollTo(0, 0));
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.night === "true"), night);
+    assert.ok(await p.getByRole("main").evaluate((main) =>
+      [main, ...main.querySelectorAll("*")].every((el) => !el.clientWidth || el.scrollWidth <= el.clientWidth + 1)));
+    assert.ok(await scopes.locator("button span").evaluateAll((labels) =>
+      labels.every((el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1)));
+    if (process.env.AERI_P11C_SHOTS) await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p11c-memory-night-390.png" : "tmp/p11c-memory-day.png",
+    });
+  }
+  await layout(false);
+  await p.goto(origin + "/#shirt");
+  await p.getByTitle("切换到夜晚").click();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.goto(origin + "/#memory");
+  await scopes.waitFor();
+  await layout(true);
+
+  await p.evaluate(async () => {
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    useConnectionStore.setState(({ config }) => ({ config: { ...config, apiKey: "testOnlyCredential" } }));
+  });
+  await add("puppy", "fact", "周五要去公园 testOnlyCredential sk-demo https://local.invalid/v1\n# 标题");
+  await add("puppy", "fact", "周三带上小水壶。");
+  await scopes.getByRole("button", { name: "小边牧 3" }).click();
+  assert.equal(await p.getByLabel("编辑记忆").count(), 3);
+  async function exportPuppy() {
+    const waiting = p.waitForEvent("download");
+    await download.click();
+    const file = await waiting;
+    assert.match(file.suggestedFilename(), /^aeri-memories-puppy-\d{8}\.md$/);
+    const content = readFileSync(await file.path(), "utf8");
+    assert.match(content, /## 小边牧.*重要事实.*周五要去公园 【已隐藏】.*\n    # 标题/s);
+    assert.doesNotMatch(content, /全员共享|橘子猫|热茶|午饭|testOnlyCredential|sk-demo|https|local\.invalid/);
+    return content;
+  }
+  assert.match(await exportPuppy(), /水壶.*飞盘/s);
+  await search.fill("公园");
+  await filter.selectOption("habit");
+  assert.equal(await download.isDisabled(), true);
+  await filter.selectOption("fact");
+  assert.equal(await p.getByLabel("编辑记忆").count(), 1);
+  assert.equal(await capacity.getAttribute("aria-valuenow"), "5");
+  assert.doesNotMatch(await exportPuppy(), /飞盘|水壶/);
+  await p.getByRole("button", { name: "清空全部记忆" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "清空" }).click();
+  assert.equal(await download.isDisabled(), true);
+  assert.equal(await capacity.count(), 0);
+});
+
+test("memory library warns at 85%, guards Keychain access and releases failed downloads", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#memory");
+  await p.getByRole("heading", { name: "记忆管理" }).waitFor();
+  const download = p.getByRole("button", { name: "导出记忆" });
+  const bar = p.getByRole("progressbar", { name: "记忆库容量" });
+  await p.evaluate(async () => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+    useKeyStatus.setState({ status: "loading" });
+    useMemoryStore.setState({ memories: Array.from({ length: 424 }, (_, i) => ({
+      id: String(i), content: "散步 " + i, category: "habit", importance: 3, source: "auto",
+    })) });
+  });
+  await bar.waitFor();
+  assert.equal(await download.isDisabled(), true);
+  const color = () => bar.evaluate((el) => getComputedStyle(el.firstElementChild).backgroundColor);
+  const normal = await color();
+  await p.evaluate(async () => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+    useMemoryStore.getState().addMemory({ avatar: "cat", content: "早上好", category: "fact" });
+    useKeyStatus.setState({ status: "failed" });
+  });
+  await p.getByRole("alert").filter({ hasText: "钥匙串" }).waitFor();
+  assert.equal(await download.isDisabled(), true);
+  assert.equal(await bar.getAttribute("aria-valuenow"), "425");
+  assert.notEqual(await color(), normal);
+  await p.evaluate(async () => {
+    const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");
+    useKeyStatus.setState({ status: "secure" });
+    const revoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (url) => {
+      if (url === window.failedUrl) window.released = true;
+      revoke(url);
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      window.failedUrl = this.href;
+      throw Error("download blocked");
+    };
+  });
+  await download.click();
+  await p.getByRole("alert").filter({ hasText: "没能导出记忆" }).waitFor();
+  await p.waitForFunction(() => window.released);
+});

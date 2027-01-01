@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { formatMemoriesMarkdown, memoryScopeCounts } from "../../src/systems/memory/export.ts";
+import { maxMemories } from "../../src/systems/memory/types.ts";
+
+const now = new Date(2026, 0, 2, 0, 3);
+const note = (avatar, content = "周末散步") => ({
+  avatar, content, category: "habit", importance: 4, source: "manual",
+});
+
+test("memory counts separate shared, built-in and custom entries and cap capacity", () => {
+  assert.deepEqual(memoryScopeCounts([]), { total: 0, shared: 0, byOwner: {}, percent: 0 });
+  const memories = [undefined, "", "puppy", "cat", "puppy", "custom"].map((id) => note(id));
+  assert.deepEqual(memoryScopeCounts(memories), {
+    total: 6, shared: 2, byOwner: { puppy: 2, cat: 1, custom: 1 }, percent: 600 / maxMemories,
+  });
+  assert.equal(memoryScopeCounts(Array(425).fill(note())).percent, 85);
+  assert.equal(memoryScopeCounts(Array(maxMemories + 2).fill(note())).percent, 100);
+});
+
+test("memory Markdown orders owners, preserves each group's order and omits empty sections", () => {
+  const memories = [
+    note("custom"), note("chick"), note("panda"), note("cat", "先睡午觉"), note("bunny"),
+    { ...note("puppy", "爱玩飞盘"), source: "auto", category: "preference", importance: 5 },
+    note(), note("cat", "再晒太阳"),
+  ];
+  const { content, filename } = formatMemoriesMarkdown({ now, memories });
+  assert.equal(filename, "aeri-memories-all-20260102.md");
+  assert.match(content, /导出日期：2026-01-02/);
+  assert.deepEqual(content.match(/^## .+$/gm), [
+    "## 全员共享", "## 小边牧", "## 橘子猫", "## 雪团兔", "## 小熊猫", "## 小黄鸡", "## 自定义",
+  ]);
+  assert.match(content, /生活作息 · 重要度 4 · 手动添加.*周末散步/s);
+  assert.match(content, /偏好喜好 · 重要度 5 · 自动归纳.*爱玩飞盘.*先睡午觉.*再晒太阳/s);
+  assert.equal(memories[0].avatar, "custom");
+  const subset = formatMemoriesMarkdown({ now, memories: [note("cat"), note()] });
+  assert.deepEqual(subset.content.match(/^## .+$/gm), ["## 全员共享", "## 橘子猫"]);
+  assert.doesNotMatch(formatMemoriesMarkdown({ now, memories: [] }).content, /^## /m);
+});
+
+test("memory export allows only fixed filenames and restricts the selected owner", () => {
+  const memories = [note(), note("puppy", "捡球"), note("cat", "午睡")];
+  for (const scope of ["all", "shared", "puppy", "cat", "bunny", "panda", "chick", "custom"]) {
+    const result = formatMemoriesMarkdown({ now, memories, scope });
+    assert.equal(result.filename, `aeri-memories-${scope}-20260102.md`);
+    assert.equal(result.content.includes("捡球"), scope === "all" || scope === "puppy");
+  }
+  for (const scope of ["", "../cat", "constructor", "__proto__", "cat\n# 标题"]) {
+    const result = formatMemoriesMarkdown({ now, memories, scope });
+    assert.equal(result.filename, "aeri-memories-all-20260102.md");
+  }
+});
+
+test("memory export hides runtime keys, pasted credentials, URLs, controls and private metadata", () => {
+  const content = [
+    "散步 opaqueSecret opaque\u200bSecret sk-proj-password AIzaPassword ghp_password",
+    "Bearer\tpassword", ' {"apiKey":"password"}', "密钥：password", "access_token=password",
+    "Authorization: Basic password", "base_url=internal", "https://internal.invalid/v1",
+    "http://127.0.0.1:11434/v1 localhost:8080 www.internal.invalid //internal.invalid",
+    "file:///Users/private/settings.json\u0000\u202e",
+  ].join("\n");
+  const memory = { ...note("__proto__", content), id: "private-id", config: { model: "internal" } };
+  const result = formatMemoriesMarkdown({ now, memories: [memory] }, " opaqueSecret ");
+  assert.match(result.content, /散步 【已隐藏】/);
+  assert.doesNotMatch(result.content, /secret|password|sk-|AIza|ghp_|bearer|apiKey|token|密钥|authorization|base_url/i);
+  assert.doesNotMatch(result.content, /internal|https?|127\.0|localhost|private|__proto__|[\0\t\p{Cf}]/iu);
+  assert.equal(memory.content, content);
+});
+
+test("memory bodies stay literal across blank lines, Markdown fences and HTML", () => {
+  const raw = "第一行\r\n\r## 假标题\n```\n<script>bad()</script>\u2028![图](x)\u2029---";
+  const memory = { ...note("cat", raw), importance: "4\n# 注入", category: "<html>", source: "unsafe" };
+  const { content } = formatMemoriesMarkdown({ now, memories: [memory] });
+  assert.match(content, /    第一行\n    \n    ## 假标题\n    ```\n    <script>bad\(\)<\/script>\n    !\[图\]\(x\)\n    ---/);
+  assert.doesNotMatch(content, /注入|<html>|unsafe|[\r\p{Zl}\p{Zp}]/u);
+});

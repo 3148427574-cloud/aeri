@@ -1,4 +1,5 @@
 import { pets, type Action, type Pet } from "../animation/animations.ts";
+import { dateLabel, markdownBody, pad, redact } from "../markdown.ts";
 import type { ChatMessage } from "./chat";
 
 export function isOfflineChatMode(target: { provider: string; apiKey?: string }): boolean {
@@ -121,19 +122,6 @@ export function isExportableMessage(message: ChatMessage, avatar: string) {
     (message.role === "user" || message.role === "assistant");
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const dateLabel = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
-
-// Redact literal credentials too, even if pasted into an otherwise ordinary message.
-function redact(text: string, key: string) {
-  const hidden = "【已隐藏】";
-  return (key ? text.split(key).join(hidden) : text)
-    .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\p{Cf}]/gu, "")
-    .replace(/(?:(?:[a-z][\w+.-]{0,30}:)?\/\/|www\.|localhost:\d+|127\.0\.0\.1:)[^\s<>"'，。！？、]*/gi, hidden)
-    .replace(/(?:api[ _-]?key|密钥|authorization|(?:access[_-]?)?token|base[_-]?url)["']?(?:\s*[:=：]|\s+是?)\s*[^\n]+/gi, hidden)
-    .replace(/\b(?:bearer\s+|sk[-_]|AIza|gh[pors]_)[\w.+/=-]+/gi, hidden);
-}
-
 export function formatChatMarkdown(input: {
   petAvatar: string; petName: string; userName: string; messages: ChatMessage[]; now: Date;
 }, runtimeKey = ""): { filename: string; content: string } {
@@ -152,8 +140,7 @@ export function formatChatMarkdown(input: {
     const at = new Date(message.timestamp ?? NaN);
     const time = Number.isFinite(at.getTime()) ? ` · ${dateLabel(at)} ${pad(at.getHours())}:${pad(at.getMinutes())}` : "";
     parts.push(`**${message.role === "user" ? user : pet}**${time}`);
-    // Indented code keeps multiline text literal, including HTML and Markdown links.
-    parts.push(redact(message.content.replace(/\r\n?/g, "\n"), key).replace(/^/gm, "    "));
+    parts.push(markdownBody(message.content, key));
   }
   return { filename: `aeri-chat-${avatar}-${date.replace(/-/g, "")}.md`, content: parts.join("\n\n") + "\n" };
 }

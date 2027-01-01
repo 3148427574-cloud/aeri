@@ -4,6 +4,8 @@ import { companion, species } from "../companion/growth.ts";
 import { complete } from "../ai/transport.ts";
 import type { ModelTarget } from "../ai/connection";
 
+export { maxMemories } from "./types.ts";
+
 /**
  * 分词辅助函数 (支持中英文关键词切分与二元 N-Gram)
  */
@@ -84,7 +86,6 @@ export function formatMemoriesForPrompt(memories: MemoryItem[], name: string, av
     : "";
 }
 
-export const maxMemories = 500;
 function normalize(text: string) {
   return text
     .normalize("NFKC")

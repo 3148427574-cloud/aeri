@@ -1,11 +1,12 @@
 import { avatars } from "../pet/avatars";
 import { useProfileStore } from "../../stores/useProfileStore";
-import { maxMemories } from "../../systems/memory/engine";
+import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
+import { formatMemoriesMarkdown, memoryOwner, memoryScopeCounts } from "../../systems/memory/export";
 import { companion, species } from "../../systems/companion/growth";
 import ConfirmButton from "../ConfirmButton";
 import { useState } from "react";
 import { useMemoryStore } from "../../stores/useMemoryStore";
-import { CATEGORY_LABELS, type MemoryCategory, type MemoryItem } from "../../systems/memory/types";
+import { CATEGORY_LABELS, maxMemories, type MemoryCategory, type MemoryItem } from "../../systems/memory/types";
 import { Group, Slider, Toggle } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
@@ -18,18 +19,49 @@ export default function Memory() {
   const [filter, setFilter] = useState("");
   const current = useProfileStore((p) => p.petAvatar);
   const [scope, setScope] = useState("");
-  const full = memory.memories.length >= maxMemories;
+  const [exportFailed, setExportFailed] = useState(false);
+  const keyStatus = useKeyStatus((s) => s.status);
+  const blocked = keyStatus === "loading" || keyStatus === "failed";
+  const { total, shared, byOwner, percent } = memoryScopeCounts(memory.memories);
   const owners = [...avatars];
-  if (current === "custom" || memory.memories.some((m) => m.avatar === "custom"))
+  if (current === "custom" || byOwner.custom)
     owners.push({ id: "custom", label: "自定义", image: "" });
+  const scopes = [
+    { id: "", label: "全部", image: "", count: total },
+    { id: "shared", label: "全员共享", image: "", count: shared },
+    ...owners.map((owner) => ({ ...owner, count: byOwner[owner.id] ?? 0 })),
+  ];
   const [draft, setDraft] =
     useState<Pick<MemoryItem, "id" | "category" | "importance" | "content" | "avatar">>();
   const visible = memory.memories.filter(
     (m) =>
-      (!scope || (m.avatar || "shared") === scope) &&
+      (!scope || memoryOwner(m) === scope) &&
       (!filter || m.category === filter) &&
       m.content.toLowerCase().includes(search.trim().toLowerCase()),
   );
+
+  function download() {
+    if (blocked || !visible.length) return;
+    setExportFailed(false);
+    try {
+      const { filename, content } = formatMemoriesMarkdown(
+        { memories: visible, scope, now: new Date() },
+        useConnectionStore.getState().config.apiKey,
+      );
+      const link = document.createElement("a");
+      link.download = filename;
+      const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+      try {
+        link.href = url;
+        link.click();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setExportFailed(true);
+    }
+  }
+
   return (
     <>
       <Group title="长期记忆">
@@ -56,26 +88,45 @@ export default function Memory() {
         />
       </Group>
       <Group
-        title={"记忆库 · " + memory.memories.length}
+        title={`记忆库 · ${total} / ${maxMemories}`}
         action={
-          <button
-            className={s.secondary}
-            onClick={() => {
-              setDraft({
-                id: "",
-                category: "preference",
-                importance: 3,
-                content: "",
-                avatar: scope === "shared" ? undefined : scope || current,
-              });
-            }}
-          >
-            <Icon name="plus" size={15} />
-            添加记忆
-          </button>
+          <div className={s.memoryTools}>
+            <button
+              className={s.secondary}
+              aria-label="导出记忆"
+              title="导出当前筛选的记忆 (Markdown)"
+              disabled={!visible.length || blocked}
+              onClick={download}
+            >
+              <Icon name="download" size={15} />
+              导出
+            </button>
+            <button
+              className={s.secondary}
+              onClick={() => {
+                setDraft({
+                  id: "",
+                  category: "preference",
+                  importance: 3,
+                  content: "",
+                  avatar: scope === "shared" ? undefined : scope || current,
+                });
+              }}
+            >
+              <Icon name="plus" size={15} />
+              添加记忆
+            </button>
+          </div>
         }
       >
-        {full && (
+        {visible.length > 0 && (keyStatus === "failed" || exportFailed) && (
+          <p role="alert" className={s.error}>
+            {keyStatus === "failed"
+              ? "无法读取钥匙串，恢复访问后再导出记忆。"
+              : "这次没能导出记忆，请稍后重试。"}
+          </p>
+        )}
+        {total >= maxMemories && (
           <p role="alert" className={s.error}>
             已达 {maxMemories} 条上限，清理后可继续添加和自动归纳。
           </p>
@@ -150,19 +201,23 @@ export default function Memory() {
             </div>
           </form>
         )}
-        {memory.memories.length > 0 && (
+        {total > 0 && (
           <div>
+            <div
+              className={s.capacity}
+              role="progressbar"
+              aria-label="记忆库容量"
+              aria-valuenow={Math.min(total, maxMemories)}
+              aria-valuemax={maxMemories}
+              data-warning={percent >= 85}
+            >
+              <span style={{ width: percent + "%" }} />
+            </div>
             <div className={s.pills + " " + s.scopes} role="group" aria-label="按归属筛选">
-              <button aria-pressed={!scope} onClick={() => setScope("")}>
-                全部
-              </button>
-              <button aria-pressed={scope === "shared"} onClick={() => setScope("shared")}>
-                全员共享
-              </button>
-              {owners.map(({ id, label, image }) => (
+              {scopes.map(({ id, label, image, count }) => (
                 <button key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>
                   {image && <img src={image} alt="" />}
-                  {label}
+                  <span>{label}{count > 0 && <small> {count}</small>}</span>
                 </button>
               ))}
             </div>
@@ -188,7 +243,7 @@ export default function Memory() {
         )}
         {!visible.length && !draft && (
           <p className={s.empty}>
-            {memory.memories.length
+            {total
               ? "没有匹配的记忆，试试其他关键词或分类。"
               : "还没有记忆。可以添加一条喜好，或开启自动归纳后去聊天。"}
           </p>
@@ -222,7 +277,7 @@ export default function Memory() {
           </div>
         ))}
       </Group>
-      {memory.memories.length > 0 && (
+      {total > 0 && (
         <div>
           <ConfirmButton
             className={s.danger}
@@ -231,6 +286,7 @@ export default function Memory() {
             onConfirm={() => {
               memory.clearAllMemories();
               setDraft(undefined);
+              setExportFailed(false);
             }}
           >
             清空全部记忆
