@@ -2921,3 +2921,147 @@ test("room snapshot disables repeat clicks, reports encoding failure and release
   assert.equal(await camera.isEnabled(), true);
   assert.equal(await p.locator("canvas[data-accessory]").count(), 1);
 });
+
+async function connectionPage(t) {
+  const { p } = await studio(t);
+  await p.getByRole("link", { name: "对话与 AI" }).click();
+  await p.getByRole("heading", { name: "对话与 AI" }).waitFor();
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.copiedReport = text; } },
+    });
+  });
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const summary = p.getByRole("group", { name: "当前生效的连接" });
+  const check = button("测试连接");
+  const connected = p.getByText(/^已连接 · \d+ms$/);
+  const copy = async () => {
+    await button("复制诊断").click();
+    await button("已复制诊断").waitFor();
+    return p.evaluate(() => window.copiedReport);
+  };
+  return { p, button, summary, check, connected, copy };
+}
+
+async function connectionShot(p, name) {
+  await p.locator("main").evaluate(el => el.scrollTo(0, 0));
+  for (const el of [p.locator("main"), p.locator("form"), p.getByRole("group", { name: "当前生效的连接" })]) {
+    assert.ok(await el.evaluate(node => node.scrollWidth <= node.clientWidth));
+  }
+  if (process.env.AERI_P13C_SHOTS) {
+    await p.screenshot({ animations: "disabled", path: "tmp/p13c-connection-" + name + ".png" });
+  }
+}
+
+test("AI connection blocks missing credentials and changed origins, checks and copies saved cloud settings", async (t) => {
+  const { p, button, summary, check, connected, copy } = await connectionPage(t);
+  await p.setViewportSize({ width: 960, height: 900 });
+  const offline = summary.getByText("离线陪伴模式 · 无需密钥即可对话");
+  await offline.waitFor();
+  const requests = [];
+  await p.route(/^https:/, async (route) => {
+    requests.push(route.request());
+    await route.fulfill({ json: { choices: [{ message: { content: "OK" } }] } });
+  });
+  await check.click();
+  await p.getByText("未填写 API 密钥，当前可直接用离线陪伴模式聊天，无需测试云端连接。").waitFor();
+  assert.equal(requests.length, 0);
+  const apiKey = "testOnlyCredential13C";
+  const model = p.getByLabel("模型名称");
+  const baseUrl = p.getByLabel("接口地址");
+  await p.getByPlaceholder("输入密钥，留空可清除").fill(" " + apiKey + " ");
+  await model.fill("  ");
+  await check.click();
+  await p.getByText("请先填写模型名称").waitFor();
+  assert.equal(requests.length, 0);
+  await model.fill(" deepseek-chat ");
+  await offline.waitFor();
+  await button("保存配置").click();
+  await summary.getByText("云端模型已就绪 · deepseek-chat").waitFor();
+  await baseUrl.fill("https://other.invalid");
+  await check.click();
+  await p.getByText(/接口域名已改变/).waitFor();
+  assert.equal(requests.length, 0);
+  assert.match(await summary.innerText(), /接口主机 api\.deepseek\.com/);
+  await baseUrl.fill(" https://api.deepseek.com/// ");
+  await check.click();
+  await connected.waitFor();
+  assert.equal(requests.length, 1);
+  const [request] = requests;
+  assert.equal(request.url(), "https://api.deepseek.com/chat/completions");
+  assert.equal(request.method(), "POST");
+  assert.equal(request.headers().authorization, "Bearer " + apiKey);
+  assert.deepEqual(request.postDataJSON(), {
+    model: "deepseek-chat", messages: [{ role: "user", content: "只回复 OK" }], temperature: 0, stream: false,
+  });
+  await button("保存配置").click();
+  await p.getByText("配置已保存").waitFor();
+  const report = await copy();
+  assert.ok(!report.includes(apiKey));
+  assert.match(report, /接口主机：api\.deepseek\.com\n/);
+  assert.match(report, /已配置（仅本窗口有效）/);
+  assert.match(report, /已通过 · \d+ms$/);
+  await connectionShot(p, "day");
+  await button("复制诊断").waitFor();
+  await model.fill("new-model");
+  await connected.waitFor({ state: "hidden" });
+  assert.match(await copy(), /模型名称：deepseek-chat\n.*\n最近连接测试：未测试$/);
+});
+
+test("AI connection ignores late cloud replies and checks local models in narrow night mode", async (t) => {
+  const { p, button, summary, check, connected, copy } = await connectionPage(t);
+  await p.goto(origin + "/#gear");
+  await p.getByRole("switch", { name: "深色模式" }).click();
+  await p.locator('html[data-night="true"]').waitFor();
+  await p.goto(origin + "/#chat");
+  await p.setViewportSize({ width: 390, height: 900 });
+  const gate = Promise.withResolvers();
+  const url = "https://api.deepseek.com/chat/completions";
+  await p.route(url, async (route) => {
+    await gate.promise;
+    await route.fulfill({ status: 401 });
+  });
+  const done = p.waitForResponse(url);
+  try {
+    await p.getByPlaceholder("输入密钥，留空可清除").fill("draftOnly");
+    await check.click();
+    assert.ok(await button("连接中…").isDisabled());
+    await button("本地模型（隐私离线）").click();
+  } finally {
+    gate.resolve();
+  }
+  await done;
+  await summary.getByText("离线陪伴", { exact: true }).waitFor();
+  await p.getByLabel("模型名称").fill("qwen2.5:7b");
+  await button("保存并切换").click();
+  await summary.getByText("本地模型已就绪 · qwen2.5:7b").waitFor();
+  assert.equal(await p.getByRole("alert").count(), 0);
+  assert.match(await copy(), /最近连接测试：未测试/);
+  let fail = true;
+  await p.route("http://127.0.0.1:11434/v1/chat/completions", async (route) => {
+    assert.equal(route.request().headers().authorization, undefined);
+    await route.fulfill(fail ? { status: 503 } : { json: { choices: [{ message: { content: "OK" } }] } });
+  });
+  await check.click();
+  await p.getByText(/模型服务返回 503/).waitFor();
+  assert.match(await copy(), /失败（模型服务返回 503/);
+  fail = false;
+  await check.click();
+  await connected.waitFor();
+  await connectionShot(p, "night-390");
+  const report = await copy();
+  assert.match(report, /接口主机：127\.0\.0\.1:11434\n/);
+  assert.match(report, /本地模式无需密钥\n最近连接测试：已通过/);
+  assert.doesNotMatch(report, /draftOnly/);
+  await button("云端 API").click();
+  await p.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("permission denied"); };
+  });
+  await button("复制诊断").click();
+  await p.getByText(/无法复制诊断/).waitFor();
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await button("本地模型（隐私离线）").click();
+  await button("复制诊断").click();
+  await p.getByText(/无法复制诊断/).waitFor();
+});

@@ -83,17 +83,24 @@ async function post(
   return response;
 }
 
-export async function complete(target: ModelTarget, messages: Message[], temperature = 0.1): Promise<string> {
+export async function complete(
+  target: ModelTarget,
+  messages: Message[],
+  temperature = 0.1,
+  timeoutMs = 180000,
+): Promise<string> {
   validate(target);
+  const timeout = Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 0x7fffffff ? timeoutMs : 180000;
   if (target.provider === "local" && isTauri()) {
     return invoke<string>("local_chat_complete", {
       baseUrl: target.baseUrl,
       model: target.model,
       messages,
       temperature,
+      timeoutMs: timeout,
     });
   }
-  const response = await post(target, messages, false, temperature, AbortSignal.timeout(180000));
+  const response = await post(target, messages, false, temperature, AbortSignal.timeout(timeout));
   const text = (await response.json()).choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new Error("模型未返回内容，请检查模型名称。");
   return text;

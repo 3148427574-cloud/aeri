@@ -14,6 +14,12 @@ import {
   presets,
   restoreConnection,
 } from "../../src/systems/ai/connection.ts";
+import {
+  connectionSummary,
+  endpointHost,
+  formatDiagnostics,
+  sanitizeDiagnosticText,
+} from "../../src/systems/ai/diagnostics.ts";
 import { complete, probeLocalModels, stream } from "../../src/systems/ai/transport.ts";
 import {
   formatMemoriesForPrompt,
@@ -294,7 +300,10 @@ test("desktop stream scopes events by request and window, handles errors and rel
       return;
     }
     assert.ok(!JSON.stringify(args).includes("private"));
-    if (cmd === "local_chat_complete") return "ok";
+    if (cmd === "local_chat_complete") {
+      assert.equal(args.timeoutMs, 15000);
+      return "ok";
+    }
     assert.equal(cmd, "local_chat_stream");
     const emit = (payload) => window.__TAURI_INTERNALS__.runCallback(handler, { payload });
     emit({ requestId: "foreign", text: "ignore" });
@@ -303,7 +312,7 @@ test("desktop stream scopes events by request and window, handles errors and rel
     if (mode === "success") emit({ requestId: args.requestId, done: true });
   });
   const target = { provider: "local", baseUrl: presets.ollama, model: "m", apiKey: "private" };
-  assert.equal(await complete(target, []), "ok");
+  assert.equal(await complete(target, [], 0, 15000), "ok");
   const controller = new AbortController();
   const start = () => stream(target, [], controller.signal);
   const ok = start();
@@ -332,4 +341,115 @@ test("malformed or unsupported extractions are ignored, named pet memories never
     extracted.map((m) => m.avatar),
     ["cat"],
   );
+});
+
+test("endpointHost returns only the HTTP(S) authority without credentials", () => {
+  assert.equal(endpointHost(" https://user:pass@Host:8443/path?token=123#fragment "), "host:8443");
+  assert.equal(endpointHost("http://127.0.0.1:11434/v1"), "127.0.0.1:11434");
+  assert.equal(endpointHost("http://[::1]:8080/"), "[::1]:8080");
+  assert.equal(endpointHost("https://api.example.com:443"), "api.example.com");
+  assert.equal(endpointHost("  "), "未配置");
+  for (const value of ["no host", "https://", "https:///path", "http://host:99999", "ftp://host", "file:///Users/me"])
+    assert.equal(endpointHost(value), "地址无效");
+});
+
+test("saved cloud settings distinguish offline companionship, keychain and window-only keys", () => {
+  const saved = { ...restoreConnection({ config: cloud }), security: "secure" };
+  assert.deepEqual(connectionSummary({ ...saved, config: { ...cloud, apiKey: "   " } }), {
+    mode: "offline", badge: "离线陪伴", title: "离线陪伴模式 · 无需密钥即可对话",
+    detail: "未填写云端密钥时自动使用五宠离线陪伴语；随时可填密钥或切到本地模型。",
+  });
+  assert.deepEqual(connectionSummary(saved), {
+    mode: "cloud", badge: "云端就绪", title: "云端模型已就绪 · cloud-model",
+    detail: "接口主机 api.example.com · 密钥已由系统钥匙串加密",
+  });
+  for (const security of ["preview", "session"]) {
+    const summary = connectionSummary({ ...saved, security, config: { ...cloud, model: " " } });
+    assert.equal(summary.title, "云端模型已就绪 · 未填模型");
+    assert.match(summary.detail, /密钥仅在当前窗口有效/);
+  }
+});
+
+test("local summaries and reports reflect the selected model without cloud credentials", () => {
+  const saved = { ...restoreConnection({ provider: "local", config: cloud }), security: "secure" };
+  assert.deepEqual(connectionSummary(saved), {
+    mode: "local", badge: "待选模型", title: "本地模式 · 尚未选择模型",
+    detail: "请先扫描本机模型（Ollama / LM Studio）或手动填写模型名。",
+  });
+  saved.local.model = " qwen:7b ";
+  assert.deepEqual(connectionSummary(saved), {
+    mode: "local", badge: "本地离线", title: "本地模型已就绪 · qwen:7b",
+    detail: "本机地址 127.0.0.1:11434 · 对话与记忆均在本地完成",
+  });
+  const report = formatDiagnostics({ ...saved, version: "2.4.0", desktop: true, lastCheck: { ok: true, latencyMs: 42 } });
+  assert.match(report, /本地模型\n接口主机：127\.0\.0\.1:11434\n模型名称：qwen:7b\n密钥与存储：本地模式无需密钥\n最近连接测试：已通过 · 42ms/);
+  assert.doesNotMatch(report, /private|example|cloud-model/);
+});
+
+test("offline diagnostics use local time, a preview label and an untested state", () => {
+  const report = formatDiagnostics({
+    ...restoreConnection(), security: "preview", desktop: false, version: "2.4.0",
+    checkedAt: new Date(2026, 0, 3, 9, 5),
+  });
+  assert.deepEqual(report.split("\n"), [
+    "Aeri 连接诊断 (v2.4.0)", "本地时间：2026-01-03 09:05", "运行环境：浏览器预览", "生效模式：离线陪伴",
+    "接口主机：api.deepseek.com", "模型名称：deepseek-chat", "密钥与存储：未配置（离线陪伴）", "最近连接测试：未测试",
+  ]);
+});
+
+test("cloud reports and summaries never echo credentials, URL secrets or user directories", () => {
+  const baseUrl = "https://user:pass@host:8080/path?token=123#fragment";
+  for (const apiKey of ["sk-proj-LiteralCredential987654321", "customCredential"]) {
+    const unsafe = [
+      apiKey, "Bearer abc.def+xyz", "sk-unrelatedLongSecret", baseUrl,
+      "/Users/alice/secret", "/home/bob/private", "C:\\Users\\Jane Doe\\confidential", "?debug=leaked",
+    ];
+    for (const value of unsafe) {
+      const config = { apiKey: " " + apiKey + " ", baseUrl, model: "model " + value };
+      const input = { ...restoreConnection({ config }), security: "secure", version: "2.4.0", desktop: true, checkedAt: new Date(2026, 0, 3, 9, 5) };
+      const report = formatDiagnostics({ ...input, lastCheck: { ok: false, error: "HTTP 401\r\n" + value } });
+      assert.equal(report.split("\n").length, 8);
+      assert.match(report, /生效模式：云端 API\n接口主机：host:8080\n/);
+      assert.match(report, /密钥与存储：已配置（系统钥匙串加密）\n最近连接测试：失败（HTTP 401 .*【已隐藏】/);
+      assert.doesNotMatch(report + JSON.stringify(connectionSummary(input)),
+        /sk-|LiteralCredential|customCredential|Bearer|abc\.def|unrelated|https:|user:pass|\/path|token|123|fragment|alice|bob|Jane|confidential|leaked/i);
+    }
+    const hostKey = formatDiagnostics({
+      ...restoreConnection({ config: { ...cloud, apiKey, baseUrl: "https://" + apiKey + ".example.org" } }),
+      security: "session", desktop: true, version: "2.4.0",
+    });
+    assert.match(hostKey, /接口主机：【已隐藏】/);
+    assert.doesNotMatch(hostKey, /credential/i);
+  }
+});
+
+test("diagnostic sanitizing removes control characters, paths with spaces and standalone URL parameters before truncation", () => {
+  for (const path of ["/home/a b/.key", "/Users/a b/file", "C:\\Users\\a b\\settings", "file:///Users/alice/file", "file:///Users/Jane Doe/file"]) {
+    assert.equal(sanitizeDiagnosticText(path), "【已隐藏】");
+  }
+  assert.equal(sanitizeDiagnosticText("a\tb\nc\u0000\u202Ed\u2028e"), "a b cd e");
+  assert.equal(sanitizeDiagnosticText("custom\u200bKey", "customKey"), "【已隐藏】");
+  assert.doesNotMatch(sanitizeDiagnosticText("failed ?trace=secret&code=hidden"), /secret|hidden/);
+  assert.equal(sanitizeDiagnosticText("Bearer abc~tail"), "【已隐藏】");
+  assert.equal(sanitizeDiagnosticText("task-model"), "task-model");
+  const clipped = sanitizeDiagnosticText("a".repeat(153) + "customCredential" + "b".repeat(100), "customCredential");
+  assert.ok(clipped.length <= 160);
+  assert.doesNotMatch(clipped, /custom/);
+});
+
+test("complete uses a bounded custom timeout and preserves the default for omitted or invalid values", async (t) => {
+  const signals = [];
+  const timeouts = t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    signals.push(options.signal);
+    return Response.json({ choices: [{ message: { content: "OK" } }] });
+  });
+  const target = { provider: "cloud", ...cloud };
+  await complete(target, []);
+  await complete(target, [], 0, 15000);
+  await complete({ provider: "local", baseUrl: presets.ollama, model: "m" }, [], 0, 15000);
+  for (const bad of [0, -10, NaN, Infinity, 2 ** 32]) await complete(target, [], 0, bad);
+  assert.deepEqual(timeouts.mock.calls.map(call => call.arguments[0]),
+    [180000, 15000, 15000, 180000, 180000, 180000, 180000, 180000]);
+  assert.ok(signals.every((signal, i) => signal === timeouts.mock.calls[i].result));
 });

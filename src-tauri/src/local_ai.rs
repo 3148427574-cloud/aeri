@@ -40,7 +40,7 @@ fn is_loopback_url(base: &str) -> bool {
                 .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
 }
 
-fn endpoint(base: &str, timeout: u64) -> Result<(Client, String), String> {
+fn endpoint(base: &str, timeout: Duration) -> Result<(Client, String), String> {
     if !is_loopback_url(base) {
         return Err(INVALID.into());
     }
@@ -55,7 +55,7 @@ fn endpoint(base: &str, timeout: u64) -> Result<(Client, String), String> {
             ],
         )
         .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(timeout))
+        .timeout(timeout)
         .build()
         .map_err(|_| "无法初始化本机连接")?;
     Ok((client, base.trim_end_matches('/').to_owned()))
@@ -93,7 +93,7 @@ fn checked(response: Response) -> Result<Response, String> {
 }
 
 async fn list_models(base: &str) -> Result<Vec<String>, String> {
-    let (client, base) = endpoint(base, 8)?;
+    let (client, base) = endpoint(base, Duration::from_secs(8))?;
     let res = client
         .get(format!("{base}/models"))
         .send()
@@ -139,8 +139,10 @@ async fn chat(
     messages: Value,
     stream: bool,
     temperature: Option<f64>,
+    timeout_ms: Option<u64>,
 ) -> Result<Response, String> {
-    let (client, base) = endpoint(base, 180)?;
+    let timeout = timeout_ms.filter(|ms| *ms > 0).unwrap_or(180_000);
+    let (client, base) = endpoint(base, Duration::from_millis(timeout))?;
     if model.trim().is_empty() || !messages.is_array() {
         return Err("请填写模型名称和消息".into());
     }
@@ -169,8 +171,9 @@ pub async fn local_chat_complete(
     model: String,
     messages: Value,
     temperature: Option<f64>,
+    timeout_ms: Option<u64>,
 ) -> Result<String, String> {
-    let response = chat(&base_url, model, messages, false, temperature).await?;
+    let response = chat(&base_url, model, messages, false, temperature, timeout_ms).await?;
     let data: Value = response.json().await.map_err(|_| "无法解析本机模型回复")?;
     data["choices"][0]["message"]["content"]
         .as_str()
@@ -277,7 +280,7 @@ pub async fn local_chat_stream(
         )
         .map_err(|_| "无法发送模型回复".to_owned())
     };
-    let result = match chat(&base_url, model, messages, true, None).await {
+    let result = match chat(&base_url, model, messages, true, None, None).await {
         Ok(res) => forward(res, |text| emit(text, false, None)).await,
         Err(e) => Err(e),
     };
@@ -347,6 +350,14 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn local_check_times_out_on_an_unresponsive_listener() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let result = local_chat_complete(base, "m".into(), json!([]), Some(0.0), Some(100)).await;
+        assert_eq!(result.unwrap_err(), "本机模型响应超时");
+    }
+
+    #[tokio::test]
     async fn loopback_http_probe_complete_stream_and_redirect() {
         use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
         use tokio::net::TcpListener;
@@ -402,12 +413,12 @@ mod tests {
         });
         assert_eq!(list_models(&base).await.unwrap(), ["m"]);
         assert_eq!(
-            local_chat_complete(base.clone(), "m".into(), json!([]), Some(0.1))
+            local_chat_complete(base.clone(), "m".into(), json!([]), Some(0.1), None)
                 .await
                 .unwrap(),
             "OK"
         );
-        let res = chat(&base, "m".into(), json!([]), true, None)
+        let res = chat(&base, "m".into(), json!([]), true, None, None)
             .await
             .unwrap();
         forward(res, |text| {

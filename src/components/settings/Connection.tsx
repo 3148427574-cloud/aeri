@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConnectionStore, useKeyStatus, useSettingsStore } from "../../stores/useSettingsStore";
 import {
   checkCloud,
@@ -7,6 +7,14 @@ import {
   presets,
   type LocalConfig,
 } from "../../systems/ai/connection";
+import {
+  connectionSummary,
+  formatDiagnostics,
+  sanitizeDiagnosticText,
+  type ConnectionCheck,
+} from "../../systems/ai/diagnostics";
+import { appVersion } from "../../systems/release/version";
+import { desktop } from "../../tauri/windows";
 import { complete, probeLocalModels } from "../../systems/ai/transport";
 import { Group, Row, Toggle } from "./Controls";
 import Icon from "./Icon";
@@ -42,7 +50,10 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
   const [saved, setSaved] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState<"scan" | "test" | "saving">();
-  const [status, setStatus] = useState("");
+  const [lastCheck, setLastCheck] = useState<ConnectionCheck>();
+  const [copyState, setCopyState] = useState<"copied" | "failed">();
+  const active = { provider, config, local, security };
+  const summary = connectionSummary(active);
   const request = useRef(0);
   const offline = mode === "local";
   const dirty =
@@ -54,10 +65,27 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
         draft.apiKey !== config.apiKey ||
         draft.city !== city);
 
+  useEffect(() => {
+    if (!copyState) return;
+    const timer = window.setTimeout(() => setCopyState(undefined), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  async function copyDiagnostics() {
+    try {
+      const report = formatDiagnostics({ ...active, desktop, version: appVersion, lastCheck });
+      await navigator.clipboard.writeText(report + (dirty && lastCheck ? "（未保存草稿）" : ""));
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+  }
+
   function reset() {
     request.current++;
     setBusy(undefined);
-    setStatus("");
+    setLastCheck(undefined);
+    setCopyState(undefined);
     setSaved(false);
     setError("");
   }
@@ -74,26 +102,51 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
     return { ...device, baseUrl, model: device.model.trim() };
   }
 
+  function cloudConfig() {
+    const next = {
+      baseUrl: draft.baseUrl.trim().replace(/\/+$/, ""),
+      model: draft.model.trim(),
+      apiKey: draft.apiKey.trim(),
+    };
+    checkCloud(next, config);
+    return next;
+  }
+
   async function connect(action: "scan" | "test") {
     reset();
     const id = request.current;
     setBusy(action);
+    let testing = false;
     try {
-      const { baseUrl, model } = localConfig();
       if (action === "scan") {
+        const { baseUrl, model } = localConfig();
         setModels([]);
         const result = await probeLocalModels(baseUrl);
         if (id !== request.current) return;
         if (!result.ok) throw new Error(result.error || "未发现可用模型");
         setModels(result.models);
         if (!model) setDevice({ ...device, model: result.models[0] });
-      } else {
-        const start = performance.now();
-        await complete({ provider: "local", baseUrl, model }, [{ role: "user", content: "只回复 OK" }], 0);
-        if (id === request.current) setStatus("已连接 · " + Math.round(performance.now() - start) + "ms");
+        return;
+      }
+      const target = offline
+        ? { provider: "local" as const, ...localConfig() }
+        : { provider: "cloud" as const, ...cloudConfig() };
+      if (target.provider === "cloud" && !target.apiKey) {
+        setError("未填写 API 密钥，当前可直接用离线陪伴模式聊天，无需测试云端连接。");
+        return;
+      }
+      if (!target.model) throw new Error(offline ? "请先选择或填写模型名称" : "请先填写模型名称");
+      testing = true;
+      const start = performance.now();
+      await complete(target, [{ role: "user", content: "只回复 OK" }], 0, 15000);
+      if (id === request.current) {
+        setLastCheck({ ok: true, latencyMs: Math.round(performance.now() - start) });
       }
     } catch (err) {
-      if (id === request.current) setError(err instanceof Error ? err.message : String(err));
+      if (id !== request.current) return;
+      const message = sanitizeDiagnosticText(err instanceof Error ? err.message : String(err), draft.apiKey);
+      setError(message);
+      if (testing) setLastCheck({ ok: false, error: message });
     } finally {
       if (id === request.current) setBusy(undefined);
     }
@@ -110,12 +163,7 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
         await save({ provider: mode, local: next });
         setDevice(next);
       } else {
-        const next = {
-          baseUrl: draft.baseUrl.trim().replace(/\/+$/, ""),
-          model: draft.model.trim(),
-          apiKey: draft.apiKey.trim(),
-        };
-        checkCloud(next, config);
+        const next = cloudConfig();
         if (!next.model) throw new Error("请填写模型名称");
         await save({ provider: mode, config: next, city: draft.city.trim() });
         setDraft({ ...next, city: draft.city.trim() });
@@ -124,15 +172,44 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
       setSaved(true);
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(sanitizeDiagnosticText(err instanceof Error ? err.message : String(err), draft.apiKey));
     } finally {
       setBusy(undefined);
     }
   }
 
+  const testRow = (
+    <div className={s.inline}>
+      <button type="button" className={s.secondary} disabled={!!busy} onClick={() => connect("test")}>
+        {busy === "test" ? "连接中…" : "测试连接"}
+      </button>
+      <span className={s.connected} role="status">
+        {lastCheck?.ok && "已连接 · " + lastCheck.latencyMs + "ms"}
+      </span>
+    </div>
+  );
+
   return (
     <>
       <Group title="模型连接">
+        <div className={s.connectionSummary} role="group" aria-label="当前生效的连接">
+          <span className={s.connectionBadge} data-mode={summary.mode} data-pending={summary.mode === "local" && !local.model.trim()}>
+            {summary.badge}
+          </span>
+          <strong>{summary.title}</strong>
+          <p>{summary.detail}</p>
+          <button
+            type="button"
+            className={s.secondary}
+            onClick={copyDiagnostics}
+            disabled={copyState === "copied"}
+            aria-live="polite"
+          >
+            <Icon name={copyState === "copied" ? "check" : "copy"} size={15} />
+            {copyState === "copied" ? "已复制诊断" : "复制诊断"}
+          </button>
+          {copyState === "failed" && <span role="status">无法复制诊断，请检查剪贴板权限后重试。</span>}
+        </div>
         <form className={s.form} onSubmit={submit}>
           <div className={s.providers} role="group" aria-label="模型来源">
             {(["cloud", "local"] as const).map((key) => (
@@ -219,19 +296,7 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
                   ))}
                 </div>
               )}
-              <div className={s.inline}>
-                <button
-                  type="button"
-                  className={s.secondary}
-                  disabled={!!busy}
-                  onClick={() => connect("test")}
-                >
-                  {busy === "test" ? "连接中…" : "测试连接"}
-                </button>
-                <span className={s.connected} role="status">
-                  {status}
-                </span>
-              </div>
+              {testRow}
             </>
           ) : (
             <div className={s.cloudFields} onChange={reset}>
@@ -288,6 +353,7 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
               <p className={s.note}>
                 请只填写可信的 OpenAI 兼容接口。<span>更换域名时请更换或清空密钥。</span>
               </p>
+              {testRow}
               <label>
                 天气城市（可选）
                 <input
@@ -312,7 +378,7 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
               {saved
                 ? "配置已保存"
                 : mode !== provider
-                  ? "当前仍使用" + (offline ? "云端 API" : "本地模型")
+                  ? "当前仍使用" + (summary.mode === "offline" ? "离线陪伴" : offline ? "云端 API" : "本地模型")
                   : dirty
                     ? "修改尚未保存"
                     : ""}
