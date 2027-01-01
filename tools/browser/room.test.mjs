@@ -2903,6 +2903,135 @@ async function addDeskTask(page, text) {
   await desk.getByRole("button", { name: "添加", exact: true }).click();
 }
 
+test("desk tasks replenish starters, light three segments and silently restore a checked middle item", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const desk = deskTasks(p);
+  const starters = desk.getByRole("group", { name: "快捷灵感" });
+  const suggestions = starters.getByRole("button");
+  const progress = desk.getByRole("progressbar", { name: "今日小事进度" });
+  async function checkProgress(done) {
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(done));
+    assert.deepEqual(await progress.locator("span").evaluateAll(nodes => nodes.map(n => n.dataset.done)),
+      [0, 1, 2].map(i => String(i < done)));
+  }
+  await checkProgress(0);
+  assert.equal(await progress.getAttribute("aria-valuemin"), "0");
+  assert.equal(await progress.getAttribute("aria-valuemax"), "3");
+  assert.equal(await suggestions.first().innerText(), "散步或伸展 10 分钟");
+  await p.getByRole("button", { name: "切换到" + species.cat, exact: true }).click();
+  await addDeskTask(p, "读诗");
+  assert.equal(await suggestions.first().innerText(), "整理桌面小角落");
+  await suggestions.first().click();
+  assert.deepEqual(await suggestions.allTextContents(), ["补水并舒展肩颈", "完成一段 25 分钟专注", "清理一个未读收件箱"]);
+  await suggestions.first().click();
+  assert.equal(await starters.count(), 0);
+  assert.deepEqual(await desk.locator("label").allTextContents(), ["读诗", "整理桌面小角落", "补水并舒展肩颈"]);
+  const boxes = desk.getByRole("checkbox");
+  await boxes.nth(1).check();
+  await checkProgress(1);
+  await p.locator("canvas[data-action=happy]").waitFor();
+  await p.locator("canvas[data-action=idle]").waitFor();
+  await observeAmbient(p);
+  const saved = () => p.evaluate(key => localStorage.getItem(key), TASKS_STORAGE_KEY);
+  const before = await saved();
+  await desk.getByRole("button", { name: "删除任务" }).nth(1).click();
+  await checkProgress(0);
+  await desk.getByRole("status").getByText("已删除「整理桌面小角落」").waitFor();
+  await desk.getByRole("button", { name: "撤销删除" }).click();
+  await checkProgress(1);
+  assert.equal(await saved(), before);
+  assert.ok(await boxes.nth(1).isChecked());
+  assert.equal(await desk.getByRole("status").innerText(), "");
+  assert.deepEqual(await p.evaluate(() => window.chimes), []);
+  assert.equal(await p.locator("canvas[data-action=happy]").count(), 0);
+  await boxes.first().check();
+  await checkProgress(2);
+  await boxes.last().check();
+  await checkProgress(3);
+  await desk.getByText("今日小事全部完成").waitFor();
+});
+
+test("desk tasks reset the six-second undo on deletion and clear it at capacity or midnight", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  await p.clock.pauseAt(new Date(2026, 11, 31, 23, 59, 49));
+  const desk = deskTasks(p);
+  const remove = desk.getByRole("button", { name: "删除任务" });
+  const undo = desk.getByRole("button", { name: "撤销删除" });
+  const starter = desk.getByRole("group", { name: "快捷灵感" }).getByRole("button").first();
+  // While the clock is frozen, adding before undo must not reuse the deleted ID.
+  await addDeskTask(p, "读书");
+  await remove.first().click();
+  await starter.click();
+  await undo.click();
+  assert.deepEqual(await desk.locator("label").allTextContents(), ["读书", "散步或伸展 10 分钟"]);
+  await addDeskTask(p, "浇花");
+  await remove.first().click();
+  await p.clock.fastForward(3000);
+  await remove.first().click();
+  await p.clock.fastForward(5999);
+  assert.ok(await desk.getByText("已删除「散步或伸展 10 分钟」").isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  await remove.first().click();
+  await starter.click();
+  await addDeskTask(p, "收拾书桌");
+  assert.ok(await undo.isVisible());
+  await starter.click();
+  assert.equal(await undo.count(), 0);
+  await remove.first().click();
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(2100);
+  await undo.waitFor({ state: "detached" });
+  assert.equal(await desk.getByRole("checkbox").count(), 0);
+});
+
+test("desk tasks fit day and 390px night with undo visible and clear it on cross-window updates", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#shirt");
+  await other.getByTitle("切换到夜晚").waitFor();
+  await p.bringToFront();
+  const desk = deskTasks(p);
+  const undo = desk.getByRole("button", { name: "撤销删除" });
+  for (const text of ["给窗台的薄荷浇水", "读完昨晚那一章", "给远方的朋友写封信"]) await addDeskTask(p, text);
+  await desk.getByRole("checkbox").first().check();
+  await desk.getByRole("button", { name: "删除任务" }).last().click();
+  for (const night of [false, true]) {
+    if (night) {
+      await other.getByTitle("切换到夜晚").click();
+      await p.locator("html[data-night=true]").waitFor();
+      await p.setViewportSize({ width: 390, height: 844 });
+      await desk.evaluate(el => el.scrollIntoView({ block: "center" }));
+    } else {
+      await p.getByRole("heading", { name: "陪伴时光" }).evaluate(el => {
+        el.scrollIntoView({ block: "start" });
+        el.closest("main").scrollBy(0, -20);
+      });
+    }
+    await p.mouse.move(0, 0);
+    assert.ok(await undo.isVisible());
+    assert.equal(await desk.getByRole("progressbar").getAttribute("aria-valuenow"), "1");
+    assert.equal(await desk.getByRole("group", { name: "快捷灵感" }).getByRole("button").count(), 3);
+    const overflow = await desk.evaluate(el => [document.documentElement, el.closest("main"), el, ...el.querySelectorAll("*")]
+      .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
+      .map(node => node.outerHTML.slice(0, 90)));
+    assert.deepEqual(overflow, []);
+    if (process.env.AERI_P23B_SHOTS) await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p23b-desk-tasks-night-390.png" : "tmp/p23b-desk-tasks-day.png",
+    });
+  }
+  await other.goto(origin + "/#paw");
+  await deskTasks(other).getByRole("checkbox").last().check();
+  await desk.getByText("2 / 3").waitFor();
+  assert.equal(await undo.count(), 0);
+});
+
 test("desk tasks persist, limit entries, cheer only when checked and fit the night layout", async (t) => {
   const { p, initial } = await studio(t);
   await p.goto(origin + "/#paw");

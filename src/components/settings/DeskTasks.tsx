@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { playSfx } from "../../stores/useAudioStore";
 import type { Pet } from "../../systems/animation/animations";
 import {
-  MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, addTask, emptyTaskBoard, readTaskBoard,
-  removeTask, sanitizeTaskText, taskCheer, toggleTask, type DeskTaskBoard,
+  MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, addTask, availableTaskStarters, emptyTaskBoard,
+  readTaskBoard, removeTask, restoreTask, sanitizeTaskText, taskCheer, toggleTask,
+  type DeskTask, type DeskTaskBoard,
 } from "../../systems/companion/tasks";
 import { requestTaskCheer } from "../../tauri/companion";
 import { useAvatar } from "../pet/avatars";
@@ -33,6 +34,7 @@ function CompletedBadge() {
 }
 
 type Props = { pet?: Pet };
+type Undo = { day: number; task: DeskTask; index: number; expiresAt: number };
 
 export default function DeskTasks({ pet }: Props) {
   const day = useLocalDay();
@@ -45,8 +47,16 @@ function DailyList({ pet }: Props) {
   const [draft, setDraft] = useState("");
   const [cheering, setCheering] = useState(false);
   const [temporary, setTemporary] = useState(false);
+  const [undo, setUndo] = useState<Undo | null>(null);
   const done = board.items.filter((task) => task.done).length;
   const full = board.items.length === MAX_DAILY_TASKS;
+  const starters = availableTaskStarters(board, pet);
+
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), undo.expiresAt - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [undo]);
 
   useEffect(() => {
     // Discard yesterday's text on opening the list or rolling over at midnight.
@@ -60,6 +70,7 @@ function DailyList({ pet }: Props) {
     function sync(event: StorageEvent) {
       if (event.key !== TASKS_STORAGE_KEY && event.key !== null) return;
       setBoard(loadBoard());
+      setUndo(null);
       setCheering(false);
       setTemporary(false);
     }
@@ -69,6 +80,7 @@ function DailyList({ pet }: Props) {
 
   function save(next: DeskTaskBoard, completedNow = false) {
     setBoard(next);
+    if (next.items.length === MAX_DAILY_TASKS) setUndo(null);
     try {
       localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(next));
       setTemporary(false);
@@ -85,6 +97,23 @@ function DailyList({ pet }: Props) {
   // Another window may have saved just before the storage event arrives.
   const latest = () => temporary ? board : loadBoard();
 
+  function deleteTask(id: string) {
+    const current = latest();
+    const index = current.items.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    setUndo({ day: current.day, task: current.items[index], index, expiresAt: Date.now() + 6000 });
+    save(removeTask(current, id));
+  }
+
+  function undoDelete() {
+    if (!undo) return;
+    const current = latest();
+    setUndo(null);
+    if (current.day !== undo.day || Date.now() >= undo.expiresAt) return;
+    const next = restoreTask(current, undo.task, undo.index);
+    if (next !== current) save(next);
+  }
+
   return (
     <section className={s.desk} aria-label="今日三件小事">
       <header>
@@ -95,6 +124,12 @@ function DailyList({ pet }: Props) {
         <strong>今日三件小事</strong>
         <span className={s.count}>{done} / {MAX_DAILY_TASKS}</span>
       </header>
+      <div className={s.progress} role="progressbar" aria-label="今日小事进度"
+        aria-valuemin={0} aria-valuemax={MAX_DAILY_TASKS} aria-valuenow={done}>
+        {Array.from({ length: MAX_DAILY_TASKS }, (_, i) => (
+          <span key={i} data-done={i < done} />
+        ))}
+      </div>
       {board.items.map(({ id, text, done }) => (
         <div className={s.row} key={id}>
           <label>
@@ -108,7 +143,7 @@ function DailyList({ pet }: Props) {
             <span>{text}</span>
           </label>
           <button type="button" aria-label="删除任务" title="删除任务"
-            onClick={() => save(removeTask(latest(), id))}>
+            onClick={() => deleteTask(id)}>
             <Icon name="remove" size={15} />
           </button>
         </div>
@@ -119,7 +154,7 @@ function DailyList({ pet }: Props) {
         <form onSubmit={(event) => {
           event.preventDefault();
           const current = latest();
-          const next = addTask(current, draft, Date.now());
+          const next = addTask(current, draft, Date.now(), undo?.task.id);
           if (next === current) return;
           save(next);
           setDraft("");
@@ -128,6 +163,24 @@ function DailyList({ pet }: Props) {
             value={draft} onChange={(event) => setDraft(event.target.value)} />
           <button type="submit" disabled={!sanitizeTaskText(draft)}>添加</button>
         </form>
+      )}
+      {!full && starters.length > 0 && (
+        <div className={s.starters} role="group" aria-label="快捷灵感">
+          快捷添加：
+          {starters.map((text) => (
+            <button type="button" key={text} onClick={() => {
+              const current = latest();
+              if (!availableTaskStarters(current, pet).includes(text)) return;
+              save(addTask(current, text, Date.now(), undo?.task.id));
+            }}>{text}</button>
+          ))}
+        </div>
+      )}
+      {undo && (
+        <div className={s.undo} role="status">
+          <span>已删除「{undo.task.text}」</span>
+          <button type="button" onClick={undoDelete}>撤销删除</button>
+        </div>
       )}
       <div className={s.cheer} role="status" aria-live="polite">
         {cheering && <>

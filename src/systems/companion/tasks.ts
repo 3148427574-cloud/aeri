@@ -43,13 +43,13 @@ export function readTaskBoard(raw: string | null, now: number): DeskTaskBoard {
   }
 }
 
-export function addTask(board: DeskTaskBoard, rawText: string, now: number): DeskTaskBoard {
+export function addTask(board: DeskTaskBoard, rawText: string, now: number, reservedId?: string): DeskTaskBoard {
   const text = sanitizeTaskText(rawText);
   if (!text || board.items.length >= MAX_DAILY_TASKS) return board;
-  // Even a fixed clock or multiple entries in one millisecond must yield distinct keys.
+  // A fixed clock must not reuse the ID of a task still available for undo.
   let suffix = 0;
   const prefix = now.toString(36) + "-";
-  while (board.items.some((item) => item.id === prefix + suffix)) suffix++;
+  while (reservedId === prefix + suffix || board.items.some((item) => item.id === prefix + suffix)) suffix++;
   const task = { id: prefix + suffix, text, done: false };
   return { ...board, items: [...board.items, task] };
 }
@@ -69,6 +69,31 @@ export function toggleTask(board: DeskTaskBoard, id: string) {
 export function removeTask(board: DeskTaskBoard, id: string): DeskTaskBoard {
   const items = board.items.filter((item) => item.id !== id);
   return items.length === board.items.length ? board : { ...board, items };
+}
+
+const petStarters: Record<Pet | "custom", string> = {
+  puppy: "散步或伸展 10 分钟",
+  cat: "整理桌面小角落",
+  bunny: "喝杯温水歇歇眼睛",
+  panda: "专注推进一件核心事",
+  chick: "写下今天最重要的小目标",
+  custom: "专注推进一件核心事",
+};
+const commonStarters = ["补水并舒展肩颈", "完成一段 25 分钟专注", "清理一个未读收件箱", "早点休息不熬夜"];
+
+export function availableTaskStarters(board: DeskTaskBoard, pet?: Pet): string[] {
+  if (board.items.length >= MAX_DAILY_TASKS) return [];
+  const suggestions = new Set([petStarters[pet ?? "custom"], ...commonStarters]);
+  for (const item of board.items) suggestions.delete(item.text);
+  return [...suggestions].slice(0, 3);
+}
+
+export function restoreTask(board: DeskTaskBoard, task: DeskTask, index: number): DeskTaskBoard {
+  if (board.items.length >= MAX_DAILY_TASKS || board.items.some((item) => item.id === task.id) ||
+      !task.text || sanitizeTaskText(task.text) !== task.text) return board;
+  const items = [...board.items];
+  items.splice(Math.max(0, Math.min(index, items.length)), 0, task);
+  return { ...board, items };
 }
 
 const cheers: Record<Pet | "custom", [string, string, string]> = {

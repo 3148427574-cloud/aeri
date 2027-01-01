@@ -47,7 +47,7 @@ export const quickJumpEntries = [
   entry("shirt", "保存小屋合影", "拍照 照片 导出 截图 room snapshot photo png"),
   entry("paw", "成长手账与明信片", "日记 纪念物 相册 growth journal diary postcard"),
   entry("paw", "专注陪伴与近 7 天节奏", "番茄钟 计时 统计 近7天 专注节奏 focus timer pomodoro week"),
-  entry("paw", "今日三件小事", "任务 清单 待办 today tasks todo checklist"),
+  entry("paw", "今日三件小事", "任务 清单 待办 today tasks todo checklist 灵感 模板 撤销 starter template undo"),
   entry("chat", "云端测试与脱敏诊断", "连接 模型 本地 密钥 cloud test diagnostics model api ollama deepseek"),
   entry("sound", "一键声音情景", "静音 免打扰 音效 环境音 声景 专注 sound presets mute ambient tts sfx"),
   entry("memory", "记忆排序与快捷模板", "记忆库 重要性 分类 memory sort templates"),

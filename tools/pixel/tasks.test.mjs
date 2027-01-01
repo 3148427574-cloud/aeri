@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pets } from "../../src/systems/animation/animations.ts";
 import {
-  addTask, emptyTaskBoard, readTaskBoard, removeTask, sanitizeTaskText, taskCheer, toggleTask,
+  addTask, availableTaskStarters, emptyTaskBoard, readTaskBoard, removeTask, restoreTask,
+  sanitizeTaskText, taskCheer, toggleTask,
 } from "../../src/systems/companion/tasks.ts";
 
 const now = +new Date(2026, 11, 31, 23, 59, 59);
@@ -25,6 +26,57 @@ test("desk tasks ignore blank or fourth entries and allow a replacement with the
   assert.deepEqual(replaced.items.map((t) => t.text), ["写信", "散步", "整理 书桌"]);
   assert.equal(new Set(replaced.items.map((t) => t.id)).size, 3);
   assert.deepEqual(readTaskBoard(JSON.stringify(replaced), now), replaced);
+});
+
+test("task starters lead with the companion's suggestion and replenish without exact repeats", () => {
+  const first = {
+    puppy: "散步或伸展 10 分钟", cat: "整理桌面小角落", bunny: "喝杯温水歇歇眼睛",
+    panda: "专注推进一件核心事", chick: "写下今天最重要的小目标", custom: "专注推进一件核心事",
+  };
+  const common = ["补水并舒展肩颈", "完成一段 25 分钟专注", "清理一个未读收件箱", "早点休息不熬夜"];
+  for (const pet of [...pets, undefined]) {
+    const lead = first[pet ?? "custom"];
+    const one = addTask(empty, lead, now);
+    const two = addTask(one, common[0], now);
+    const checked = toggleTask(two, two.items[0].id).board;
+    assert.deepEqual(availableTaskStarters(empty, pet), [lead, ...common.slice(0, 2)]);
+    assert.deepEqual(availableTaskStarters(one, pet), common.slice(0, 3));
+    assert.deepEqual(availableTaskStarters(checked, pet), common.slice(1));
+    assert.equal(availableTaskStarters(addTask(empty, lead + "！", now), pet)[0], lead);
+    assert.deepEqual(availableTaskStarters(full, pet), []);
+    for (const text of [lead, ...common]) {
+      assert.ok(text.length > 0 && text.length <= 14);
+      assert.equal(sanitizeTaskText(text), text);
+    }
+  }
+});
+
+test("restoring a task preserves its checkmark and clamps the insertion index without mutating the list", () => {
+  const checked = toggleTask(full, full.items[1].id).board;
+  const [a, b, c] = checked.items;
+  const removed = removeTask(checked, b.id);
+  assert.deepEqual(restoreTask(removed, b, 1), checked);
+  assert.deepEqual(restoreTask(removed, b, -1).items, [b, a, c]);
+  assert.deepEqual(restoreTask(removed, b, 99).items, [a, c, b]);
+  assert.deepEqual(removed.items, [a, c]);
+});
+
+test("restoring rejects full boards, duplicate IDs and unclean or empty task text", () => {
+  const [a, b] = full.items;
+  const removed = removeTask(full, b.id);
+  assert.equal(restoreTask(full, { ...b, id: "new" }, 0), full);
+  assert.equal(restoreTask(removed, { ...b, id: a.id }, 0), removed);
+  for (const text of ["", " 看书", "读\n诗", "书".repeat(41)]) {
+    assert.equal(restoreTask(removed, { ...b, text }, 0), removed);
+  }
+});
+
+test("a same-millisecond addition leaves the deleted ID available for undo", () => {
+  const [a, b] = full.items;
+  const one = { ...empty, items: [a] };
+  const added = addTask(one, "收拾书桌", now, b.id);
+  assert.notEqual(added.items[1].id, b.id);
+  assert.deepEqual(restoreTask(added, b, 1).items, [a, b, added.items[1]]);
 });
 
 test("only transitions to checked cheer, including a recheck, and empty boards never count as done", () => {

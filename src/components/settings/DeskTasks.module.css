@@ -23,6 +23,27 @@
   font: 600 14px var(--font-round);
   font-variant-numeric: tabular-nums;
 }
+.progress {
+  display: flex;
+  gap: 5px;
+  margin: 9px 0 6px;
+}
+.progress span {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.progress [data-done="true"] {
+  background: var(--deep);
+  box-shadow: inset 0 -2px #28144e22;
+}
+.progress[aria-valuenow="3"] span {
+  background: #bf751f;
+}
+:root[data-night=true] .progress[aria-valuenow="3"] span {
+  background: #ffd477;
+}
 .desk form {
   margin-top: 10px;
 }
@@ -44,6 +65,48 @@
 }
 .desk form button:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+.starters, .undo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.starters {
+  flex-wrap: wrap;
+  color: var(--soft);
+}
+.desk .starters button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--pale);
+  color: var(--ink);
+}
+.desk .starters button:hover {
+  border-color: var(--deep);
+  background: var(--wash);
+  color: var(--deep);
+}
+.undo {
+  justify-content: space-between;
+  padding: 5px 6px 5px 12px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.undo span {
+  min-width: 0;
+}
+.desk .undo button {
+  flex: none;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--deep);
+  font-weight: 600;
+}
+.desk .undo button:hover {
+  background: var(--pale);
 }
 .row label {
   flex: 1;
