@@ -3578,3 +3578,32 @@ test("standalone chat opens anytime five-pet topics drawer and fits 314px dark m
   assert.equal(await drawer.count(), 0);
   await p.waitForFunction(() => document.querySelectorAll("[role=log] p").length === 4);
 });
+
+test("hardware comfort dashboard previews six sensor cards cleanly without enabling serial controls", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 960, height: 820 });
+  await p.getByRole("link", { name: "硬件连接" }).click();
+  await p.getByRole("heading", { name: "硬件连接" }).waitFor();
+  const list = p.getByRole("list", { name: "传感器状态" });
+  await list.waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 6);
+  const previewBtn = p.getByRole("button", { name: "示例预览" });
+  await previewBtn.click();
+  await p.getByText(/当前展示离线示例读数/).waitFor();
+  await list.getByText("23.5 °C", { exact: true }).waitFor();
+  await list.getByText("46 cm", { exact: true }).waitFor();
+  await list.getByText("18 分钟", { exact: true }).waitFor();
+  assert.equal(await p.getByRole("button", { name: "叫两声" }).isDisabled(), true);
+  if (process.env.AERI_P17B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p17b-hardware-day.png" });
+  await p.evaluate(() => localStorage.setItem("aeri_preferences", JSON.stringify({ state: { night: true }, version: 0 })));
+  await p.reload();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.setViewportSize({ width: 390, height: 820 });
+  await p.getByRole("button", { name: "示例预览" }).click();
+  await list.getByText("23.5 °C", { exact: true }).waitFor();
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  assert.equal(overflow, false);
+  if (process.env.AERI_P17B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/p17b-hardware-night-390.png" });
+  await p.getByRole("button", { name: "退出示例" }).click();
+  assert.equal(await list.getByText("23.5 °C").count(), 0);
+});
