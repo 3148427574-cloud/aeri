@@ -10,6 +10,7 @@ import { restoreConnection } from "../../src/systems/ai/connection.ts";
 import { checkIn, rollJournal, waterDefaults, waterKey } from "../../src/systems/water/journal.ts";
 import {
   backupVersions,
+  compareBackup,
   exportBackup,
   maxBytes,
   parseBackup,
@@ -68,7 +69,8 @@ test("quick jump matches Chinese and English terms across title, page and keywor
     ["明信片", "paw"], ["专注 timer", "paw"], ["今日 todo", "paw"],
     ["诊断", "chat"], ["模型 OLLAMA deepseek", "chat"], ["静音 ambient TTS", "sound"],
     ["记忆 模板", "memory"], ["喝水 stretch", "water"], ["stc-b 舒适度", "chip"],
-    ["  备份\tJsOn ", "gear"], ["全家福", "user"], ["生日 passport", "user"],
+    ["  备份\tJsOn ", "gear"], ["差异 对比 预览 diff compare", "gear"],
+    ["全家福", "user"], ["生日 passport", "user"],
   ]) {
     assert.deepEqual(searchQuickJump(query).map((item) => item.page), [page], query);
   }
@@ -178,6 +180,120 @@ test("complete archive covers the five journals, focus, furniture and both memor
   assert.deepEqual(summary(b), { pets: 5, memories: 2, furniture: 1 });
   assert.equal(b.data.aeri_decor_v1.season, "winter");
 });
+test("backup comparison is read-only and exposes just counts, known avatars and safe connection flags", () => {
+  const db = fixture();
+  db.save("aeri_user_profile", { petAvatar: "custom", userAvatar: "/Users/private/avatar.png" });
+  const backup = parseBackup(exportBackup(db));
+  const { data } = backup;
+  data.aeri_user_profile.state.petAvatar = "cat";
+  data.aeri_growth_v1_cat.points += 9;
+  data.aeri_growth_v1_cat.wish.counts = [4, 0, 2];
+  data.aeri_presence_v1_cat.minutes = 10;
+  data.aeri_memory_palace.state.memories.pop();
+  data.aeri_chat_store.state.messages.push({ role: "assistant", content: "private chat" });
+  data.aeri_decor_v1.accessories = ["crown"];
+  const original = structuredClone(backup);
+  const writes = [];
+  const diff = compareBackup({ getItem: db.getItem, setItem: () => writes.push("set"), removeItem: () => writes.push("remove") }, backup);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(backup, original);
+  assert.deepEqual(diff.points, { current: 5, incoming: 14, delta: 9 });
+  assert.deepEqual(diff.keepsakes, { current: 0, incoming: 2, delta: 2 });
+  assert.deepEqual(diff.focusMinutes, { current: 125, incoming: 110, delta: -15 });
+  assert.deepEqual(diff.memories, { current: 2, incoming: 1, delta: -1 });
+  assert.deepEqual(diff.messages, { current: 1, incoming: 2, delta: 1 });
+  assert.deepEqual(diff.furniture, { current: 1, incoming: 1, delta: 0 });
+  assert.deepEqual(diff.accessories, { current: 0, incoming: 1, delta: 1 });
+  assert.deepEqual(diff.activePet, { current: "custom", incoming: "cat", changed: true });
+  assert.deepEqual(diff.perPet.map((row) => row.pet), pets);
+  assert.deepEqual(diff.perPet[1], {
+    pet: "cat", currentPoints: 1, incomingPoints: 10, currentKeepsakes: 0, incomingKeepsakes: 2,
+    currentFocusMinutes: 25, incomingFocusMinutes: 10, changed: true,
+  });
+  assert.equal(diff.changedPetsCount, 1);
+  assert.equal(diff.identical, false);
+  assert.deepEqual(diff.regressions, ["专注时长", "长期记忆"]);
+  assert.equal(diff.hasRegression, true);
+  assert.doesNotMatch(JSON.stringify(diff), /secret|private|主人的名字|Users|example\.org|已隐藏/);
+});
+
+test("regressions follow the six progress totals in order and exclude accessories", () => {
+  const db = fixture();
+  for (const pet of pets) {
+    const key = "aeri_growth_v1_" + pet;
+    const g = JSON.parse(db.getItem(key));
+    g.wish.counts = [1, 4, 2];
+    db.setItem(key, JSON.stringify(g));
+  }
+  db.setItem("aeri_decor_v1", JSON.stringify({ ...freshDecor(), owned: ["frame"], accessories: ["crown"] }));
+  const diff = compareBackup(db, parseBackup(exportBackup(disk())));
+  assert.deepEqual(diff.keepsakes, { current: 15, incoming: 0, delta: -15 });
+  assert.deepEqual(diff.regressions, ["成长点", "纪念物", "专注时长", "长期记忆", "聊天记录", "小屋家具"]);
+  const backup = parseBackup(exportBackup(db));
+  assert.equal(compareBackup(db, backup).identical, true);
+  delete backup.data.aeri_decor_v1.accessories;
+  const onlyAccessory = compareBackup(db, backup);
+  assert.equal(onlyAccessory.hasRegression, false);
+  assert.deepEqual(onlyAccessory.regressions, []);
+  assert.equal(onlyAccessory.identical, false);
+});
+
+test("offsetting per-pet focus changes still count even with equal totals", () => {
+  const db = fixture();
+  const backup = parseBackup(exportBackup(db));
+  backup.data.aeri_presence_v1_chick.minutes += 5;
+  backup.data.aeri_presence_v1_panda.minutes -= 5;
+  const diff = compareBackup(db, backup);
+  assert.equal(diff.focusMinutes.delta, 0);
+  assert.equal(diff.changedPetsCount, 2);
+  assert.equal(diff.identical, false);
+  assert.equal(diff.hasRegression, false);
+});
+
+test("the runtime key takes priority and only a keyed cross-origin import protects the local endpoint", () => {
+  const db = fixture();
+  const backup = parseBackup(exportBackup(db));
+  db.save("aeri_connection", connection("disk-secret", "https://other.example"));
+  assert.equal(compareBackup(db, backup).connection.keptLocalCloudOrigin, true);
+  for (const [key, url, kept] of [
+    ["runtime-secret", "https://cloud.example.org:443/v2", false],
+    ["runtime-secret", "https://cloud.example.org:444/v1", true],
+    ["", "https://other.example", false],
+    ["runtime-secret", "broken address", false],
+  ]) {
+    const runtime = { ...connection(key, url), provider: "local" };
+    const diff = compareBackup(db, backup, runtime);
+    assert.deepEqual(diff.connection, {
+      currentProvider: "local", incomingProvider: "cloud", providerChanged: true,
+      hasLocalKey: !!key, keptLocalCloudOrigin: kept,
+    });
+    assert.equal(diff.identical, false);
+    assert.doesNotMatch(JSON.stringify(diff), /secret|example|broken address/);
+  }
+});
+
+test("missing, unreadable and malformed local slots default independently without leaking values", () => {
+  const backup = parseBackup(exportBackup(disk()));
+  const empty = compareBackup(disk(), backup);
+  assert.equal(empty.identical, true);
+  assert.equal(empty.changedPetsCount, 0);
+  assert.deepEqual(empty.activePet, { current: "puppy", incoming: "puppy", changed: false });
+  assert.equal(empty.connection.currentProvider, "cloud");
+  assert.equal(empty.connection.hasLocalKey, false);
+  assert.deepEqual(compareBackup({ getItem() { throw Error("denied"); } }, backup), empty);
+  const db = disk();
+  db.setItem("aeri_growth_v1_puppy", "{");
+  db.setItem("aeri_presence_v1_panda", '{"minutes":"private"}');
+  db.setItem("aeri_growth_v1_bunny", '{"points":-1,"wish":{"counts":"private"}}');
+  db.setItem("aeri_decor_v1", '{"owned":{"length":9}}');
+  db.save("aeri_user_profile", { petAvatar: "/private/path" });
+  db.save("aeri_chat_store", { messages: "private" });
+  db.save("aeri_connection", { provider: "private", config: null });
+  assert.deepEqual(compareBackup(db, backup), empty);
+  db.setItem("aeri_growth_v1_cat", JSON.stringify({ ...newGrowth("cat"), points: 42 }));
+  assert.equal(compareBackup(db, backup).points.current, 42);
+});
+
 const versions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0"];
 for (const version of versions) {
   test(`v1 backup from Aeri ${version} restores and re-exports with the installed version`, () => {

@@ -53,7 +53,7 @@ export const quickJumpEntries = [
   entry("memory", "记忆排序与快捷模板", "记忆库 重要性 分类 memory sort templates"),
   entry("water", "7 天喝水洞察与伸懒腰", "喝水 7天 补水 拉伸 统计 water hydration week insights stretch"),
   entry("chip", "传感器舒适度预览", "温度 湿度 温湿度 stc-b sensor comfort temperature humidity"),
-  entry("gear", "数据备份与自动昼夜", "导出 导入 恢复 深色模式 夜间 白天 backup restore json auto day night"),
+  entry("gear", "数据备份与自动昼夜", "导出 导入 恢复 差异 对比 预览 深色模式 夜间 白天 backup restore json diff compare auto day night"),
   entry("user", "五宠全家福护照与生日", "家庭 合照 纪念日 family portrait passport birthday"),
 ];
 

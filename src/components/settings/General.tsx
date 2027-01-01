@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import ConfirmButton from "../ConfirmButton";
 import Icon from "./Icon";
 import { refreshArchive, storageDefaults } from "../../tauri/sync";
 import {
   backupVersions,
+  compareBackup,
   exportBackup,
   legacyVersions,
   maxBytes,
@@ -12,8 +13,10 @@ import {
   restoreBackup,
   summary,
   type Backup,
+  type BackupDiff,
   type BackupTarget,
 } from "../../systems/release/backup";
+import { species } from "../../systems/companion/growth";
 import { allowedRelease, appVersion, newer, type Update } from "../../systems/release/version";
 import { useSettingsStore, useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { autostart, desktop, setOnTop } from "../../tauri/windows";
@@ -109,6 +112,82 @@ const legacyHints = {
   "2.7.0": "保留全部 v1 备份字段，与 2.8.0 完全互通",
 };
 
+const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
+const providers = { cloud: "云端", local: "本地" };
+
+function MetricCard({ label, metric, unit = "" }: {
+  label: string;
+  metric: BackupDiff["points"];
+  unit?: string;
+}) {
+  const { current, incoming, delta } = metric;
+  return (
+    <div>
+      <dt>
+        {label}
+        <span className={delta > 0 ? s.gain : delta < 0 ? s.drop : s.same}>
+          {delta > 0 ? "+" + delta : delta || "不变"}
+        </span>
+      </dt>
+      <dd>{current}{unit} → {incoming}{unit}</dd>
+    </div>
+  );
+}
+
+function ArchiveDiff({ diff, busy, save }: { diff: BackupDiff; busy: boolean; save: () => void }) {
+  const { activePet, connection, changedPetsCount } = diff;
+  const { currentProvider, incomingProvider, providerChanged, keptLocalCloudOrigin, hasLocalKey } = connection;
+  return (
+    <>
+      <dl className={s.diffGrid} aria-label="本机与备份对比">
+        <div>
+          <dt>活跃伙伴{!activePet.changed && <span className={s.same}>不变</span>}</dt>
+          <dd>{petNames[activePet.current]} → {petNames[activePet.incoming]}</dd>
+        </div>
+        <MetricCard label="累计成长点" metric={diff.points} />
+        <MetricCard label="像素纪念物" metric={diff.keepsakes} unit="/15" />
+        <MetricCard label="长期记忆" metric={diff.memories} />
+        <MetricCard label="聊天消息" metric={diff.messages} />
+        <MetricCard label="小屋家具" metric={diff.furniture} />
+      </dl>
+      <div className={s.diffSecurity}>
+        <Icon name="cloud" size={17} />
+        <div>
+          <b>AI 连接：{providerChanged
+            ? providers[currentProvider] + " → " + providers[incomingProvider]
+            : "保持" + providers[currentProvider]}</b>
+          <span>{keptLocalCloudOrigin
+            ? "本机 API 密钥将保留，备份中的不同云端地址不会覆盖当前接口"
+            : hasLocalKey ? "本机 API 密钥安全保留" : "备份不含 API 密钥"}</span>
+        </div>
+      </div>
+      {diff.hasRegression && (
+        <div className={s.diffWarn}>
+          <span>此备份的「{diff.regressions.join("、")}」少于当前本机，建议先导出当前存档再恢复。</span>
+          <button className={s.secondary} disabled={busy} onClick={save}>
+            <Icon name="download" size={15} />
+            先备份当前存档
+          </button>
+        </div>
+      )}
+      <details className={s.diffPets}>
+        <summary>
+          <Icon name="right" size={16} />
+          五宠明细对比
+          <span>{changedPetsCount ? changedPetsCount + " 只变化" : "五宠进度一致"}</span>
+        </summary>
+        {diff.perPet.map((row) => (
+          <div key={row.pet} data-changed={row.changed}>
+            <b title={species[row.pet]}>{petNames[row.pet]}</b>
+            <span>成长点 {row.currentPoints} → {row.incomingPoints}</span>
+            <span>纪念物 {row.currentKeepsakes}/3 → {row.incomingKeepsakes}/3</span>
+          </div>
+        ))}
+      </details>
+    </>
+  );
+}
+
 function Archive() {
   const picker = useRef<HTMLInputElement>(null);
   const [target, setTarget] = useState<BackupTarget>("current");
@@ -116,13 +195,15 @@ function Archive() {
   const [message, notify] = useState("");
   const [busy, setBusy] = useState(false);
   const status = useKeyStatus((s) => s.status);
+  const connection = useConnectionStore();
+  const diff = useMemo(() => backup && compareBackup(localStorage, backup, connection), [backup, connection]);
   const counts = backup && summary(backup);
   const blocked = status === "failed" || status === "loading";
 
-  async function download() {
+  async function download(version: BackupTarget) {
     setBusy(true);
     try {
-      const json = exportBackup(localStorage, useConnectionStore.getState().config.apiKey, target);
+      const json = exportBackup(localStorage, connection.config.apiKey, version);
       if (desktop) {
         const name = await invoke<string>("save_backup", { json });
         notify("已保存到「文稿」 · " + name);
@@ -191,7 +272,7 @@ function Archive() {
           </>
         }
       >
-        <button className={s.secondary} disabled={busy} onClick={download}>
+        <button className={s.secondary} disabled={busy} onClick={() => download(target)}>
           {target === "current" ? "导出全部存档" : "导出兼容存档"}
         </button>
       </Row>
@@ -214,9 +295,9 @@ function Archive() {
           导入备份恢复
         </button>
       </Row>
-      {backup && counts && (
+      {backup && counts && diff && (
         <div className={s.archive} role="status">
-          <div>
+          <div className={s.diffHeader}>
             <strong>
               <Icon name="paw" size={16} />
               备份预览 · v{backup.appVersion}
@@ -227,14 +308,16 @@ function Archive() {
             <p>
               {counts.pets} 只宠物档案 · {counts.memories} 条记忆 · {counts.furniture} 件家具
             </p>
+            <b>本机 → 备份</b>
           </div>
+          <ArchiveDiff diff={diff} busy={busy} save={() => download("current")} />
           <div className={s.inline}>
-            <button className={s.link} onClick={() => preview(undefined)}>
+            <button className={s.link} disabled={busy} onClick={() => preview(undefined)}>
               取消
             </button>
             <ConfirmButton
               className={s.primary}
-              disabled={blocked}
+              disabled={blocked || busy}
               question="用备份替换全部存档和连接设置？本机密钥会保留，已有密钥的云端接口不会跨域更换。"
               confirm="确认替换"
               onConfirm={restore}

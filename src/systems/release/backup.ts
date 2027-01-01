@@ -1,6 +1,6 @@
 import { ambientDefaults, isAmbientMode, isAmbientVolume } from "../audio/ambient.ts";
 import { stretchIntervals, validJournal, waterKey } from "../water/journal.ts";
-import { pets } from "../animation/animations.ts";
+import { pets, type Pet } from "../animation/animations.ts";
 import { isBirthday } from "../companion/passport.ts";
 import { isGrowth, kinds, type Growth } from "../companion/growth.ts";
 import { validateDiary, type Diary } from "../companion/presence.ts";
@@ -361,6 +361,136 @@ export function summary({ data }: Backup) {
     pets: pets.filter((p) => data[growth + p] || data[presence + p]).length,
     memories: memory?.state.memories.length ?? 0,
     furniture: (data.aeri_decor_v1 as Decor | undefined)?.owned.length ?? 0,
+  };
+}
+
+export type AvatarId = Pet | "custom";
+type Metric = { current: number; incoming: number; delta: number };
+export type BackupDiff = {
+  points: Metric;
+  keepsakes: Metric;
+  focusMinutes: Metric;
+  memories: Metric;
+  messages: Metric;
+  furniture: Metric;
+  accessories: Metric;
+  activePet: { current: AvatarId; incoming: AvatarId; changed: boolean };
+  connection: {
+    currentProvider: Connection["provider"];
+    incomingProvider: Connection["provider"];
+    providerChanged: boolean;
+    hasLocalKey: boolean;
+    keptLocalCloudOrigin: boolean;
+  };
+  perPet: {
+    pet: Pet;
+    currentPoints: number;
+    incomingPoints: number;
+    currentKeepsakes: number;
+    incomingKeepsakes: number;
+    currentFocusMinutes: number;
+    incomingFocusMinutes: number;
+    changed: boolean;
+  }[];
+  changedPetsCount: number;
+  regressions: string[];
+  hasRegression: boolean;
+  identical: boolean;
+};
+
+// Project only the fields needed for comparison, even for unvalidated local records.
+function snapshot(read: (key: string) => unknown, connection?: Connection) {
+  const record = (value: unknown): Data => object(value) ? value : {};
+  const state = (key: string) => record(record(read(key)).state);
+  const length = (value: unknown) => Array.isArray(value) ? value.length : 0;
+  const number = (value: unknown) => typeof value === "number" && count(value) ? value : 0;
+  const perPet = pets.map((pet) => {
+    const g = record(read(growth + pet));
+    const counts = record(g.wish).counts;
+    return {
+      pet,
+      points: number(g.points),
+      keepsakes: Array.isArray(counts) ? counts.slice(0, 3).filter(Boolean).length : 0,
+      focusMinutes: number(record(read(presence + pet)).minutes),
+    };
+  });
+  const total = (key: "points" | "keepsakes" | "focusMinutes") =>
+    perPet.reduce((sum, row) => sum + row[key], 0);
+  const decor = record(read("aeri_decor_v1"));
+  const id = state("aeri_user_profile").petAvatar;
+  const activePet: AvatarId = id === "custom" ? id : pets.find((pet) => pet === id) ?? "puppy";
+  const ai = connection ?? state("aeri_connection");
+  const provider: Connection["provider"] = ai.provider === "local" ? "local" : "cloud";
+  const config = record(ai.config);
+  return {
+    perPet, activePet, provider,
+    hasKey: typeof config.apiKey === "string" && !!config.apiKey,
+    baseUrl: typeof config.baseUrl === "string" ? config.baseUrl : "",
+    points: total("points"),
+    keepsakes: total("keepsakes"),
+    focusMinutes: total("focusMinutes"),
+    memories: length(state("aeri_memory_palace").memories),
+    messages: length(state("aeri_chat_store").messages),
+    furniture: length(decor.owned),
+    accessories: length(decor.accessories),
+  };
+}
+
+export function compareBackup(disk: Disk, backup: Backup, currentConnection?: Connection): BackupDiff {
+  const local = snapshot((key) => {
+    try {
+      return JSON.parse(disk.getItem(key) ?? "null");
+    } catch {
+      return undefined;
+    }
+  }, currentConnection);
+  const next = snapshot((key) => backup.data[key]);
+  const perPet = local.perPet.map(({ pet, points, keepsakes, focusMinutes }, i) => {
+    const incoming = next.perPet[i];
+    return {
+      pet,
+      currentPoints: points, incomingPoints: incoming.points,
+      currentKeepsakes: keepsakes, incomingKeepsakes: incoming.keepsakes,
+      currentFocusMinutes: focusMinutes, incomingFocusMinutes: incoming.focusMinutes,
+      changed: points !== incoming.points || keepsakes !== incoming.keepsakes || focusMinutes !== incoming.focusMinutes,
+    };
+  });
+  const changedPetsCount = perPet.filter((row) => row.changed).length;
+  const activePet = { current: local.activePet, incoming: next.activePet, changed: local.activePet !== next.activePet };
+  let keptLocalCloudOrigin = false;
+  if (local.hasKey) {
+    try {
+      keptLocalCloudOrigin = new URL(local.baseUrl).origin !== new URL(next.baseUrl).origin;
+    } catch {
+      // A broken local URL has no comparable origin.
+    }
+  }
+  const connection = {
+    currentProvider: local.provider,
+    incomingProvider: next.provider,
+    providerChanged: local.provider !== next.provider,
+    hasLocalKey: local.hasKey,
+    keptLocalCloudOrigin,
+  };
+  const regressions: string[] = [];
+  function metric(current: number, incoming: number, label?: string): Metric {
+    if (label && incoming < current) regressions.push(label);
+    return { current, incoming, delta: incoming - current };
+  }
+  const metrics = {
+    points: metric(local.points, next.points, "成长点"),
+    keepsakes: metric(local.keepsakes, next.keepsakes, "纪念物"),
+    focusMinutes: metric(local.focusMinutes, next.focusMinutes, "专注时长"),
+    memories: metric(local.memories, next.memories, "长期记忆"),
+    messages: metric(local.messages, next.messages, "聊天记录"),
+    furniture: metric(local.furniture, next.furniture, "小屋家具"),
+    accessories: metric(local.accessories, next.accessories),
+  };
+  return {
+    ...metrics, activePet, connection, perPet, changedPetsCount, regressions,
+    hasRegression: regressions.length > 0,
+    identical: !changedPetsCount && !activePet.changed && !connection.providerChanged &&
+      !keptLocalCloudOrigin && Object.values(metrics).every((m) => m.delta === 0),
   };
 }
 

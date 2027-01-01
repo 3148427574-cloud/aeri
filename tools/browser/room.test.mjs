@@ -1353,6 +1353,104 @@ test("General defaults to v2.8.0, shows shortcut help and previews and restores 
   }
 });
 
+test("General compares a backup before restore and saves the full current archive at 390px", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#gear");
+  const target = await checkArchiveDefaults(p);
+  await target.selectOption("2.0.0");
+  const incoming = await p.evaluate(async () => {
+    const { exportBackup } = await import("/src/systems/release/backup.ts");
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    const { freshDecor } = await import("/src/systems/companion/decor.ts");
+    await useConnectionStore.getState().save({
+      config: { baseUrl: "https://original.example/v1", apiKey: "private-test-key", model: "test" },
+    });
+    const save = (key, state) => localStorage.setItem(key, JSON.stringify({ version: 0, state }));
+    save("aeri_user_profile", { petAvatar: "puppy", birthday: "05-12" });
+    save("aeri_chat_store", { messages: Array.from({ length: 8 }, () => ({ role: "user", content: "私聊内容" })) });
+    save("aeri_memory_palace", { memories: ["1", "2"].map((id) => ({
+      id, content: "记忆内容", category: "profile", importance: 3, source: "manual",
+      createdAt: 1, updatedAt: 1, lastAccessedAt: 1, accessCount: 0,
+    })) });
+    localStorage.setItem("aeri_decor_v1", JSON.stringify({ ...freshDecor(), owned: ["books"] }));
+    for (const [pet, points] of Object.entries({ puppy: 78, cat: 24, bunny: 12, panda: 18, chick: 8 })) {
+      const key = "aeri_growth_v1_" + pet;
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), points }));
+    }
+    const backup = JSON.parse(exportBackup(localStorage));
+    backup.exportedAt = "2026-12-30T10:30:00.000Z";
+    const data = backup.data;
+    data.aeri_user_profile.state.petAvatar = "cat";
+    data.aeri_growth_v1_puppy.points += 12;
+    data.aeri_growth_v1_cat.points += 6;
+    data.aeri_growth_v1_bunny.wish.counts = [1, 0, 0];
+    data.aeri_chat_store.state.messages.length = 5;
+    data.aeri_decor_v1.owned.push("frame", "tea");
+    data.aeri_connection.state.provider = "local";
+    data.aeri_connection.state.config.baseUrl = "https://other.example/v1";
+    return backup;
+  });
+  const picker = p.getByLabel("选择备份文件");
+  const load = (backup) => picker.setInputFiles({
+    name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await load(incoming);
+  const card = p.getByRole("status").filter({ hasText: "备份预览" });
+  await card.getByText("5 只宠物档案 · 2 条记忆 · 3 件家具").waitFor();
+  const grid = card.getByLabel("本机与备份对比");
+  assert.deepEqual(await grid.locator("dd").allTextContents(), [
+    "小边牧 → 小橘猫", "140 → 158", "13/15 → 11/15", "2 → 2", "8 → 5", "1 → 3",
+  ]);
+  assert.deepEqual(await grid.locator("dt span").allTextContents(), ["+18", "-2", "不变", "-3", "+2"]);
+  assert.doesNotMatch(await card.textContent(), /private-test-key|私聊内容|记忆内容|\.example/);
+  await card.getByText("AI 连接：云端 → 本地").waitFor();
+  await card.getByText(/本机 API 密钥将保留，备份中的不同云端地址不会覆盖当前接口/).waitFor();
+  await card.getByText(/此备份的「纪念物、聊天记录」少于当前本机/).waitFor();
+  const save = card.getByRole("button", { name: "先备份当前存档" });
+  assert.ok(await save.isEnabled());
+  const rows = card.locator("details > div");
+  assert.equal(await rows.first().isVisible(), false);
+  await card.locator("summary").filter({ hasText: /五宠明细对比.*3 只变化/ }).click();
+  assert.equal(await rows.count(), 5);
+  assert.ok(await rows.last().isVisible());
+  assert.match(await rows.nth(2).innerText(), /纪念物 3\/3 → 1\/3/);
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+    if (night) await p.getByRole("switch", { name: "深色模式" }).click();
+    await p.locator(`html[data-night=${night}]`).waitFor();
+    const layout = await card.evaluate(async (el) => {
+      await document.fonts.ready;
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      const main = el.closest("main");
+      return {
+        columns: getComputedStyle(el.querySelector("dl")).gridTemplateColumns.split(" ").length,
+        overflow: [main, el, ...el.querySelectorAll("*")].filter((node) =>
+          node.clientWidth && node.scrollWidth > node.clientWidth + 1).map((node) => node.tagName),
+        wrapped: [...el.querySelectorAll("details > div span")].some((node) =>
+          node.clientHeight > parseFloat(getComputedStyle(node).lineHeight) + 1),
+      };
+    });
+    assert.deepEqual(layout, { columns: night ? 2 : 3, overflow: [], wrapped: false });
+    if (process.env.AERI_P21C_SHOTS === "1") await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p21c-backup-diff-night-390.png" : "tmp/p21c-backup-diff-day.png",
+    });
+  }
+  const download = p.waitForEvent("download");
+  await save.click();
+  const current = JSON.parse(readFileSync(await (await download).path()));
+  assert.equal(current.appVersion, "2.8.0");
+  assert.equal(current.data.aeri_user_profile.state.birthday, "05-12");
+  assert.equal(current.data.aeri_growth_v1_puppy.points, 78);
+  assert.equal(current.data.aeri_chat_store.state.messages.length, 8);
+  assert.equal(current.data.aeri_connection.state.config.apiKey, "");
+  assert.equal(await target.inputValue(), "2.0.0");
+  await card.getByRole("button", { name: "取消" }).click();
+  await load(current);
+  await card.getByText("五宠进度一致").waitFor();
+  await card.getByText("本机 API 密钥安全保留").waitFor();
+  assert.equal(await save.count(), 0);
+});
+
 test("turning off proactive companionship cancels a pending invitation, while manual focus still works", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#paw");
