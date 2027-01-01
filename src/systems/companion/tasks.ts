@@ -1,0 +1,86 @@
+import type { Pet } from "../animation/animations";
+import { localDay } from "./wishes.ts";
+
+export const MAX_DAILY_TASKS = 3;
+export const MAX_TASK_LEN = 40;
+export const TASKS_STORAGE_KEY = "aeri_desk_tasks_v1";
+
+export type DeskTask = { id: string; text: string; done: boolean };
+export type DeskTaskBoard = { day: number; items: DeskTask[] };
+
+export function sanitizeTaskText(raw: string): string {
+  const clean = raw
+    .replace(/[\r\n\u0085\u2028\u2029]+/g, " ")
+    .replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\u200b\u206a-\u206f\ufeff]/gu, "")
+    .trim();
+  return Array.from(clean).slice(0, MAX_TASK_LEN).join("").trimEnd();
+}
+
+export function emptyTaskBoard(now: number): DeskTaskBoard {
+  return { day: localDay(now), items: [] };
+}
+
+export function readTaskBoard(raw: string | null, now: number): DeskTaskBoard {
+  const board = emptyTaskBoard(now);
+  if (!raw) return board;
+  try {
+    const data = JSON.parse(raw);
+    if (data?.day !== board.day || !Array.isArray(data.items) || data.items.length > MAX_DAILY_TASKS)
+      return board;
+    const items: DeskTask[] = [];
+    for (const item of data.items) {
+      if (
+        typeof item?.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(item.id) ||
+        items.some((task) => task.id === item.id) ||
+        typeof item.text !== "string" || !item.text || sanitizeTaskText(item.text) !== item.text ||
+        typeof item.done !== "boolean"
+      ) return board;
+      items.push({ id: item.id, text: item.text, done: item.done });
+    }
+    return { day: board.day, items };
+  } catch {
+    return board;
+  }
+}
+
+export function addTask(board: DeskTaskBoard, rawText: string, now: number): DeskTaskBoard {
+  const text = sanitizeTaskText(rawText);
+  if (!text || board.items.length >= MAX_DAILY_TASKS) return board;
+  // Even a fixed clock or multiple entries in one millisecond must yield distinct keys.
+  let suffix = 0;
+  const prefix = now.toString(36) + "-";
+  while (board.items.some((item) => item.id === prefix + suffix)) suffix++;
+  const task = { id: prefix + suffix, text, done: false };
+  return { ...board, items: [...board.items, task] };
+}
+
+export function toggleTask(board: DeskTaskBoard, id: string) {
+  const task = board.items.find((item) => item.id === id);
+  const items = task
+    ? board.items.map((item) => item === task ? { ...item, done: !item.done } : item)
+    : board.items;
+  return {
+    board: task ? { ...board, items } : board,
+    completedNow: task?.done === false,
+    allDone: items.length > 0 && items.every((item) => item.done),
+  };
+}
+
+export function removeTask(board: DeskTaskBoard, id: string): DeskTaskBoard {
+  const items = board.items.filter((item) => item.id !== id);
+  return items.length === board.items.length ? board : { ...board, items };
+}
+
+const cheers: Record<Pet | "custom", [string, string, string]> = {
+  puppy: ["汪！这一勾，我用尾巴画给你看！", "又一件！尾巴摇得停不下来啦。", "汪！全做完啦，出门遛一圈？"],
+  cat: ["喵，做得不错。爪印盖这里。", "又划掉一件，赏你摸摸下巴。", "全勾好啦，窗台给你留了半边。"],
+  bunny: ["耳朵竖起来啦，你做到了！", "又往前蹦了一小步，真好呀。", "都完成啦，送你一捧蒲公英。"],
+  panda: ["啃下一节啦，慢慢来就好。", "又一节！这口竹笋格外甜。", "都搞定啦，竹枕分你靠一靠。"],
+  chick: ["啾！为你扑扑小翅膀！", "又一件，啾啾！给你两声喝彩。", "全做完啦，啾！送你一颗小太阳。"],
+  custom: ["你做到了，真好。", "又完成一件，替你开心。", "都完成了，安心歇一会儿吧。"],
+};
+
+export function taskCheer(pet: Pet | undefined, doneCount: number, totalCount: number): string {
+  const lines = cheers[pet ?? "custom"];
+  return lines[doneCount > 0 && doneCount === totalCount ? 2 : doneCount > 1 ? 1 : 0];
+}

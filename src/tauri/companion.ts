@@ -79,6 +79,20 @@ export async function requestInteraction(gesture: Gesture, target?: Target) {
   else browser?.postMessage(touch);
 }
 
+// A checkmark is a preview, never a pat or a growth event. Automatic clips
+// yield to sleep, drags and other actions in the animation controller.
+function cheerTask() {
+  if (!usePresenceStore.getState().focus && companion(useProfileStore.getState().petAvatar))
+    usePetStore.getState().playAnimation("happy", true);
+}
+
+export function requestTaskCheer() {
+  const command = { avatar: useProfileStore.getState().petAvatar, taskCheer: true };
+  if (role === "main" || (!desktop && standalone())) return cheerTask();
+  if (desktop) void emitTo("main", "pet-touch", command).catch(console.error);
+  else browser?.postMessage(command);
+}
+
 export async function requestHealth(health: Health | number) {
   const command = { avatar: useProfileStore.getState().petAvatar, health };
   if (role === "main") return useWaterStore.getState().record(health);
@@ -159,6 +173,7 @@ export function syncCompanion() {
       if (value === "sync") return publish();
       if (!value || typeof value !== "object" || !("avatar" in value)) return;
       if (value.avatar !== useProfileStore.getState().petAvatar) return;
+      if ("taskCheer" in value && value.taskCheer === true) return cheerTask();
       if ("preview" in value && typeof value.preview === "boolean") return ambient?.audition(value.preview);
       if ("health" in value) {
         const action = value.health;

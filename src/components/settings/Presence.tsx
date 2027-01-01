@@ -15,6 +15,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { requestFocus } from "../../tauri/companion";
 import { Hourglass, FocusTime } from "../pet/FocusTime";
 import { Group, Toggle } from "./Controls";
+import DeskTasks from "./DeskTasks";
 import s from "./Presence.module.css";
 
 export default function Presence() {
@@ -117,6 +118,7 @@ export default function Presence() {
         </div>
       </div>
       {error && <p role="alert">暂时联系不上桌宠，请重试。</p>}
+      <DeskTasks pet={pet} />
     </Group>
   );
 }

@@ -10,6 +10,7 @@ import { pets } from "../../src/systems/animation/animations.ts";
 import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
 import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
+import { TASKS_STORAGE_KEY, taskCheer } from "../../src/systems/companion/tasks.ts";
 
 let server, browser, origin;
 before(async () => {
@@ -1761,6 +1762,151 @@ test("ambient invalid local preferences fall back safely and the first shortcut 
   assert.match(await shortcut.innerText(), /跟随季节/);
   await checkAmbientLayout(shortcut);
   await beds(p, 1);
+});
+
+const deskTasks = (page) => page.getByRole("region", { name: "今日三件小事" });
+
+async function addDeskTask(page, text) {
+  const desk = deskTasks(page);
+  await desk.getByPlaceholder("写下今天最想完成的一件小事…").fill(text);
+  await desk.getByRole("button", { name: "添加", exact: true }).click();
+}
+
+test("desk tasks persist, limit entries, cheer only when checked and fit the night layout", async (t) => {
+  const { p, initial } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const desk = deskTasks(p);
+  const boxes = desk.getByRole("checkbox");
+  const cheer = desk.getByRole("status");
+  const badge = desk.getByText("今日小事全部完成");
+  const tasks = ["给窗台的薄荷浇水", "读完昨晚那一章", "带小边牧去河边散步"];
+  for (const text of tasks) await addDeskTask(p, text);
+  await desk.getByText("今日三件小事已记满，专注先做完手头这一件吧").waitFor();
+  assert.equal(await desk.getByRole("textbox").count(), 0);
+  assert.equal(await desk.getByRole("button", { name: "添加" }).count(), 0);
+  await p.reload();
+  await desk.waitFor();
+  assert.deepEqual(await desk.locator("label").allTextContents(), tasks);
+  await observeAmbient(p);
+  const tones = () => p.evaluate(() => window.chimes);
+  await boxes.first().press("Space");
+  await p.locator("canvas[data-action=happy]").waitFor();
+  assert.equal(await cheer.innerText(), taskCheer("puppy", 1, 3));
+  assert.deepEqual(await tones(), [523, 659, 784]);
+  // Wait past the sound throttle so it cannot hide an erroneous second chime.
+  await p.locator("canvas[data-action=idle]").waitFor();
+  await boxes.first().uncheck();
+  assert.equal(await cheer.innerText(), "");
+  assert.deepEqual(await tones(), [523, 659, 784]);
+  await boxes.first().check();
+  assert.equal((await tones()).length, 6);
+  await boxes.nth(1).check();
+  await desk.getByText("2 / 3").waitFor();
+  assert.equal(await badge.count(), 0);
+  assert.equal(await cheer.innerText(), taskCheer("puppy", 2, 3));
+  assert.match(await cheer.locator("img").getAttribute("src"), /puppy\.png/);
+
+  async function layout(file) {
+    await p.getByRole("heading", { name: "陪伴时光" }).evaluate((el) => {
+      el.scrollIntoView({ block: "start" });
+      el.closest("main").scrollBy(0, -20);
+    });
+    assert.ok(await desk.evaluate((el) => [el, ...el.querySelectorAll("*"), el.closest("main")].every(
+      (node) => !node.clientWidth || node.scrollWidth <= node.clientWidth + 1)));
+    if (process.env.AERI_P11B_SHOTS) await p.screenshot({ animations: "disabled", path: "tmp/" + file });
+  }
+  await layout("p11b-tasks-day.png");
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#shirt");
+  await other.getByTitle("切换到夜晚").click();
+  await p.locator("html[data-night=true]").waitFor();
+  await other.goto(origin + "/#paw");
+  const mirror = deskTasks(other);
+  await mirror.getByText("2 / 3").waitFor();
+  await p.bringToFront();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await boxes.last().check();
+  await badge.waitFor();
+  assert.equal(await cheer.innerText(), taskCheer("puppy", 3, 3));
+  await mirror.getByText("3 / 3").waitFor();
+  assert.equal(await mirror.getByRole("status").innerText(), "");
+  await layout("p11b-tasks-night-390.png");
+  assert.equal(await p.evaluate(() => localStorage.aeri_growth_v1_puppy), initial.aeri_growth_v1_puppy);
+  await mirror.getByRole("button", { name: "删除任务" }).last().click();
+  await desk.getByRole("textbox").waitFor();
+  assert.equal(await badge.count(), 0);
+  assert.equal(await cheer.innerText(), "");
+  for (const char of ["书", "W"]) {
+    await addDeskTask(p, char.repeat(40));
+    assert.ok(await boxes.last().evaluate((el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth));
+    await desk.getByRole("button", { name: "删除任务" }).last().click();
+  }
+});
+
+test("desk tasks clear the list, draft and cheer at local midnight", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
+  await p.goto(origin + "/#paw");
+  const desk = deskTasks(p);
+  await addDeskTask(p, "看书");
+  await desk.getByRole("checkbox").check();
+  assert.equal(await desk.getByText("今日小事全部完成").count(), 0);
+  await desk.getByRole("textbox").fill("昨天的草稿");
+  await p.clock.fastForward(61000);
+  await desk.getByText("0 / 3").waitFor();
+  assert.equal(await desk.getByRole("checkbox").count(), 0);
+  assert.equal(await desk.getByRole("textbox").inputValue(), "");
+  assert.equal(await desk.getByRole("status").innerText(), "");
+  assert.equal(await p.evaluate((key) => localStorage.getItem(key), TASKS_STORAGE_KEY), null);
+  await addDeskTask(p, "写信");
+  assert.deepEqual(await desk.locator("label").allTextContents(), ["写信"]);
+});
+
+test("desk tasks follow the active pet and leave a dragged companion alone", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const desk = deskTasks(p);
+  await addDeskTask(p, "给家里打个电话");
+  const box = desk.getByRole("checkbox");
+  for (const pet of pets) {
+    await p.getByRole("button", { name: "切换到" + species[pet], exact: true }).click();
+    await box.check();
+    assert.equal(await desk.getByRole("status").innerText(), taskCheer(pet, 1, 1));
+    await p.locator(`canvas[data-pet=${pet}][data-action=happy]`).waitFor();
+    await box.uncheck();
+  }
+  // Native dragging is not available in a browser, so enter its real controller state.
+  await p.evaluate(async () => {
+    const { usePetStore } = await import("/src/stores/usePetStore.ts");
+    usePetStore.getState().changeState("DRAGGED");
+  });
+  await box.check();
+  assert.ok(await p.getByText("移动中", { exact: true }).isVisible());
+  assert.equal(await desk.getByRole("status").innerText(), taskCheer("chick", 1, 1));
+});
+
+test("desk tasks send a happy clip to the desktop without interrupting focus or sleep", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const { main } = await desktopPet(p);
+  const desk = deskTasks(p);
+  for (const text of ["折纸", "读诗", "散步"]) await addDeskTask(p, text);
+  const boxes = desk.getByRole("checkbox");
+  await observeAmbient(p);
+  await boxes.first().check();
+  await main.locator("canvas[data-action=happy]").waitFor();
+  await main.locator("canvas[data-action=idle]").waitFor();
+  await p.getByRole("button", { name: "开始陪伴" }).click();
+  await p.getByRole("timer").waitFor();
+  await boxes.nth(1).check();
+  await main.getByRole("timer").waitFor();
+  await p.getByRole("button", { name: "结束专注" }).click();
+  await p.getByRole("button", { name: "哄睡", exact: true }).click();
+  await p.locator("canvas[data-action=sleep]").waitFor();
+  await boxes.last().check();
+  await desk.getByText("今日小事全部完成").waitFor();
+  assert.ok(await main.locator("canvas[data-action=sleep]").isVisible());
+  assert.deepEqual(await p.evaluate(() => window.chimes), [523, 659, 784]);
 });
 
 test("daily fortune draws once, survives reload and changes only the speaker on the night page", async (t) => {
