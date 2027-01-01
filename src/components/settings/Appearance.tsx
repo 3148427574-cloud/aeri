@@ -29,12 +29,12 @@ export function ResetAppearance() {
     };
   }, [undo]);
   function reset() {
-    const { size, opacity, accent, night, indoors, dayLamp, nightLamp, update } = useSettingsStore.getState();
+    const { size, opacity, accent, night, autoDayNight, indoors, dayLamp, nightLamp, update } = useSettingsStore.getState();
     const { petAvatar, updateProfile } = useProfileStore.getState();
     update(appearance);
     updateProfile({ petAvatar: "puppy" });
     setUndo(() => () => {
-      update({ size, opacity, accent, night, indoors, dayLamp, nightLamp });
+      update({ size, opacity, accent, night, autoDayNight, indoors, dayLamp, nightLamp });
       updateProfile({ petAvatar });
     });
   }

@@ -15,6 +15,27 @@ import {
   summary,
 } from "../../src/systems/release/backup.ts";
 import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
+import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/daylight.ts";
+
+test("local night starts at 19:00 and ends at 06:00", () => {
+  for (const [hour, minute, expected] of [
+    [5, 59, true], [6, 0, false], [12, 0, false], [18, 59, false], [19, 0, true], [23, 59, true],
+  ]) {
+    assert.equal(isNightHour(new Date(2026, 11, 31, hour, minute)), expected, `${hour}:${minute}`);
+  }
+});
+
+test("next local flip handles midnight, exact boundaries and the one-second minimum", () => {
+  const delay = (...time) => nextDaylightFlipMs(new Date(2026, 11, 31, ...time));
+  const hour = 3600000;
+  assert.equal(delay(5, 59, 58, 750), 1250);
+  assert.equal(delay(5, 59, 59, 999), 1000);
+  assert.equal(delay(6), 13 * hour);
+  assert.equal(delay(18, 59), 60000);
+  assert.equal(delay(18, 59, 59, 500), 1000);
+  assert.equal(delay(19), 11 * hour);
+  assert.equal(delay(23, 59, 59, 250), 6 * hour + 750);
+});
 
 function disk() {
   const entries = new Map();
@@ -91,22 +112,39 @@ test("complete archive covers the five journals, focus, furniture and both memor
   assert.deepEqual(summary(b), { pets: 5, memories: 2, furniture: 1 });
   assert.equal(b.data.aeri_decor_v1.season, "winter");
 });
-for (const version of ["2.0.0", "2.1.0", "2.2.0"]) {
+for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
   test(`v1 backup from Aeri ${version} restores and re-exports with the installed version`, () => {
     const original = fixture();
-    original.save("aeri_preferences", { night: true, petVisible: false });
-    const source = parseBackup(exportBackup(original, "", version === "2.2.0" ? "current" : version));
+    const current = version === "2.3.0";
+    original.save("aeri_preferences", { night: true, autoDayNight: true, petVisible: false });
+    const source = parseBackup(exportBackup(original, "", current ? "current" : version));
     assert.equal(source.appVersion, version);
+    assert.equal("autoDayNight" in source.data.aeri_preferences.state, current);
+    assert.equal(original.state("aeri_preferences").autoDayNight, true);
     assert.deepEqual(summary(source), { pets: 5, memories: 2, furniture: 1 });
     const db = disk();
-    restoreBackup(db, source, undefined, { aeri_preferences: { petVisible: true } });
+    db.save("aeri_preferences", { autoDayNight: true });
+    restoreBackup(db, source, undefined, { aeri_preferences: { petVisible: true, autoDayNight: false } });
     assert.equal(db.state("aeri_preferences").petVisible, version === "2.0.0");
+    assert.equal(db.state("aeri_preferences").autoDayNight, current);
     assert.equal(db.state("aeri_preferences").night, true);
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.2.0");
+    assert.equal(upgraded.appVersion, "2.3.0");
+    assert.equal(upgraded.data.aeri_preferences.state.autoDayNight, current);
     assert.deepEqual(summary(upgraded), { pets: 5, memories: 2, furniture: 1 });
   });
 }
+test("non-boolean autoDayNight never reaches storage or a compatibility export", () => {
+  for (const value of ["true", 1, 0, null, [], {}]) {
+    const b = parseBackup(exportBackup(fixture()));
+    b.data.aeri_preferences.state.autoDayNight = value;
+    const db = disk();
+    assert.throws(() => restoreBackup(db, b), /无效/);
+    assert.equal(db.entries.size, 0);
+    db.save("aeri_preferences", { autoDayNight: value });
+    assert.throws(() => exportBackup(db, "", "2.2.0"), /无效/);
+  }
+});
 test("malformed, oversized UTF-8, wrong version and unknown keys never reach storage", () => {
   const json = exportBackup(fixture());
   assert.throws(() => parseBackup("{"));
@@ -166,14 +204,17 @@ test("quota failure rolls back every affected slot including removals", () => {
   assert.deepEqual(target.entries, before);
 });
 test("strict SemVer precedence and consistent application versions", () => {
-  for (const tag of ["2.2.1", "v2.3.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
-  for (const tag of ["2.1.1", "v2.2.0", "2.2.0-beta.1", "2.2.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
+  assert.equal(appVersion, "2.3.0");
+  for (const tag of ["2.3.1", "v2.4.0", "2.10.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
+  for (const tag of ["2.2.1", "v2.3.0", "2.3.0-beta.1", "2.3.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
     assert.ok(!newer(tag));
   for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"])
     assert.equal(JSON.parse(readFileSync(file)).version, appVersion);
   assert.equal(readFileSync("src-tauri/Cargo.toml", "utf8").match(/^version = "([^"]+)"/m)[1], appVersion);
   assert.equal(JSON.parse(readFileSync("package-lock.json")).packages[""].version, appVersion);
   assert.equal(readFileSync("src-tauri/Cargo.lock", "utf8").match(/name = "aeri"\nversion = "([^"]+)"/)[1], appVersion);
+  assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.3")'));
+  assert.ok(readFileSync("docs/RELEASE.md", "utf8").startsWith("# Aeri " + appVersion + " "));
 });
 test("release URLs require the exact HTTPS repo and a validated tag", () => {
   const repo = "https://github.com/3148427574-cloud/aeri/releases";

@@ -78,8 +78,8 @@ function disk(birthday) {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0", "2.2.0"]) {
-  const target = version === "2.2.0" ? "current" : version;
+for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
+  const target = version === "2.3.0" ? "current" : version;
   test(version + " round trip projects only supported fields and importing old data clears birthday", () => {
     const source = disk("02-29"), dest = disk("12-31");
     const backup = parseBackup(exportBackup(source, "", target));

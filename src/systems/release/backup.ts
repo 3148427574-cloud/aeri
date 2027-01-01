@@ -10,7 +10,7 @@ import { checkCloud, isLoopbackUrl, publicConnection, type Connection } from "..
 import { appVersion } from "./version.ts";
 
 export const maxBytes = 10 * 1024 * 1024;
-const legacyVersions = ["2.0.0", "2.1.0"] as const;
+const legacyVersions = ["2.0.0", "2.1.0", "2.2.0"] as const;
 export const backupVersions = [...legacyVersions, appVersion];
 export type BackupTarget = "current" | (typeof legacyVersions)[number];
 type Data = Record<string, unknown>;
@@ -100,6 +100,7 @@ const schemas: Record<string, Schema> = {
     size: range(50, 150),
     opacity: range(20, 100),
     night: bool,
+    autoDayNight: bool,
     indoors: bool,
     dayLamp: bool,
     nightLamp: bool,
@@ -285,13 +286,16 @@ function legacyBackup(backup: Backup, target: Exclude<BackupTarget, "current">) 
   backup.appVersion = target;
   const profile = data.aeri_user_profile as { state: Data } | undefined;
   if (profile) delete profile.state.birthday;
+  const prefs = (data.aeri_preferences as { state: Data } | undefined)?.state;
+  if (prefs) delete prefs.autoDayNight;
   const audio = (data.aeri_audio_settings as { state: Data }).state;
-  for (const field of Object.keys(ambientDefaults)) delete audio[field];
+  if (target !== "2.2.0") {
+    for (const field of Object.keys(ambientDefaults)) delete audio[field];
+  }
   if (target === "2.0.0") {
     delete audio.sfxEnabled;
     delete audio.sfxVolume;
     delete data[waterKey];
-    const prefs = (data.aeri_preferences as { state: Data } | undefined)?.state;
     if (prefs) {
       delete prefs.petVisible;
       if (object(prefs.water)) {

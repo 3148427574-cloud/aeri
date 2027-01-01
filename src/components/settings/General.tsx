@@ -20,7 +20,7 @@ import { Group, Row, Toggle } from "./Controls";
 import s from "./Studio.module.css";
 
 export default function General() {
-  const { onTop, night, update } = useSettingsStore();
+  const { onTop, night, autoDayNight, update } = useSettingsStore();
   const [startup, setStartup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +53,12 @@ export default function General() {
           hint="同步切换预览场景、设置、聊天和回复气泡"
           value={night}
           change={(night) => update({ night })}
+        />
+        <Toggle
+          title="按时间自动切换昼夜"
+          hint="每天 19:00 自动进入夜色小屋，06:00 回到白天；手动切换后会暂停自动"
+          value={autoDayNight}
+          change={(autoDayNight) => update({ autoDayNight })}
         />
       </Group>
       <Archive />
@@ -89,6 +95,12 @@ export default function General() {
     </>
   );
 }
+
+const legacyHints = {
+  "2.0.0": "不含自动昼夜、主人生日、环境音、交互音效、饰品、健康记录及桌宠显示偏好",
+  "2.1.0": "不含自动昼夜、主人生日与环境轻音设置",
+  "2.2.0": "不含自动昼夜与主人生日",
+};
 
 function Archive() {
   const picker = useRef<HTMLInputElement>(null);
@@ -155,11 +167,11 @@ function Archive() {
 
   return (
     <Group title="数据与备份">
-      <Row title="导出版本" hint={target === "2.0.0" ? "不含环境音、交互音效、饰品、健康记录及桌宠显示偏好"
-        : target === "2.1.0" ? "不含环境轻音设置" : undefined}>
+      <Row title="导出版本" hint={target === "current" ? undefined : legacyHints[target]}>
         <select aria-label="导出版本" value={target} disabled={busy}
           onChange={(e) => setTarget(e.target.value as BackupTarget)}>
           <option value="current">当前版本 {appVersion}</option>
+          <option value="2.2.0">兼容 2.2.0</option>
           <option value="2.1.0">兼容 2.1.0</option>
           <option value="2.0.0">兼容 2.0.0</option>
         </select>

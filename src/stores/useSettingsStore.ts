@@ -1,4 +1,5 @@
 import { waterDefaults, waterPreferences } from "../systems/water/journal.ts";
+import { isNightHour } from "../systems/release/daylight.ts";
 import type { Pet } from "../systems/animation/animations";
 import type { Layout } from "../systems/companion/room";
 import { create } from "zustand";
@@ -25,6 +26,7 @@ export const appearance = {
   size: 100,
   opacity: 100,
   night: false,
+  autoDayNight: false,
   indoors: false,
   dayLamp: false,
   nightLamp: true,
@@ -61,11 +63,23 @@ export const useSettingsStore = create<
     update: (changes: Partial<Preferences>) => void;
   }
 >()(
-  persist((set) => ({ ...defaults, update: (changes) => set(changes) }), {
+  persist((set) => ({
+    ...defaults,
+    update(changes) {
+      if (changes.autoDayNight === true) set({ ...changes, night: isNightHour(new Date()) });
+      else if (changes.night !== undefined) set({ ...changes, autoDayNight: false });
+      else set(changes);
+    },
+  }), {
     name: "aeri_preferences",
     merge: (saved, current) => {
       const values = saved as Partial<Preferences> | undefined;
-      return { ...current, ...values, water: waterPreferences(values?.water) };
+      return {
+        ...current,
+        ...values,
+        autoDayNight: values?.autoDayNight === true,
+        water: waterPreferences(values?.water),
+      };
     },
   }),
 );

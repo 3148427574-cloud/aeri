@@ -948,35 +948,84 @@ test("focus break fits the desktop and only explicit stretch or drink earns cred
   assert.deepEqual(await counts(), [1, 1]);
 });
 
-test("General shows v2.2.0 and previews and restores all three v1 exports", async (t) => {
-  const { p } = await studio(t);
+test("General follows local daylight across both boundaries, reload and manual overrides", async (t) => {
+  const { p, room } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 30, 18, 59) });
   await p.goto(origin + "/#gear");
-  await p.getByText("Aeri v2.2.0").waitFor();
-  await p.getByText(/兼容 2\.0\.0 \/ 2\.1\.0 \/ 2\.2\.0/).waitFor();
-  const help = p.getByText(/抛玩具.*轻音/);
+  await p.reload();
+  const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const night = p.getByRole("switch", { name: "深色模式" });
-  for (const width of [940, 390]) {
-    await p.setViewportSize({ width, height: width === 390 ? 1190 : 1330 });
-    if (width === 390) await night.click();
+  assert.equal(await auto.isChecked(), false);
+  await night.click();
+  await auto.click();
+  async function check(dark) {
+    await p.locator(`html[data-night="${dark}"]`).waitFor();
+    assert.equal(await night.isChecked(), dark);
+    assert.equal(await auto.isChecked(), true);
+    await p.setViewportSize(dark ? { width: 390, height: 1290 } : { width: 940, height: 1410 });
+    const help = p.getByText(/抛玩具.*轻音/);
     assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.ok(await help.evaluate(el => {
       const range = document.createRange();
       range.selectNodeContents(el.lastChild);
       return range.getClientRects().length === 1;
     }));
-    if (process.env.AERI_P8A_SHOTS) await p.screenshot({
-      animations: "disabled", path: width === 940 ? "tmp/p8a-general-v22.png" : "tmp/p8a-general-v22-night-390.png",
+    if (process.env.AERI_P10A_SHOTS) await p.screenshot({
+      animations: "disabled",
+      path: dark ? "tmp/p10a-general-v23-night-390.png" : "tmp/p10a-general-v23-day.png",
     });
   }
-  await p.setViewportSize({ width: 1030, height: 760 });
+  await check(false);
+  await p.clock.fastForward(61000);
+  await check(true);
+  await p.goto(origin + "/#shirt");
+  await p.locator('[data-indoors="true"][data-night="true"]').waitFor();
+  assert.equal(await room.getAttribute("data-lit"), "true");
+  await p.clock.fastForward(11 * 3600000);
+  await p.locator('[data-indoors="true"][data-night="false"]').waitFor();
+  assert.equal(await room.getAttribute("data-lit"), "false");
+  await p.goto(origin + "/#gear");
+  await p.clock.setSystemTime(new Date(2026, 11, 31, 22));
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await p.locator("html[data-night=true]").waitFor();
+  await night.click();
+  assert.equal(await auto.isChecked(), false);
+  await p.reload();
+  assert.equal(await auto.isChecked(), false);
+  assert.equal(await night.isChecked(), false);
+  await auto.click();
+  assert.equal(await night.isChecked(), true);
+  await p.clock.setSystemTime(new Date(2027, 0, 1, 12));
+  await p.reload();
+  await p.locator("html[data-night=false]").waitFor();
+  assert.equal(await auto.isChecked(), true);
+  await p.goto(origin + "/#shirt");
+  await p.getByTitle("切换到夜晚").click();
+  await p.goto(origin + "/#gear");
+  assert.equal(await auto.isChecked(), false);
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  assert.equal(await night.isChecked(), true);
+});
+
+test("General shows v2.3.0 and previews and restores all four v1 exports", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.setFixedTime(new Date(2026, 11, 31, 21));
+  await p.goto(origin + "/#gear");
+  await p.getByText("Aeri v2.3.0").waitFor();
+  await p.getByText("兼容 2.0.0 / 2.1.0 / 2.2.0 / 2.3.0 · JSON ≤ 10 MB", { exact: true }).waitFor();
+  assert.equal(await p.getByLabel("导出版本").locator("option:checked").textContent(), "当前版本 2.3.0");
+  const night = p.getByRole("switch", { name: "深色模式" });
+  const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const picker = p.getByLabel("选择备份文件");
-  for (const version of ["2.0.0", "2.1.0", "2.2.0"]) {
-    const current = version === "2.2.0";
+  for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0"]) {
+    const current = version === "2.3.0";
+    await auto.click();
     await p.getByLabel("导出版本").selectOption(current ? "current" : version);
     const download = p.waitForEvent("download");
     await p.getByRole("button", { name: current ? "导出全部存档" : "导出兼容存档" }).click();
     const buffer = readFileSync(await (await download).path());
     assert.equal(JSON.parse(buffer).appVersion, version);
+    assert.equal(JSON.parse(buffer).data.aeri_preferences.state.autoDayNight, current ? true : undefined);
     await night.click();
     await picker.setInputFiles({ name: "backup.json", mimeType: "application/json", buffer });
     await p.getByText("备份预览 · v" + version).waitFor();
@@ -986,6 +1035,7 @@ test("General shows v2.2.0 and previews and restores all three v1 exports", asyn
     await p.getByRole("button", { name: "确认替换" }).click();
     await p.getByText(/存档已恢复/).waitFor();
     assert.equal(await night.isChecked(), true);
+    assert.equal(await auto.isChecked(), current);
   }
 });
 

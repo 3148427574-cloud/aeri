@@ -11,6 +11,7 @@ import { companion, restoredMood } from "../systems/companion/growth";
 import { growthOf, syncGrowth } from "../stores/useGrowthStore";
 import { listenPetSwitch, usePetStore } from "../stores/usePetStore";
 import { waterKey } from "../systems/water/journal";
+import { isNightHour, nextDaylightFlipMs } from "../systems/release/daylight";
 import { syncWater, useWaterStore } from "../stores/useWaterStore";
 import { useConnectionStore, useSettingsStore } from "../stores/useSettingsStore";
 import { syncCompanion, tickAmbient } from "./companion";
@@ -81,6 +82,29 @@ export function refreshArchive() {
   if (desktop && role === "main") void setOnTop(useSettingsStore.getState().onTop).catch(console.error);
 }
 
+function syncDaylight() {
+  let timer: number | undefined;
+  function sync() {
+    clearTimeout(timer);
+    const { autoDayNight, night, update } = useSettingsStore.getState();
+    if (!autoDayNight) return;
+    const now = new Date();
+    // A changed theme re-enters sync through the subscription below.
+    if (night !== isNightHour(now)) return update({ autoDayNight: true });
+    timer = window.setTimeout(sync, nextDaylightFlipMs(now));
+  }
+  const unsubscribe = useSettingsStore.subscribe((settings, prev) => {
+    if (settings.autoDayNight !== prev.autoDayNight || settings.night !== prev.night) sync();
+  });
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+    document.removeEventListener("visibilitychange", sync);
+  };
+}
+
 export function syncWindows() {
   const rehydrate = (e: StorageEvent) => {
     // Storage events arrive after the writer's synchronous batch. Consume the
@@ -123,8 +147,10 @@ export function syncWindows() {
         : undefined;
   const listeners: Promise<() => void>[] = [];
   let timer: number | undefined;
+  let stopDaylight: (() => void) | undefined;
   // Use elapsed time, independent of animation frame rate and background throttling.
   if (role === "main" || (!desktop && role === "settings")) {
+    stopDaylight = syncDaylight();
     syncWater(waterKey, true);
     let last = performance.now();
     timer = window.setInterval(() => {
@@ -176,6 +202,7 @@ export function syncWindows() {
     stopTray?.();
     stopFocus?.();
     stopCompanion?.();
+    stopDaylight?.();
     stopSwitch();
     stopReply();
     clearInterval(timer);
