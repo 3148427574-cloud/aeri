@@ -1,7 +1,6 @@
 import { useWaterStore } from "./useWaterStore";
 import { create } from "zustand";
-import { freshDecor, validDecor, earned, type Decor } from "../systems/companion/decor";
-import { pets } from "../systems/animation/animations";
+import { freshDecor, validDecor, familyEarnings, type Decor } from "../systems/companion/decor";
 import { useGrowthStore } from "./useGrowthStore";
 import { usePresenceStore } from "./usePresenceStore";
 
@@ -52,13 +51,13 @@ export function editDecor(change: (before: Decor) => Decor) {
   }
 }
 
-export function useEarnings() {
-  const growth = useGrowthStore();
+export function useFamilyJournals() {
+  const growths = useGrowthStore();
   const diaries = usePresenceStore((s) => s.diaries);
-  const healthStars = useWaterStore((s) => s.journal.bonus);
-  return pets.reduce(
-    (sum, pet) =>
-      sum + (growth[pet].error || diaries[pet].error ? 0 : earned(growth[pet].data, diaries[pet].data)),
-    healthStars,
-  );
+  const waterBonus = useWaterStore((s) => s.journal.bonus);
+  return { growths, diaries, waterBonus };
+}
+
+export function useEarnings() {
+  return familyEarnings(useFamilyJournals());
 }

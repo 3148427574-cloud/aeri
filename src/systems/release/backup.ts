@@ -1,6 +1,7 @@
 import { ambientDefaults, isAmbientMode, isAmbientVolume } from "../audio/ambient.ts";
 import { stretchIntervals, validJournal, waterKey } from "../water/journal.ts";
 import { pets } from "../animation/animations.ts";
+import { isBirthday } from "../companion/passport.ts";
 import { isGrowth, kinds, type Growth } from "../companion/growth.ts";
 import { validateDiary, type Diary } from "../companion/presence.ts";
 import { validDecor, type Decor } from "../companion/decor.ts";
@@ -132,6 +133,7 @@ const schemas: Record<string, Schema> = {
   },
   aeri_user_profile: {
     userName: text,
+    birthday: isBirthday,
     petName: text,
     petAvatar: avatar,
     customPet: (v) => v === "" || image(v),
@@ -281,6 +283,8 @@ function fillAudio(data: Data) {
 function legacyBackup(backup: Backup, target: Exclude<BackupTarget, "current">) {
   const { data } = backup;
   backup.appVersion = target;
+  const profile = data.aeri_user_profile as { state: Data } | undefined;
+  if (profile) delete profile.state.birthday;
   const audio = (data.aeri_audio_settings as { state: Data }).state;
   for (const field of Object.keys(ambientDefaults)) delete audio[field];
   if (target === "2.0.0") {

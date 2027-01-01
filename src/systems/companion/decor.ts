@@ -78,6 +78,25 @@ export const fitsPet = (id: PieceId, pet: Pet) =>
   basics.includes(id) || Object.prototype.hasOwnProperty.call(festivals, id) || id === pet;
 export const earned = (g: Growth, diary: Diary) =>
   g.points * 2 + (g.wish?.counts.reduce((a, b) => a + b, 0) ?? 0) * 8 + pastBonus(diary);
+// Raw journals and live store snapshots share the same wallet. A failed
+// read can leave a stale snapshot on screen, but it must never fund a purchase.
+type Journal<T> = T | { data: T; error: boolean };
+export type FamilyJournals = {
+  growths: Record<Pet, Journal<Growth>>;
+  diaries: Record<Pet, Journal<Diary>>;
+  waterBonus: number;
+};
+export function journalData<T extends Growth | Diary>(journal: Journal<T>): T {
+  return "data" in journal ? journal.data : journal;
+}
+export function familyEarnings({ growths, diaries, waterBonus }: FamilyJournals) {
+  return pets.reduce((sum, pet) => {
+    const g = growths[pet], d = diaries[pet];
+    if (("error" in g && g.error) || ("error" in d && d.error)) return sum;
+    return sum + earned(journalData(g), journalData(d));
+  }, waterBonus);
+}
+
 export const balance = (data: Decor, total: number) =>
   Math.max(0, 20 + total
     - data.owned.reduce((sum, id) => sum + catalog[id].price, 0)

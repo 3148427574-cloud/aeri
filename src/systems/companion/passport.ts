@@ -1,0 +1,68 @@
+import { pets, type Pet } from "../animation/animations.ts";
+import { balance, familyEarnings, journalData, type Decor, type FamilyJournals } from "./decor.ts";
+import { personality, species, stages } from "./growth.ts";
+
+export const birthdayDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+export function isBirthday(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{2}-\d{2}$/.test(v)) return false;
+  const [month, day] = v.split("-").map(Number);
+  return day >= 1 && day <= birthdayDays[month - 1];
+}
+
+export function isBirthdayToday(birthday: string | undefined, now: Date): boolean {
+  if (!isBirthday(birthday)) return false;
+  const [month, day] = birthday.split("-").map(Number);
+  if (month !== now.getMonth() + 1) return false;
+  const year = now.getFullYear();
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return now.getDate() === (birthday === "02-29" && !leap ? 28 : day);
+}
+
+const greetings: Record<Pet, string> = {
+  puppy: "你许愿，我摇尾巴加油！",
+  cat: "今天破例，最暖的窗台归你。",
+  bunny: "悄悄把一朵小花放在你手心。",
+  panda: "来竹荫下，慢慢吃块蛋糕吧。",
+  chick: "啾！蜡烛上也有小太阳呀！",
+};
+
+export function birthdayGreeting(pet: Pet, userName: string): string {
+  const chars = Array.from(userName.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, "").trim());
+  const name = chars.length > 8 ? chars.slice(0, 7).join("") + "…" : chars.join("") || "主人";
+  return `${name}，生日快乐！${greetings[pet]}`;
+}
+
+export function readCelebratedYear(raw: string | null): number | null {
+  return raw && /^[1-9]\d{3}$/.test(raw) ? Number(raw) : null;
+}
+
+type PassportInput = FamilyJournals & { activeAvatar: string; decor: Decor };
+
+export function buildFamilyPassport(input: PassportInput) {
+  const { activeAvatar, growths, diaries, decor } = input;
+  const members = pets.map((pet) => {
+    const growth = journalData(growths[pet]);
+    const { rank, title, trait } = personality(pet, growth);
+    return {
+      pet,
+      species: species[pet],
+      stageLabel: stages[rank],
+      persona: `${title} · ${trait}`,
+      days: growth.days,
+      points: growth.points,
+      keepsakesCount: growth.wish?.counts.filter((count) => count > 0).length ?? 0,
+      focusMinutes: journalData(diaries[pet]).minutes,
+      wearing: decor.wearing?.[pet],
+      active: activeAvatar === pet,
+    };
+  });
+  const totals = {
+    totalPoints: members.reduce((sum, m) => sum + m.points, 0),
+    totalFocusMinutes: members.reduce((sum, m) => sum + m.focusMinutes, 0),
+    totalKeepsakes: members.reduce((sum, m) => sum + m.keepsakesCount, 0),
+    totalFurniture: decor.owned.length,
+    availableStars: balance(decor, familyEarnings(input)),
+  };
+  return { members, totals };
+}

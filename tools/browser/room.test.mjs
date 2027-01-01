@@ -1944,3 +1944,161 @@ test("postcard cancels late images on pet switch or collapse and handles failed 
   await book.getByRole("button", { expanded: true }).click();
   assert.equal(await card.count(), 0);
 });
+
+test("family passport shares shop totals, switches the live pet and celebrates once across reloads", async (t) => {
+  const { p } = await studio(t);
+  const today = new Date();
+  const entries = {
+    aeri_water_v1: { ...rollJournal(), bonus: 7 },
+    aeri_decor_v1: {
+      owned: ["frame"], accessories: ["red_scarf", "sakura_clip"],
+      wearing: { puppy: "red_scarf", bunny: "sakura_clip" }, layouts: {}, season: "auto", festive: true,
+    },
+  };
+  for (const [i, pet] of pets.entries()) {
+    const g = newGrowth(pet);
+    g.points = [28, 10, 6, 4, 3][i];
+    g.days = [18, 9, 5, 3, 2][i];
+    g.wish = { ...dailyWish(pet, g, localDay()), counts: [[2,1,1], [1,0,0], [0,1,1], [1,0,1], [0,0,0]][i] };
+    entries["aeri_growth_v1_" + pet] = g;
+    entries["aeri_presence_v1_" + pet] = {
+      sessions: Number(i < 4), minutes: i < 4 ? 25 : 0, bonus: i < 4 ? 10 : 0, entries: [], signals: [],
+    };
+  }
+  await p.evaluate((data) => {
+    for (const [k, v] of Object.entries(data)) localStorage.setItem(k, JSON.stringify(v));
+  }, entries);
+  await p.reload();
+  await p.getByRole("button", { name: "布置小屋", exact: true }).click();
+  await p.getByTitle("五宠共享的暖星").filter({ hasText: "201 暖星" }).waitFor();
+  await p.getByRole("link", { name: /个人资料/ }).click();
+  const wall = p.getByRole("region", { name: "五宠陪伴总览" });
+  await wall.waitFor();
+  assert.deepEqual(await wall.locator("dd").allTextContents(), ["51", "100 分钟", "8 / 15", "201"]);
+  const cards = wall.getByRole("article");
+  assert.equal(await cards.count(), 5);
+  for (const [i, pet] of pets.entries()) assert.equal(await cards.nth(i).getAttribute("aria-label"), species[pet]);
+  assert.match(await cards.first().innerText(), /默契.*相伴 18 天.*暖红小围巾/s);
+  assert.equal(await wall.getByRole("button", { pressed: true }).count(), 1);
+
+  const main = await p.context().newPage();
+  await main.setViewportSize({ width: 260, height: 280 });
+  await main.goto(origin + "/?window=main");
+  await main.locator("canvas[data-pet=puppy]").waitFor();
+  const cat = wall.getByRole("article", { name: "橘子猫" });
+  await cat.getByRole("button", { name: "换它陪伴" }).click();
+  await cat.getByRole("button", { name: "当前陪伴中", pressed: true }).waitFor();
+  await main.locator("canvas[data-pet=cat]").waitFor();
+  const greeting = p.getByText("生日快乐！", { exact: true });
+  assert.equal(await greeting.count(), 0);
+  await p.getByLabel("生日月份").selectOption(String(today.getMonth() + 1));
+  assert.equal(await greeting.count(), 0);
+  assert.equal(await p.getByLabel("生日日期").inputValue(), "");
+  await p.getByLabel("生日日期").selectOption(String(today.getDate()));
+  await greeting.waitFor();
+  const note = main.locator('[data-signal="birthday"]');
+  await note.waitFor();
+  await main.locator("canvas[data-pet=cat][data-action=happy]").waitFor();
+  assert.match(await note.innerText(), /主人，生日快乐！.*窗台/);
+  const box = await note.boundingBox();
+  assert.ok(box.y >= 0 && box.x >= 0 && box.width <= 212 && box.x + box.width <= 260);
+  const marker = () => main.evaluate(() => localStorage.getItem("aeri_birthday_year_v1"));
+  assert.equal(await marker(), String(today.getFullYear()));
+  await main.reload();
+  await main.locator("canvas[data-pet=cat]").waitFor();
+  await main.waitForTimeout(350);
+  assert.equal(await note.count(), 0);
+  assert.equal(await marker(), String(today.getFullYear()));
+
+  for (const width of [950, 390]) {
+    if (width === 390) {
+      await p.goto(origin + "/#gear");
+      await p.getByRole("switch", { name: "深色模式" }).click();
+      await p.goto(origin + "/#user");
+      await p.locator('html[data-night="true"]').waitFor();
+    }
+    await p.setViewportSize({ width, height: 844 });
+    await greeting.waitFor();
+    await wall.waitFor();
+    await wall.locator("img").evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
+    const panel = p.locator("main");
+    assert.deepEqual(await panel.evaluate((el) => [el, ...el.querySelectorAll("*")]
+      .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth)
+      .map((node) => node.className)), []);
+    if (process.env.AERI_P9C_SHOTS) {
+      await p.setViewportSize({ width, height: 2000 });
+      await p.setViewportSize({ width, height: await panel.evaluate((el) => Math.ceil(
+        el.lastElementChild.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).paddingBottom))) });
+      await p.screenshot({ animations: "disabled",
+        path: width === 390 ? "tmp/p9c-profile-night-390.png" : "tmp/p9c-profile-day.png" });
+    }
+  }
+  await p.getByRole("button", { name: "清除生日" }).click();
+  await greeting.waitFor({ state: "detached" });
+  await p.reload();
+  assert.equal(await p.getByLabel("生日月份").inputValue(), "");
+  assert.equal(await marker(), String(today.getFullYear()));
+});
+
+test("birthday picker clamps leap day, clears across windows and waits for focus to end", async (t) => {
+  const { p } = await studio(t);
+  const { main, at } = await desktopPet(p);
+  await p.clock.setFixedTime(new Date(at));
+  await p.goto(origin + "/#paw");
+  await p.getByRole("button", { name: "开始陪伴" }).click();
+  await main.getByRole("timer").waitFor();
+  await p.goto(origin + "/#user");
+  const month = p.getByLabel("生日月份"), day = p.getByLabel("生日日期");
+  await month.selectOption("1");
+  await day.selectOption("31");
+  await month.selectOption("2");
+  assert.equal(await day.inputValue(), "29");
+  assert.equal(await day.locator("option").count(), 30);
+  await month.selectOption("");
+  assert.equal(await day.inputValue(), "");
+  await month.selectOption("12");
+  await day.selectOption("30");
+  await p.getByText("生日快乐！", { exact: true }).waitFor();
+  await main.clock.fastForward(1000);
+  assert.equal(await main.evaluate(() => localStorage.getItem("aeri_birthday_year_v1")), null);
+  await main.getByRole("button", { name: "结束专注" }).click();
+  await main.getByText(/生日快乐！.*尾巴/).waitFor();
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#user");
+  assert.equal(await other.getByLabel("生日日期").inputValue(), "30");
+  await p.getByRole("button", { name: "恢复默认资料" }).click();
+  await p.getByRole("button", { name: "恢复", exact: true }).click();
+  await other.waitForFunction(() => document.querySelector('[aria-label="生日月份"]')?.value === "");
+  assert.equal(await day.isDisabled(), true);
+});
+
+test("birthday rolls over at midnight and waits through sleep and chat before spending the new year", async (t) => {
+  const { p } = await studio(t);
+  const time = new Date(2026, 11, 31, 23, 59);
+  await p.clock.install({ time });
+  await p.goto(origin + "/#user");
+  await p.getByLabel("生日月份").selectOption("1");
+  await p.getByLabel("生日日期").selectOption("1");
+  await p.evaluate(() => localStorage.setItem("aeri_birthday_year_v1", "2026"));
+  const main = await p.context().newPage();
+  await main.clock.install({ time });
+  await main.goto(origin + "/?window=main");
+  await main.locator("canvas[data-pet=puppy]").waitFor();
+  await p.goto(origin + "/#paw");
+  await p.getByRole("button", { name: "哄睡", exact: true }).click();
+  await main.locator("canvas[data-action=sleep]").waitFor();
+  await main.clock.fastForward(61000);
+  const year = () => main.evaluate(() => localStorage.getItem("aeri_birthday_year_v1"));
+  assert.equal(await year(), "2026");
+  await p.evaluate(() => {
+    window.motion = new BroadcastChannel("aeri-pet-motion");
+    window.motion.postMessage("input-focus");
+  });
+  await p.getByRole("button", { name: "切换到橘子猫" }).click();
+  await main.locator("canvas[data-pet=cat]").waitFor();
+  await main.clock.fastForward(500);
+  assert.equal(await year(), "2026");
+  await p.evaluate(() => window.motion.postMessage("input-blur"));
+  await main.locator('[data-signal="birthday"]').waitFor();
+  assert.equal(await year(), "2027");
+});

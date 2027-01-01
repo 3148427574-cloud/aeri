@@ -10,6 +10,7 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { changeFocus, saveDiary, usePresenceStore } from "../../stores/usePresenceStore";
 import { companion } from "../../systems/companion/growth";
+import { birthdayGreeting, isBirthdayToday, readCelebratedYear } from "../../systems/companion/passport";
 import { noteAction, noteText } from "../../systems/companion/notes";
 import { petId, type Action, type Pet } from "../../systems/animation/animations";
 import { dailyWish, keepsakes, localDay, wishText } from "../../systems/companion/wishes";
@@ -20,6 +21,8 @@ import { FocusTime, Hourglass } from "../pet/FocusTime";
 import { useLocalDay } from "../pet/useLocalDay";
 import s from "./GrowthNote.module.css";
 
+const birthdayKey = "aeri_birthday_year_v1";
+
 type Notice = {
   pet: Pet;
   at: number;
@@ -27,6 +30,7 @@ type Notice = {
   action?: Action;
   reward?: number;
   invitation?: boolean;
+  birthday?: boolean;
   signal?: Signal;
   finished?: boolean;
   health?: Health;
@@ -41,6 +45,8 @@ export default function GrowthNote({ clearance, occupied }: { clearance: number;
   const remoteChat = useChatBusy();
   const idle = usePetStore((p) => p.currentClipName === "idle");
   const pet = useProfileStore((p) => companion(p.petAvatar));
+  const birthday = useProfileStore((p) => p.birthday);
+  const userName = useProfileStore((p) => p.userName);
   const enabled = useSettingsStore((p) => p.growthNotes);
   const proactive = useSettingsStore((s) => s.proactive && s.frequency !== "off");
   const focus = usePresenceStore((s) => s.focus);
@@ -139,22 +145,53 @@ export default function GrowthNote({ clearance, occupied }: { clearance: number;
     };
   }, [pet]);
 
+  // Let the first visit, restored focus and any earlier paper settle before
+  // offering a greeting. Reserve the year only when the queue can display it.
+  const birthdayBusy = quiet || hidden || occupied || !idle || !!due;
   useEffect(() => {
-    const disabled = visible?.signal ? !proactive : !enabled && !visible?.finished;
+    if (!pet || birthdayBusy || pending || visible || !isBirthdayToday(birthday, new Date())) return;
+    const timer = window.setTimeout(() => {
+      const now = new Date();
+      if (document.hidden) return;
+      try {
+        if (readCelebratedYear(localStorage.getItem(birthdayKey)) === now.getFullYear()) return;
+      } catch {
+        return;
+      }
+      queue((current) => current ?? {
+        pet, at: now.getTime(), birthday: true, text: birthdayGreeting(pet, userName), action: "happy",
+      });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pet, birthday, userName, day, birthdayBusy, pending, visible]);
+
+  useEffect(() => {
+    const disabled = visible?.signal ? !proactive : !enabled && !visible?.finished && !visible?.birthday;
     if (quiet || (health ? healthQuiet || health !== due : disabled)) show(undefined);
     if (focus) queue(undefined);
     if (quiet || !pending || pending.pet !== pet) return;
+    if (visible?.birthday) return;
     if ((pending.finished || pending.signal) && visible && !health && !visible.signal) return;
     queue(undefined);
     if (Date.now() - pending.at > 60_000) return;
-    if (pending.signal ? !proactive : !pending.finished && !enabled) return;
+    if (pending.birthday) {
+      const now = new Date();
+      if (birthdayBusy || document.hidden || !isBirthdayToday(birthday, now)) return;
+      try {
+        const year = now.getFullYear();
+        if (readCelebratedYear(localStorage.getItem(birthdayKey)) === year) return;
+        localStorage.setItem(birthdayKey, String(year));
+      } catch {
+        return;
+      }
+    } else if (pending.signal ? !proactive : !pending.finished && !enabled) return;
     if (pending.signal) {
       saveDiary(pending.pet, (d) => ({ ...d, spokenAt: pending.at, reunionDay: localDay(pending.at) }));
     }
     gap.current = Date.now();
     show(pending);
     if (pending.action) usePetStore.getState().playAnimation(pending.action, true);
-  }, [pending, enabled, pet, quiet, focus, proactive, visible, health, healthQuiet, due]);
+  }, [pending, enabled, pet, quiet, focus, proactive, visible, health, healthQuiet, due, birthday, birthdayBusy]);
 
   // Never put a reminder in chat. Re-evaluate a due timer after higher-priority
   // paper, focus or input clears. Only routine proactive lines may yield.
@@ -335,7 +372,7 @@ function NoteButton({
     <div
       className={s.note}
       style={{ marginBottom: health ? 9 : clearance + (finished ? -6 : 4) }}
-      data-signal={finished ? "focus-done" : health ?? signal?.tag}
+      data-signal={notice.birthday ? "birthday" : finished ? "focus-done" : health ?? signal?.tag}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
