@@ -33,7 +33,9 @@ async function settings(night) {
   assert.equal(await toggle.isChecked(),false);
   await toggle.click();
   const pills = page.getByRole("group",{name:"同伴点选"});
-  assert.equal(await pills.getByRole("button").count(),4);
+  assert.equal(await pills.getByRole("button",{pressed:true}).count(),4);
+  assert.equal(await pills.getByRole("button",{name:"全员出场"}).isDisabled(),true);
+  assert.equal(await pills.getByRole("button",{name:"暂回小屋"}).isEnabled(),true);
   const cat = pills.getByRole("button",{name:"橘子猫"});
   await cat.click();
   await pills.getByText("已出场 4 / 5").waitFor();
@@ -303,6 +305,15 @@ try {
   await all.clock.runFor(350);
   assert.equal(await all.evaluate(()=>trayState.multiPet),false);
   assert.deepEqual(await all.evaluate(()=>commands.at(-1).pets),[]);
+  await settings.getByRole("button",{name:"元气满屋"}).evaluate(el=>el.click());
+  await all.clock.runFor(350);
+  assert.equal(await all.evaluate(()=>trayState.multiPet),true);
+  assert.deepEqual(await all.evaluate(()=>commands.at(-1).pets),["puppy","bunny","chick"]);
+  await settings.getByRole("button",{name:"撤销模式"}).evaluate(el=>el.click());
+  await all.clock.runFor(350);
+  assert.equal(await all.evaluate(()=>trayState.multiPet),false);
+  assert.deepEqual(await all.evaluate(()=>commands.at(-1).pets),[]);
+  console.log("✓ desktop preset and undo sync the tray and preserve the guest list");
   await tray("visibility","focus");
   await all.frame({name:"puppy"}).goto(origin+"/");
   await all.clock.runFor(350);

@@ -245,7 +245,8 @@
   color: var(--soft);
   font-size: 12px;
 }
-.group:has(> .presets) { padding: 0; border: 0; }
+.group:has(> .presets:only-child) { padding: 0; border: 0; }
+.presets:not(:only-child) { margin: 16px 0 6px; }
 .presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -399,7 +400,7 @@
 :root[data-night=true] .sidebar nav a:hover, :root[data-night=true] .account:hover { background: #2d3046; }
 :root[data-night=true] .sidebar a[aria-current] { background: var(--wash); color: var(--deep); }
 :root[data-night=true] .stage :is(.secondary,.choice,.upload,.group,.danger) { background: #222438; color: #dedff3; }
-:root[data-night=true] .stage .group:has(> .presets) { background: transparent; }
+:root[data-night=true] .stage .group:has(> .presets:only-child) { background: transparent; }
 :root[data-night=true] .stage .choice[aria-pressed=true] { background: var(--wash); color: var(--deep); }
 :root[data-night=true] .stage .upload { color: var(--soft); border-color: #51566e; }
 :root[data-night=true] .stage .danger, :root[data-night=true] .stage .error { color: #ff99ab; }
@@ -595,7 +596,7 @@
   border-radius: 22px;
   font-weight: 550;
 }
-.flock button:hover { border-color: var(--deep); }
+.flock button:hover:not(:disabled) { border-color: var(--deep); }
 .flock button[aria-pressed=true] {
   background: var(--wash);
   color: var(--deep);
@@ -603,11 +604,22 @@
 }
 .flock img { object-fit: contain; image-rendering: pixelated; }
 .flock button[aria-pressed=false] img { opacity: .6; }
-.flock span { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flockActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.flockActions span { margin-right: 4px; }
+.flockActions button { color: var(--deep); min-height: 32px; }
 @media (max-width: 740px) {
   .flock { gap: 5px; }
-  .flock button { flex: 1; padding: 4px 2px; gap: 3px; white-space: nowrap; }
-  .flock span { flex-basis: 100%; text-align: right; }
+  .flock > button { flex: 1; padding: 4px 2px; gap: 3px; white-space: nowrap; }
+  .flockActions { flex-basis: 100%; margin-top: 4px; }
+  .flockActions span { margin-right: auto; }
 }
 
 /* Model source, detected models and memory owners */

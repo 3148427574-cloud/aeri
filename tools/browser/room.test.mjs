@@ -2318,6 +2318,175 @@ async function checkAmbientLayout(control) {
   }));
 }
 
+test("desktop presets sync six controls, persist, and undo to the previous custom settings", async (t) => {
+  const { p } = await studio(t);
+  const custom = { roam: false, windowPerch: true, cursorReaction: false, multiPet: false, frequency: "rare", growthNotes: true };
+  const lively = { roam: true, windowPerch: true, cursorReaction: true, multiPet: true, frequency: "often", growthNotes: true };
+  const quiet = { roam: false, windowPerch: false, cursorReaction: false, multiPet: false, frequency: "off", growthNotes: false };
+  const gentle = { ...lively, multiPet: false, frequency: "normal" };
+  await p.evaluate(async state => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ ...state, doubleTap: false, petsAtHome: ["cat"] });
+  }, custom);
+  await p.getByRole("link", { name: "互动行为" }).click();
+  const group = p.getByRole("group", { name: "桌面陪伴模式" });
+  const select = name => group.getByRole("button", { name, exact: true }).click();
+  const undo = p.getByRole("button", { name: "撤销模式" });
+  const checked = name => p.getByRole("switch", { name, exact: true }).isChecked();
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state);
+  const initial = await saved();
+  async function check(name, expected) {
+    await group.waitFor();
+    assert.deepEqual(await group.locator("[aria-pressed=true] strong").allTextContents(), name ? [name] : []);
+    assert.deepEqual({
+      roam: await checked("自主漫游"),
+      windowPerch: await checked("爬上应用窗口"),
+      cursorReaction: await checked("鼠标靠近反应"),
+      multiPet: await checked("多宠同屏"),
+      frequency: await p.getByLabel("自主动作频率").inputValue(),
+      growthNotes: await checked("桌面成长小纸条"),
+    }, expected);
+    assert.deepEqual(await saved(), { ...initial, ...expected });
+  }
+  await check(null, custom);
+  await select("元气满屋");
+  await check("元气满屋", lively);
+  await p.getByText("已出场 4 / 5").waitFor();
+  await select("元气满屋");
+  await undo.click();
+  await p.getByText("已恢复原互动设置").waitFor();
+  await check(null, custom);
+  await select("元气满屋");
+  await select("安静勿扰");
+  await check("安静勿扰", quiet);
+  await select("轻量相伴");
+  await check("轻量相伴", gentle);
+  await undo.click();
+  await check("安静勿扰", quiet);
+  await p.reload();
+  await check("安静勿扰", quiet);
+  assert.equal(await undo.count(), 0);
+});
+
+test("desktop preset undo expires after six seconds and clears on any of the six manual edits", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: now });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  await p.clock.pauseAt(now + 10000);
+  const lively = p.getByRole("button", { name: "元气满屋" });
+  const undo = p.getByRole("button", { name: "撤销模式" });
+  await lively.click();
+  await p.clock.fastForward(5999);
+  await lively.click();
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  await p.getByRole("button", { name: "安静勿扰" }).click();
+  for (const name of ["自主漫游", "爬上应用窗口", "鼠标靠近反应", "多宠同屏", "桌面成长小纸条", "自主动作频率"]) {
+    await lively.click();
+    await undo.waitFor();
+    if (name === "自主动作频率") await p.getByLabel(name).selectOption("rare");
+    else await p.getByRole("switch", { name }).click();
+    await undo.waitFor({ state: "detached" });
+    assert.equal(await lively.getAttribute("aria-pressed"), "false");
+  }
+});
+
+test("desktop preset undo survives unrelated edits and clears on a change in another window", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#paw");
+  const roam = other.getByRole("switch", { name: "自主漫游" });
+  await roam.waitFor();
+  const undo = p.getByRole("button", { name: "撤销模式" });
+  await p.getByRole("button", { name: "元气满屋" }).click();
+  await p.getByRole("switch", { name: "双击摸摸" }).click();
+  await undo.waitFor();
+  await other.getByRole("switch", { name: "自主漫游", checked: true }).click();
+  await undo.waitFor({ state: "detached" });
+  assert.equal(await p.getByRole("switch", { name: "自主漫游" }).isChecked(), false);
+});
+
+test("desktop presets respect an empty roster and bulk actions only move companions", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const button = name => p.getByRole("button", { name, exact: true });
+  const flock = p.getByRole("group", { name: "同伴点选" });
+  async function check(home) {
+    const count = pets.length - home.length;
+    await flock.getByText(`已出场 ${count} / 5`).waitFor();
+    assert.equal(await flock.locator("[aria-pressed=true]").count(), count - 1);
+    assert.equal(await button("全员出场").isDisabled(), count === 5);
+    assert.equal(await button("暂回小屋").isDisabled(), count === 1);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state.petsAtHome), home);
+  }
+  const others = pets.filter(id => id !== "puppy");
+  await button("元气满屋").click();
+  await check([]);
+  await button("暂回小屋").click();
+  await check(others);
+  await button("安静勿扰").click();
+  await button("撤销模式").click();
+  await check(others);
+  await button("轻量相伴").click();
+  await button("元气满屋").click();
+  await check(others);
+  await button("全员出场").click();
+  await check([]);
+  await flock.getByRole("button", { name: "橘子猫" }).click();
+  await check(["cat"]);
+  await button("撤销模式").click();
+  await flock.waitFor({ state: "detached" });
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state.petsAtHome), ["cat"]);
+});
+
+test("desktop presets and flock actions fit desktop day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const group = p.getByRole("group", { name: "桌面陪伴模式" });
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 1040 } : { width: 1200, height: 920 });
+    if (night) {
+      await group.getByRole("button", { name: "安静勿扰" }).click();
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+    }
+    await p.locator(`html[data-night=${night}]`).waitFor();
+    await group.getByRole("button", { name: "元气满屋" }).click();
+    await p.getByText("已切换为「元气满屋」").waitFor();
+    await p.mouse.move(0, 0);
+    const metrics = await group.evaluate(async el => {
+      const section = el.closest("section");
+      const main = el.closest("main");
+      await document.fonts.ready;
+      await Promise.all([...section.querySelectorAll("img")].map(img => img.decode()));
+      main.scrollTop += section.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
+      const overflow = [document.documentElement, main, section, ...section.querySelectorAll("*")]
+        .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+        .map(node => node.outerHTML.slice(0, 90));
+      const cards = [...el.querySelectorAll("button")];
+      return { overflow, rows: new Set(cards.map(card => card.offsetTop)).size, count: cards.length };
+    });
+    assert.deepEqual(metrics, { overflow: [], rows: night ? 3 : 1, count: 3 });
+    for (const name of ["撤销模式", "元气满屋", "轻量相伴", "安静勿扰", "全员出场", "暂回小屋"]) {
+      const visible = await p.getByRole("button", { name, exact: true }).evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const main = el.closest("main").getBoundingClientRect();
+        return rect.left >= main.left && rect.right <= main.right && rect.top >= main.top && rect.bottom <= main.bottom;
+      });
+      assert.ok(visible, name);
+    }
+    if (process.env.AERI_P21B_SHOTS) await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p21b-behavior-night-390.png" : "tmp/p21b-behavior-day.png",
+    });
+  }
+});
+
 test("audio presets sync six controls, persist, stop previews and undo to custom preferences", async (t) => {
   const { p } = await studio(t);
   const custom = {

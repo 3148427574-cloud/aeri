@@ -7,7 +7,8 @@ export function companions(main: string, requested: readonly string[]): Pet[] {
 }
 
 export function roster(main: string, enabled: boolean, home: readonly Pet[]) {
-  return enabled ? companions(main, pets.filter(id => !home.includes(id))) : [];
+  // Fix the four selectable slots before exclusions so a custom lead gets no hidden substitute.
+  return enabled ? companions(main, pets).filter(id => !home.includes(id)) : [];
 }
 
 // Coordinates are paw centres, never host origins. Bounds describe the usable

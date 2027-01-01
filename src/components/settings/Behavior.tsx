@@ -1,7 +1,13 @@
+import { useEffect, useState } from "react";
+import { shallow } from "zustand/shallow";
 import { setMultiPet } from "../../tauri/tray";
 import { avatars } from "../pet/avatars";
 import { pets } from "../../systems/animation/animations";
 import { companions, roster } from "../../systems/ecosystem/flock";
+import {
+  activeDesktopPreset, allGuestsHome, buildDesktopPresetPatch, captureDesktopSnapshot,
+  desktopPresets, type BehaviorSnapshot,
+} from "../../systems/ecosystem/presets";
 import s from "./Studio.module.css";
 import Presence from "./Presence";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -10,9 +16,14 @@ import { useMemoryStore } from "../../stores/useMemoryStore";
 import Companion from "./Companion";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { Group, Row, Slider, Toggle } from "./Controls";
+import Icon from "./Icon";
+
+const presetIcons = { lively: "sun", gentle: "heart", quiet: "moon" } as const;
+type Notice = { message: string; snapshot?: BehaviorSnapshot; expires: number };
 
 export default function Behavior() {
   const memory = useMemoryStore((s) => s.enabled);
+  const settings = useSettingsStore();
   const {
     growthNotes,
     growthInChat,
@@ -27,15 +38,75 @@ export default function Behavior() {
     sensitivity,
     showName,
     update,
-  } = useSettingsStore();
+  } = settings;
   const { petName, petAvatar } = useProfileStore();
+  const partners = companions(petAvatar, pets);
   const guests = roster(petAvatar, multiPet, petsAtHome);
+  const activePreset = activeDesktopPreset(settings);
+  const [notice, setNotice] = useState<Notice>();
+
+  useEffect(() => {
+    if (!notice) return;
+    const clear = () => setNotice(undefined);
+    const timer = window.setTimeout(clear, notice.expires - Date.now());
+    // Include edits from other windows, but keep roster and unrelated changes undoable independently.
+    const unsubscribe = useSettingsStore.subscribe((next, prev) => {
+      if (!shallow(captureDesktopSnapshot(next), captureDesktopSnapshot(prev))) clear();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [notice]);
+
+  function apply({ multiPet: enabled, ...rest }: BehaviorSnapshot) {
+    if (enabled !== multiPet) setMultiPet(enabled, { preserveRoster: true });
+    update(rest);
+  }
+
+  function selectPreset({ id, title }: typeof desktopPresets[number]) {
+    if (activePreset === id) return;
+    const snapshot = captureDesktopSnapshot(settings);
+    apply(buildDesktopPresetPatch(id));
+    setNotice({ message: `已切换为「${title}」`, snapshot, expires: Date.now() + 6000 });
+  }
+
+  function undo() {
+    if (!notice?.snapshot || Date.now() >= notice.expires) return setNotice(undefined);
+    apply(notice.snapshot);
+    setNotice({ message: "已恢复原互动设置", expires: Date.now() + 3000 });
+  }
+
   return (
     <>
       <Companion />
       <Growth />
       <Presence />
-      <Group title="桌面互动">
+      <Group title="桌面互动" action={
+        <div className={s.presetAction}>
+          <span role="status">{notice?.message}</span>
+          {notice?.snapshot && (
+            <button type="button" className={s.secondary} onClick={undo}>
+              <Icon name="reset" size={16} />
+              撤销模式
+            </button>
+          )}
+        </div>
+      }>
+        <div className={s.presets} role="group" aria-label="桌面陪伴模式">
+          {desktopPresets.map(preset => (
+            <button key={preset.id} type="button" aria-pressed={activePreset === preset.id}
+              aria-label={preset.title} aria-describedby={`desktop-${preset.id}`}
+              onClick={() => selectPreset(preset)}>
+              <strong>
+                <Icon name={presetIcons[preset.id]} size={18} />
+                {preset.title}
+                {activePreset === preset.id && <i><Icon name="check" size={14} /></i>}
+              </strong>
+              <small id={`desktop-${preset.id}`}>{preset.description}</small>
+            </button>
+          ))}
+        </div>
         <Toggle
           title="双击摸摸"
           hint={doubleTap ? "单击聊天，双击摸摸，右键打开设置" : "单击立即聊天，也可以点击桌宠下方的爱心"}
@@ -68,7 +139,7 @@ export default function Behavior() {
         />
         {multiPet && (
           <div className={s.flock} role="group" aria-label="同伴点选">
-            {companions(petAvatar, pets).map(id => {
+            {partners.map(id => {
               const avatar = avatars.find(a => a.id === id)!;
               const active = guests.includes(id);
               return <button key={id} type="button" aria-pressed={active}
@@ -76,7 +147,13 @@ export default function Behavior() {
                 <img width="22" height="22" alt="" src={avatar.image} />{avatar.label}
               </button>;
             })}
-            <span aria-live="polite">已出场 {guests.length + 1} / 5</span>
+            <div className={s.flockActions}>
+              <span aria-live="polite">已出场 {guests.length + 1} / 5</span>
+              <button type="button" disabled={guests.length === partners.length}
+                onClick={() => update({ petsAtHome: [] })}>全员出场</button>
+              <button type="button" disabled={!guests.length}
+                onClick={() => update({ petsAtHome: allGuestsHome(petAvatar, pets) })}>暂回小屋</button>
+            </div>
           </div>
         )}
         <Row title="自主动作频率" hint="关闭后仍可手动互动">

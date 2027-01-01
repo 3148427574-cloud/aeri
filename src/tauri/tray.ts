@@ -11,10 +11,11 @@ import { pets } from "../systems/animation/animations";
 import { durations, isFocusTag, minute } from "../systems/companion/presence";
 import { roster } from "../systems/ecosystem/flock";
 
-export function setMultiPet(multiPet: boolean) {
+export function setMultiPet(multiPet: boolean, { preserveRoster = false } = {}) {
   const { petsAtHome, update } = useSettingsStore.getState();
   const main = useProfileStore.getState().petAvatar;
-  update({ multiPet, petsAtHome: multiPet && !roster(main, true, petsAtHome).length ? [] : petsAtHome });
+  const recall = multiPet && !preserveRoster && !roster(main, true, petsAtHome).length;
+  update(recall ? { multiPet, petsAtHome: [] } : { multiPet });
 }
 
 function apply(action: string) {

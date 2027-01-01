@@ -2,6 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pets } from "../../src/systems/animation/animations.ts";
 import { advanceFlock, companions, emptyFlock, roster, samplePair } from "../../src/systems/ecosystem/flock.ts";
+import {
+  activeDesktopPreset, allGuestsHome, buildDesktopPresetPatch, captureDesktopSnapshot,
+} from "../../src/systems/ecosystem/presets.ts";
+
+test("desktop presets match all six preferences exactly and return independent patches", () => {
+  const expected = {
+    lively: { roam: true, windowPerch: true, cursorReaction: true, multiPet: true, frequency: "often", growthNotes: true },
+    gentle: { roam: true, windowPerch: true, cursorReaction: true, multiPet: false, frequency: "normal", growthNotes: true },
+    quiet: { roam: false, windowPerch: false, cursorReaction: false, multiPet: false, frequency: "off", growthNotes: false },
+  };
+  for (const [id, state] of Object.entries(expected)) {
+    const patch = buildDesktopPresetPatch(id);
+    assert.deepEqual(patch, state);
+    assert.equal(activeDesktopPreset({ ...patch, doubleTap: false, petsAtHome: ["cat"] }), id);
+    for (const [key, value] of Object.entries(state)) {
+      const changed = { ...state, [key]: key === "frequency" ? "rare" : !value };
+      assert.equal(activeDesktopPreset(changed), null, id + " " + key);
+    }
+    patch.roam = !patch.roam;
+    assert.deepEqual(buildDesktopPresetPatch(id), state);
+  }
+});
+
+test("desktop undo restores custom behavior without rolling back other settings or guests", () => {
+  const custom = { roam: false, windowPerch: true, cursorReaction: false, multiPet: true, frequency: "rare", growthNotes: true };
+  const settings = { ...custom, doubleTap: false, petsAtHome: ["cat"] };
+  const snapshot = captureDesktopSnapshot(settings);
+  Object.assign(settings, buildDesktopPresetPatch("quiet"), { doubleTap: true, petsAtHome: [] });
+  assert.deepEqual(snapshot, custom);
+  assert.deepEqual({ ...settings, ...snapshot }, { ...custom, doubleTap: true, petsAtHome: [] });
+});
+
+test("sending everyone home excludes the lead and clears every selectable companion", () => {
+  for (const main of [...pets, "custom"]) {
+    const home = allGuestsHome(main, pets);
+    assert.deepEqual(home, pets.filter(id => id !== main).slice(0, 4));
+    assert.deepEqual(roster(main, true, home), []);
+    assert.deepEqual(roster(main, true, []), home);
+  }
+  assert.deepEqual(allGuestsHome("cat", ["cat", "panda", "panda"]), ["panda"]);
+});
 
 const pet = (id, x, extra = {}) => ({
   id, x, y: 340, left: 20, right: 1100, surface: -1, energy: 0.8, facing: 1, action: "idle",
