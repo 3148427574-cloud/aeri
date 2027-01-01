@@ -198,7 +198,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     });
     let icon = app.default_window_icon().ok_or("missing app icon")?;
     TrayIconBuilder::with_id("aeri")
-        .tooltip("Aeri 2.4")
+        .tooltip("Aeri 2.5")
         .icon(if cfg!(target_os = "macos") {
             template(icon)
         } else {

@@ -7,7 +7,8 @@ import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
   birthdayGreeting, buildFamilyPassport, isBirthday, isBirthdayToday, readCelebratedYear,
 } from "../../src/systems/companion/passport.ts";
-import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
+import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
+import { appVersion } from "../../src/systems/release/version.ts";
 
 test("birthdays require an exact MM-DD with valid calendar bounds", () => {
   for (const value of ["01-01", "02-29", "04-30", "12-31"]) assert.equal(isBirthday(value), true);
@@ -78,17 +79,18 @@ function disk(birthday) {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
-  const target = version === "2.4.0" ? "current" : version;
+for (const version of backupVersions) {
+  const target = version === appVersion ? "current" : version;
   test(version + " round trip projects only supported fields and importing old data clears birthday", () => {
     const source = disk("02-29"), dest = disk("12-31");
     const backup = parseBackup(exportBackup(source, "", target));
     assert.equal(backup.appVersion, version);
     assert.equal(source.profile().birthday, "02-29");
-    const expected = version === "2.3.0" || version === "2.4.0" ? source.profile() : { userName: "小满" };
+    const expected = ["2.0.0", "2.1.0", "2.2.0"].includes(version) ? { userName: "小满" } : source.profile();
     assert.deepEqual(backup.data[key].state, expected);
     restoreBackup(dest, backup);
     assert.deepEqual(dest.profile(), expected);
+    assert.deepEqual(parseBackup(exportBackup(dest, "", target)).data, backup.data);
     const old = parseBackup(exportBackup(disk(), "", target));
     assert.ok(!("birthday" in old.data[key].state));
     restoreBackup(source, old, undefined, { [key]: { birthday: undefined } });

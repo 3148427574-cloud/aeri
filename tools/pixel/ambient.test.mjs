@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   ambientDefaults, ambientLabels, createAmbient, resolveAmbientScene,
 } from "../../src/systems/audio/ambient.ts";
-import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
+import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
+import { appVersion } from "../../src/systems/release/version.ts";
 
 test("ambient scene matrix covers 48 mode, season and daylight combinations", () => {
   const scenes = {
@@ -191,10 +192,11 @@ function disk() {
   };
 }
 
-for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
+for (const version of backupVersions) {
   test(version + " audio preview and restore, with or without an audio record", () => {
     const db = disk();
-    const backup = parseBackup(exportBackup(db, "", version === "2.4.0" ? "current" : version));
+    const target = version === appVersion ? "current" : version;
+    const backup = parseBackup(exportBackup(db, "", target));
     assert.equal(backup.appVersion, version);
     const expected = version === "2.0.0" ? {} : version === "2.1.0" ? { sfxEnabled: true } : saved;
     assert.deepEqual(backup.data[key].state, expected);
@@ -202,8 +204,9 @@ for (const version of ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]) {
     restoreBackup(db, backup);
     assert.deepEqual(db.audio(), { ...ambientDefaults, ...expected, volume: .4 });
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.4.0");
+    assert.equal(upgraded.appVersion, appVersion);
     assert.deepEqual(upgraded.data[key].state, db.audio());
+    assert.deepEqual(parseBackup(exportBackup(db, "", target)).data, backup.data);
     delete backup.data[key];
     restoreBackup(db, backup);
     assert.deepEqual(db.audio(), ambientDefaults);
