@@ -2,11 +2,33 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PNG } from "pngjs";
-import { pets, actions, cell, sample, sequence } from "../../src/systems/animation/animations.ts";
+import { pets, actions, cell, pickRandomAction, quickActions, sample, sequence } from "../../src/systems/animation/animations.ts";
 import { paintPuppy, puppyPose, puppySize } from "../../src/systems/animation/puppy.ts";
 import { start, play, advance, transition } from "../../src/systems/animation/controller.ts";
 import { canTossToy, clampStageLanding, sampleToyArc, signatureToy } from "../../src/systems/companion/toy.ts";
 import { keepsakes } from "../../src/systems/companion/wishes.ts";
+
+test("the quick pose bar has eight distinct actions from the full preview list", () => {
+  assert.equal(quickActions.length, 8);
+  assert.equal(new Set(quickActions).size, quickActions.length);
+  for (const id of quickActions) assert.ok(actions.includes(id));
+});
+
+test("random poses cover every other non-idle action and clamp invalid draws", () => {
+  for (const current of actions) {
+    const pool = actions.filter((id) => id !== "idle" && id !== current);
+    for (const [i, id] of pool.entries()) {
+      assert.equal(pickRandomAction(current, () => (i + 0.5) / pool.length), id);
+    }
+    for (const r of [0, 0.999999, 1, -1, NaN, Infinity, -Infinity]) {
+      const pose = pickRandomAction(current, () => r);
+      assert.ok(actions.includes(pose));
+      assert.notEqual(pose, "idle");
+      assert.notEqual(pose, current);
+      assert.equal(pose, r === 1 || r === 0.999999 ? pool.at(-1) : pool[0]);
+    }
+  }
+});
 
 test("the original dog's face and ear region uses a single unscaled source for all poses", () => {
   const original = PNG.sync.read(readFileSync("src/assets/images/puppy.png"));

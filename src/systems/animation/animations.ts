@@ -24,6 +24,15 @@ export const pets = ["puppy", "cat", "bunny", "panda", "chick"] as const;
 export type Pet = (typeof pets)[number];
 export type Action = keyof typeof CLIPS;
 export const actions = Object.keys(CLIPS) as Action[];
+export const quickActions = ["idle", "walk", "bounce", "happy", "wag_tail", "thinking", "stretch", "sleep"] as const satisfies readonly Action[];
+
+export function pickRandomAction(current: Action, random = Math.random): Action {
+  const candidates = actions.filter((id) => id !== "idle" && id !== current);
+  const r = random();
+  const value = Number.isFinite(r) ? Math.max(0, Math.min(r, 1 - Number.EPSILON)) : 0;
+  return candidates[Math.floor(value * candidates.length)];
+}
+
 export const petId = (name: string): Pet => pets.find((id) => id === name) ?? "puppy";
 export const cell = 48;
 const overrides: Partial<Record<Pet, Partial<Record<Action, number[]>>>> = {

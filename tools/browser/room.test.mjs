@@ -195,6 +195,88 @@ test("items and lamp remain reachable in both room previews at narrow and wide s
   }
 });
 
+test("quick poses replay from frame zero, follow the picker and skip idle on shuffle", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: now });
+  await p.reload();
+  const bar = p.getByRole("group", { name: "快速点播动作" });
+  await bar.waitFor();
+  await p.clock.pauseAt(now + 10000);
+  const choose = p.getByLabel("预览动作");
+  const sprite = p.getByTitle("点击跳跃").locator("canvas[data-action]");
+  const click = (name) => bar.getByRole("button", { name, exact: true }).click();
+  const check = async (id, label) => {
+    assert.equal(await choose.inputValue(), id);
+    assert.equal(await sprite.getAttribute("data-action"), id);
+    assert.deepEqual(await bar.getByRole("button", { pressed: true }).allTextContents(), label ? [label] : []);
+  };
+  assert.equal(await bar.getByRole("button").count(), 9);
+  assert.equal(await choose.locator("option").count(), 13);
+  await check("idle", "待机");
+  await click("伸懒腰");
+  await check("stretch", "伸懒腰");
+  await p.clock.runFor(500);
+  assert.ok(Number(await sprite.getAttribute("data-frame")) > 0);
+  await click("伸懒腰");
+  assert.equal(await sprite.getAttribute("data-frame"), "0");
+  await check("stretch", "伸懒腰");
+  await click("跳跃");
+  await check("bounce", "跳跃");
+  await p.clock.runFor(800);
+  await check("idle", "待机");
+  await choose.selectOption("sleep");
+  await check("sleep", "睡觉");
+  await choose.selectOption("talking");
+  await check("talking");
+  await click("随机动作");
+  const next = await choose.inputValue();
+  assert.notEqual(next, "idle");
+  assert.notEqual(next, "talking");
+  assert.equal(await sprite.getAttribute("data-action"), next);
+  await p.getByRole("button", { name: "布置小屋" }).click();
+  assert.equal(await bar.count(), 0);
+  await p.getByRole("button", { name: "完成布置" }).click();
+  await check("idle", "待机");
+});
+
+test("quick poses fit the daytime stage and wrap within a 390px night preview", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: now });
+  await p.reload();
+  const bar = p.getByRole("group", { name: "快速点播动作" });
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.getByTitle("切换到樱花草地").click();
+  await p.clock.pauseAt(now + 10000);
+  for (const night of [false, true]) {
+    if (night) {
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.getByTitle("切换到夜晚").click();
+    }
+    const name = night ? "思考" : "伸懒腰";
+    await bar.getByRole("button", { name }).click();
+    await p.clock.runFor(750);
+    await p.mouse.move(0, 0);
+    await p.getByRole("main").evaluate((el) => el.scrollTo(0, 0));
+    assert.ok(await p.getByRole("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert.equal(await bar.getByRole("button", { name, pressed: true }).count(), 1);
+    const rows = await bar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const buttons = Array.from(el.querySelectorAll("button"), (button) => button.getBoundingClientRect());
+      if (box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth ||
+        buttons.some((b) => b.left < box.left || b.right > box.right || b.height < 30)) {
+        throw new Error("Quick pose buttons must fit the stage and be at least 30px tall");
+      }
+      return new Set(buttons.map((b) => b.top)).size;
+    });
+    assert.equal(rows, night ? 2 : 1);
+    if (process.env.AERI_P23C_SHOTS === "1") await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p23c-pose-bar-night-390.png" : "tmp/p23c-pose-bar-day.png",
+    });
+  }
+});
+
 test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsakes", async (t) => {
   const { p, room, initial } = await studio(t);
   const choose = p.getByLabel("预览动作");
@@ -202,8 +284,11 @@ test("a custom avatar cannot inherit a built-in pet’s visit, preview or keepsa
   await p.locator('canvas[data-action="sleep"]').waitFor();
   await p.getByLabel("上传形象文件").setInputFiles("src/assets/studio/chick.png");
   await p.getByTitle("点击跳跃").locator("img").waitFor();
+  const bar = p.getByRole("group", { name: "快速点播动作" });
+  assert.equal(await bar.count(), 0);
   assert.equal(await room.locator("[data-slot]").count(), 0);
   await p.getByRole("button", { name: "橘子猫", exact: true }).click();
+  assert.equal(await bar.getByRole("button", { name: "待机", pressed: true }).count(), 1);
   assert.equal(await choose.inputValue(), "idle");
   await room.getByLabel("毛线球 × 1").click();
   await p.locator("canvas[data-pet=cat][data-action=walk]").waitFor();

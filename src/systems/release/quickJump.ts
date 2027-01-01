@@ -25,7 +25,7 @@ export const pageTitles: Record<PageKey, string> = {
 };
 
 const pageKeywords: Record<PageKey, string> = {
-  shirt: "宠物 皮肤 小屋 主题色 透明度 appearance outfit room theme",
+  shirt: "宠物 皮肤 小屋 主题色 透明度 动作 点播 姿态 随机 appearance outfit room theme pose animation",
   paw: "陪伴 动作 抚摸 behavior interaction companion",
   chat: "聊天 人工智能 连接 chat ai connection",
   sound: "声音 音量 语音合成 sound voice audio volume tts",

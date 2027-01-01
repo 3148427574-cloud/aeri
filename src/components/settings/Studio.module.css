@@ -171,6 +171,48 @@
 .choice:first-child img { image-rendering: auto; }
 .stage img[data-custom=true] { image-rendering: auto; border-radius: 12%; }
 @keyframes hop { 0%, 56%, 100% { transform: translateY(0); } 29% { transform: translateY(-13%); } 76% { transform: translateY(-4%); } }
+.poseBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: calc(10px - var(--gap));
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--pale);
+}
+.poseBar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 clamp(8px, 2vw - 7px, 14px);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--pale) 95%, var(--ink));
+  font-size: 13px;
+  white-space: nowrap;
+}
+.poseBar button:hover { border-color: var(--deep); }
+.poseBar button[aria-pressed=true], .poseBar .randomPose {
+  color: color-mix(in srgb, var(--deep) 65%, var(--ink));
+  font-weight: 650;
+}
+.poseBar button[aria-pressed=true] {
+  border-color: var(--deep);
+  background: var(--wash);
+}
+.poseBar .randomPose {
+  margin-left: auto;
+  border: 1px dashed var(--deep);
+  background: transparent;
+}
+@media (max-width: 610px) {
+  .poseBar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .poseBar button { padding: 0; }
+  .poseBar .randomPose { grid-column: span 2; margin-left: 0; }
+}
 .sectionHead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 13px; gap: 10px; }
 .sectionHead h2 { font-size: 16px; font-weight: 650; }
 .pets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(9px,1.1vw,15px); }

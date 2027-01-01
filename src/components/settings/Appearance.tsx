@@ -10,7 +10,7 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { accents, appearance, useSettingsStore } from "../../stores/useSettingsStore";
 import { avatars, useAvatar } from "../pet/avatars";
 import { PreviewSprite } from "../pet/PetSprite";
-import { actions, CLIPS, petId, type Action } from "../../systems/animation/animations";
+import { actions, CLIPS, petId, pickRandomAction, quickActions, type Action } from "../../systems/animation/animations";
 import { Group, Row, Slider, Upload } from "./Controls";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
@@ -62,18 +62,25 @@ export default function Appearance() {
   const image = useAvatar();
   const custom = petAvatar === "custom" && !!customPet;
   const [action, setAction] = useState<Action>("idle");
+  const [poseRun, setPoseRun] = useState(0);
   // Switching through a custom image unmounts the preview before onDone runs.
   // Clear its pending action before painting the next companion.
   useLayoutEffect(() => setAction("idle"), [petAvatar]);
   const pet = companion(petAvatar);
   const [editing, setEditing] = useState(false);
   const trip = useRoomVisit(petAvatar, indoors && action === "idle" && !editing);
+  const activeAction = trip.action ?? action;
   const editor = useDecorator(pet, indoors, trip.stage, editing, setEditing);
   useLayoutEffect(() => {
     if (editing) setAction("idle");
   }, [editing]);
   const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
+
+  function playPose(next: Action) {
+    setAction(next);
+    setPoseRun((n) => n + 1);
+  }
 
   function cycle(step: number) {
     const index = pets.findIndex((p) => p.id === petAvatar);
@@ -103,7 +110,7 @@ export default function Appearance() {
                 <select
                   aria-label="预览动作"
                   value={action}
-                  onChange={(event) => setAction(event.target.value as Action)}
+                  onChange={(event) => playPose(event.target.value as Action)}
                 >
                   {actions.map((id) => (
                     <option key={id} value={id}>
@@ -135,7 +142,7 @@ export default function Appearance() {
           className={s.pet}
           onClick={() => {
             if (!custom) setAction("bounce");
-            if ((trip.action ?? action) !== "sleep") playSfx("play");
+            if (activeAction !== "sleep") playSfx("play");
             setJump((v) => v + 1);
           }}
           title="点击跳跃"
@@ -154,9 +161,9 @@ export default function Appearance() {
               <PreviewSprite
                 preview={editor.active ? editor.trial : undefined}
                 visible={trip.visible}
-                key={trip.key ?? action}
+                key={trip.key ?? `${action}-${poseRun}`}
                 pet={petId(petAvatar)}
-                action={trip.action ?? action}
+                action={activeAction}
                 name={petName}
                 onDone={trip.action ? undefined : finish}
               />
@@ -164,6 +171,19 @@ export default function Appearance() {
           </div>
         </button>
       </div>
+      {!custom && !editor.active && (
+        <div className={s.poseBar} role="group" aria-label="快速点播动作">
+          {quickActions.map((id) => (
+            <button key={id} aria-pressed={activeAction === id} onClick={() => playPose(id)}>
+              {CLIPS[id].label}
+            </button>
+          ))}
+          <button className={s.randomPose} onClick={() => playPose(pickRandomAction(activeAction))}>
+            <Icon name="swap" size={15} />
+            随机动作
+          </button>
+        </div>
+      )}
       {pet && indoors && <Workshop key={pet} pet={pet} editor={editor} />}
       <section>
         <div className={s.sectionHead}>
