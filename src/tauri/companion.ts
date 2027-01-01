@@ -93,12 +93,12 @@ export function requestTaskCheer() {
   else browser?.postMessage(command);
 }
 
-export async function requestHealth(health: Health | number | "undo") {
+export async function requestHealth(health: Health | number | "undo", source?: "preset") {
   const water = useWaterStore.getState();
   const day = water.journal.day;
   if (role === "main" || (!desktop && standalone()))
-    return health === "undo" ? water.undoDrink(day) : water.record(health);
-  const command = { avatar: useProfileStore.getState().petAvatar, health, day };
+    return health === "undo" ? water.undoDrink(day) : water.record(health, undefined, source);
+  const command = { avatar: useProfileStore.getState().petAvatar, health, day, source };
   if (desktop) return emitTo("main", "pet-touch", command);
   browser?.postMessage(command);
 }
@@ -182,7 +182,7 @@ export function syncCompanion() {
         if (action === "undo" && "day" in value && typeof value.day === "string")
           return useWaterStore.getState().undoDrink(value.day);
         if (action === "drink" || action === "stretch" || (typeof action === "number" && goals.includes(action)))
-          useWaterStore.getState().record(action, publish);
+          useWaterStore.getState().record(action, publish, "source" in value && value.source === "preset" ? "preset" : undefined);
         return;
       }
       if ("minutes" in value && (value.minutes === 0 || durations.some((m) => m === value.minutes)))

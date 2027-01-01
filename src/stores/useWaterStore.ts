@@ -20,7 +20,7 @@ interface WaterStore extends DrinkWaterState {
   error: boolean;
   updateDistance: (distanceCm: number) => void;
   handleVibrationImpact: () => boolean;
-  record: (action: Health | number, sound?: (cue: "pat" | "play") => void) => void;
+  record: (action: Health | number, sound?: (cue: "pat" | "play") => void, source?: "preset") => void;
   undoDrink: (day?: string) => boolean;
   tickWater: (dtMs: number) => void;
   setConfig: (cfg: DrinkWaterConfig) => void;
@@ -98,13 +98,16 @@ export const useWaterStore = create<WaterStore>((set, get) => ({
     return drankWater;
   },
 
-  record: (action, sound = playSfx) => {
+  record: (action, sound = playSfx, source) => {
     const at = Date.now();
     let journal: Journal;
     let previous: Journal;
     try {
       previous = read(false, at);
-      journal = checkIn(previous, action, at);
+      // Lowering a preset goal must never award stars or add a day to the history.
+      journal = source === "preset" && typeof action === "number"
+        ? { ...previous, dailyGoal: action }
+        : checkIn(previous, action, at);
       write(journal);
     } catch {
       set({ error: true });

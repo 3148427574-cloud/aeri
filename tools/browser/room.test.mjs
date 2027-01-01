@@ -2101,6 +2101,230 @@ test("voice settings control real Web Audio independently of TTS, focus and slee
   assert.deepEqual((await tones()).slice(-2), [830, 494]);
 });
 
+async function checkPresetLayout(group, night) {
+  const metrics = await group.evaluate(async el => {
+    const main = el.closest("main");
+    await Promise.all(main.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})));
+    const overflow = [document.documentElement, main, ...main.querySelectorAll("*")].filter(node =>
+      node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.outerHTML.slice(0, 90));
+    const cards = [...el.querySelectorAll("button")];
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    function luminance(color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
+        .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+      return .2126 * r + .7152 * g + .0722 * b;
+    }
+    function contrast(node) {
+      const bg = luminance(getComputedStyle(node.closest("button")).backgroundColor);
+      const fg = luminance(getComputedStyle(node)[node.matches("i") ? "backgroundColor" : "color"]);
+      return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+    }
+    return {
+      overflow, rows: new Set(cards.map(card => card.offsetTop)).size,
+      widths: cards.map(card => card.offsetWidth),
+      text: Math.min(...Array.from(el.querySelectorAll("strong, small"), contrast)),
+      badge: contrast(el.querySelector("[aria-pressed=true] i")),
+    };
+  });
+  assert.deepEqual(metrics.overflow, []);
+  assert.equal(metrics.rows, night ? 3 : 1);
+  assert.equal(metrics.widths.length, 3);
+  assert.ok(Math.max(...metrics.widths) - Math.min(...metrics.widths) <= 1);
+  assert.ok(metrics.text >= 4.5 && metrics.badge >= 3, JSON.stringify(metrics));
+}
+
+test("water presets sync five controls, keep calibration and history, and restore custom settings", async (t) => {
+  const { p } = await studio(t);
+  const custom = { enabled: false, intervalSeconds: 900, stretchEnabled: true, stretchIntervalSeconds: 5400,
+    baselineDistance: 19, distanceThreshold: 7 };
+  const care = { ...custom, enabled: true, intervalSeconds: 1800, stretchIntervalSeconds: 2700 };
+  const work = { ...custom, enabled: true, intervalSeconds: 3600, stretchIntervalSeconds: 3600 };
+  const now = +new Date(2026, 11, 30, 14);
+  await p.clock.setFixedTime(now);
+  const journal = rollJournal(undefined, now);
+  const yesterday = week(journal.day)[5];
+  Object.assign(journal, { dailyGoal: 10, stretchToday: 2, bonus: 14,
+    lastDrinkCredit: yesterday, lastStretchCredit: journal.day, reached: { [yesterday]: 8 },
+    history: { [yesterday]: 8, [journal.day]: 7 } });
+  await p.evaluate(({ custom, journal }) => {
+    const prefs = JSON.parse(localStorage.aeri_preferences);
+    prefs.state.water = custom;
+    localStorage.aeri_preferences = JSON.stringify(prefs);
+    localStorage.aeri_water_v1 = JSON.stringify(journal);
+  }, { custom, journal });
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const group = p.getByRole("group", { name: "健康节律情景" });
+  const select = name => group.getByRole("button", { name }).click();
+  const undo = p.getByRole("button", { name: "撤销情景" });
+  async function check(name, water, dailyGoal) {
+    await group.waitFor();
+    assert.deepEqual(await group.locator("[aria-pressed=true] strong").allTextContents(), name ? [name] : []);
+    assert.equal(await p.getByRole("switch", { name: "提醒我喝水" }).isChecked(), water.enabled);
+    assert.equal(await p.getByRole("switch", { name: "提醒我伸懒腰" }).isChecked(), water.stretchEnabled);
+    assert.equal(+await p.getByLabel("饮水提醒间隔").inputValue(), water.intervalSeconds);
+    assert.equal(+await p.getByLabel("久坐提醒间隔").inputValue(), water.stretchIntervalSeconds);
+    assert.equal(+await p.getByLabel("每日目标").inputValue(), dailyGoal);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state.water), water);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_water_v1)), { ...journal, dailyGoal });
+  }
+  await p.getByText("自定义节律").waitFor();
+  await select("专注办公");
+  await check("专注办公", work, 6);
+  await select("专注办公");
+  await undo.click();
+  await check(null, custom, 10);
+  await select("轻松护眼");
+  await check("轻松护眼", care, 8);
+  await select("静默免扰");
+  await check("静默免扰", { ...care, enabled: false, stretchEnabled: false }, 8);
+  await undo.click();
+  await check("轻松护眼", care, 8);
+  assert.equal(await undo.count(), 0);
+});
+
+test("water preset undo expires at six seconds, on any manual edit or leaving Water", async (t) => {
+  const { p } = await studio(t);
+  const now = Date.now();
+  await p.clock.install({ time: now });
+  await p.goto(origin + "/#water");
+  await p.reload();
+  await p.clock.pauseAt(now + 10000);
+  const care = p.getByRole("button", { name: "轻松护眼" });
+  const undo = p.getByRole("button", { name: "撤销情景" });
+  await care.click();
+  await p.clock.fastForward(3000);
+  const quiet = p.getByRole("button", { name: "静默免扰" });
+  await quiet.click();
+  await p.clock.fastForward(5999);
+  await quiet.click();
+  assert.ok(await undo.isVisible());
+  await p.clock.fastForward(1);
+  await undo.waitFor({ state: "detached" });
+  for (const edit of [
+    () => p.getByRole("switch", { name: "提醒我喝水" }).click(),
+    () => p.getByLabel("饮水提醒间隔").selectOption("900"),
+    () => p.getByRole("switch", { name: "提醒我伸懒腰" }).click(),
+    () => p.getByLabel("久坐提醒间隔").selectOption("5400"),
+    () => p.getByLabel("每日目标").selectOption("10"),
+  ]) {
+    await care.click();
+    await undo.waitFor();
+    await edit();
+    await undo.waitFor({ state: "detached" });
+    await p.getByText("自定义节律").waitFor();
+  }
+  await care.click();
+  await undo.waitFor();
+  await p.goto(origin + "/#gear");
+  await p.getByRole("heading", { name: "通用设置" }).waitFor();
+  await p.goto(origin + "/#water");
+  await care.waitFor();
+  assert.equal(await undo.count(), 0);
+});
+
+test("water preset undo survives desktop acknowledgement, check-ins and calibration but rejects external edits", async (t) => {
+  const { p } = await studio(t);
+  const { main, at } = await desktopPet(p);
+  await p.clock.setFixedTime(at);
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const button = name => p.getByRole("button", { name, exact: true });
+  const undo = button("撤销情景");
+  const work = button("专注办公");
+  // Hold the desktop write until the setting window has rendered with the old journal.
+  await main.evaluate(async () => {
+    const { useWaterStore } = await import("/src/stores/useWaterStore.ts");
+    const { record } = useWaterStore.getState();
+    useWaterStore.setState({ record: (...args) => {
+      window.finishGoal = () => record(...args);
+      useWaterStore.setState({ record });
+    } });
+  });
+  await work.click();
+  await main.waitForFunction(() => !!window.finishGoal);
+  await undo.waitFor();
+  assert.equal(await p.getByLabel("每日目标").inputValue(), "8");
+  await main.evaluate(() => window.finishGoal());
+  await p.getByText("今日饮水 0 / 6 杯").waitFor();
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_water_v1).history), {});
+  await button("喝了一杯").click();
+  await p.getByText("今日饮水 1 / 6 杯").waitFor();
+  await button("伸个懒腰").click();
+  await p.getByText("已舒展 1 次").waitFor();
+  await main.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    const { update, water } = useSettingsStore.getState();
+    update({ water: { ...water, baselineDistance: 23, distanceThreshold: 5 } });
+  });
+  await p.getByText("23 cm").waitFor();
+  await undo.click();
+  await p.getByText("今日饮水 1 / 8 杯").waitFor();
+  const saved = await p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state.water);
+  assert.equal(saved.baselineDistance, 23);
+  assert.equal(saved.distanceThreshold, 5);
+  assert.ok(await p.getByText("已舒展 1 次").isVisible());
+  await work.click();
+  await p.getByText("今日饮水 1 / 6 杯").waitFor();
+  await undo.waitFor();
+  await main.evaluate(async () => {
+    const { useWaterStore } = await import("/src/stores/useWaterStore.ts");
+    useWaterStore.getState().record(8);
+  });
+  await p.getByText("今日饮水 1 / 8 杯").waitFor();
+  await undo.waitFor({ state: "detached" });
+  await button("静默免扰").click();
+  await undo.waitFor();
+  await main.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    const { update, water } = useSettingsStore.getState();
+    update({ water: { ...water, intervalSeconds: 900 } });
+  });
+  await undo.waitFor({ state: "detached" });
+  assert.equal(await button("静默免扰").getAttribute("aria-pressed"), "true");
+});
+
+test("water presets fit desktop day and 390px night with readable text and selection", async (t) => {
+  const { p } = await studio(t);
+  const now = +new Date(2026, 11, 30, 14);
+  await p.clock.setFixedTime(now);
+  const journal = rollJournal(undefined, now);
+  const days = week(journal.day);
+  journal.history = Object.fromEntries(days.map((day, i) => [day, [5, 8, 6, 7, 9, 8, 4][i]]));
+  journal.reached = Object.fromEntries(days.filter(day => journal.history[day] >= 8).map(day => [day, 8]));
+  journal.stretchToday = 2;
+  await p.evaluate(j => localStorage.aeri_water_v1 = JSON.stringify(j), journal);
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const group = p.getByRole("group", { name: "健康节律情景" });
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+    if (night) {
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+      await p.locator("html[data-night=true]").waitFor();
+    }
+    await group.getByRole("button", { name: night ? "专注办公" : "轻松护眼" }).click();
+    await p.getByRole("button", { name: "撤销情景" }).waitFor();
+    await p.mouse.move(0, 0);
+    await checkPresetLayout(group, night);
+    await group.evaluate((el, night) => {
+      const main = el.closest("main");
+      const head = el.closest("section").getBoundingClientRect();
+      main.scrollTop = night ? main.scrollTop + head.top - main.getBoundingClientRect().top - 14 : 0;
+      if (main.scrollWidth > main.clientWidth || document.documentElement.scrollWidth > innerWidth)
+        throw Error("Horizontal overflow");
+    }, night);
+    if (process.env.AERI_P25A_SHOTS === "1") await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p25a-water-presets-night-390.png" : "tmp/p25a-water-presets-day.png",
+    });
+  }
+});
+
 test("water undo removes only the last cup and expires at six seconds, midnight or reload", async (t) => {
   const { p } = await studio(t);
   await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
@@ -2816,37 +3040,7 @@ test("audio presets fit desktop day and 390px night with readable text and selec
     await p.getByText(`已切换为「${name}」`).waitFor();
     await p.getByRole("button", { name: "撤销情景" }).waitFor();
     await p.mouse.move(0, 0);
-    const metrics = await group.evaluate(async el => {
-      const main = el.closest("main");
-      await Promise.all(main.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})));
-      const overflow = [document.documentElement, main, ...main.querySelectorAll("*")].filter(node =>
-        node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.outerHTML.slice(0, 90));
-      const cards = [...el.querySelectorAll("button")];
-      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-      function luminance(color) {
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
-          .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
-        return .2126 * r + .7152 * g + .0722 * b;
-      }
-      function contrast(node) {
-        const bg = luminance(getComputedStyle(node.closest("button")).backgroundColor);
-        const fg = luminance(getComputedStyle(node)[node.matches("i") ? "backgroundColor" : "color"]);
-        return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
-      }
-      return {
-        overflow, rows: new Set(cards.map(card => card.offsetTop)).size,
-        widths: cards.map(card => card.offsetWidth),
-        text: Math.min(...Array.from(el.querySelectorAll("strong, small"), contrast)),
-        badge: contrast(el.querySelector("[aria-pressed=true] i")),
-      };
-    });
-    assert.deepEqual(metrics.overflow, []);
-    assert.equal(metrics.rows, night ? 3 : 1);
-    assert.equal(metrics.widths.length, 3);
-    assert.ok(Math.max(...metrics.widths) - Math.min(...metrics.widths) <= 1);
-    assert.ok(metrics.text >= 4.5 && metrics.badge >= 3, JSON.stringify(metrics));
+    await checkPresetLayout(group, night);
     if (process.env.AERI_P19A_SHOTS) await p.screenshot({
       animations: "disabled", path: night ? "tmp/p19a-voice-night-390.png" : "tmp/p19a-voice-day.png",
     });

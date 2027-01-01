@@ -4,6 +4,7 @@ import { pets } from "../../src/systems/animation/animations.ts";
 import { emptyDiary, recordEntry } from "../../src/systems/companion/presence.ts";
 import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { evaluateDistance, evaluateVibrationWithCup } from "../../src/systems/water/engine.ts";
+import { applyWaterPreset, detectWaterPreset, snapshotWaterPreset } from "../../src/systems/water/presets.ts";
 import {
   allowHealth, checkIn, hydrationSummary, hydrationTip, reminders, rollJournal, undoDrink, validJournal,
   waterDefaults, waterKey, waterPreferences, week,
@@ -11,6 +12,41 @@ import {
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
 const drink = (j, n, time) => Array.from({ length: n }).reduce(s => checkIn(s, "drink", time), j);
+
+const custom = Object.freeze({
+  enabled: false, intervalSeconds: 900, stretchEnabled: true, stretchIntervalSeconds: 5400,
+  baselineDistance: 21, distanceThreshold: 7,
+});
+const care = { ...custom, enabled: true, intervalSeconds: 1800, stretchIntervalSeconds: 2700 };
+const work = { ...custom, enabled: true, intervalSeconds: 3600, stretchIntervalSeconds: 3600 };
+const quiet = { ...custom, stretchEnabled: false };
+
+test("water presets require an exact rhythm except for paused intervals and goal", () => {
+  for (const [id, water, goal] of [["care", care, 8], ["work", work, 6]]) {
+    assert.equal(detectWaterPreset(water, goal), id);
+    for (const patch of [{ enabled: false }, { stretchEnabled: false }, { intervalSeconds: 900 },
+      { stretchIntervalSeconds: 5400 }]) {
+      assert.equal(detectWaterPreset({ ...water, ...patch }, goal), null);
+    }
+    assert.equal(detectWaterPreset(water, 10), null);
+  }
+  assert.equal(detectWaterPreset(quiet, 4), "quiet");
+  assert.equal(detectWaterPreset({ ...quiet, intervalSeconds: 7200, stretchIntervalSeconds: 1800 }, 10), "quiet");
+});
+
+test("applying water presets preserves calibration, quiet keeps both intervals and goal, repeats do nothing", () => {
+  for (const [id, water, dailyGoal] of [["care", care, 8], ["work", work, 6], ["quiet", quiet, 10]]) {
+    assert.deepEqual(applyWaterPreset(custom, 10, id), { water, dailyGoal, changed: true });
+    assert.deepEqual(applyWaterPreset(water, dailyGoal, id), { water, dailyGoal, changed: false });
+  }
+  assert.deepEqual(applyWaterPreset(work, 8, "work"), { water: work, dailyGoal: 6, changed: true });
+});
+
+test("water undo snapshots include only the five rhythm preferences", () => {
+  assert.deepEqual(snapshotWaterPreset(custom, 10), {
+    enabled: false, intervalSeconds: 900, stretchEnabled: true, stretchIntervalSeconds: 5400, dailyGoal: 10,
+  });
+});
 
 test("seven-day totals include empty days and keep yesterday's streak until midnight", () => {
   let j = rollJournal(undefined, at(25));

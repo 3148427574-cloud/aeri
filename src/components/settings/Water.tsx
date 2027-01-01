@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { shallow } from "zustand/shallow";
 import { useHardwareStore } from "../../stores/useHardwareStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
@@ -7,6 +8,11 @@ import { companion } from "../../systems/companion/growth";
 import {
   goals, hydrationSummary, hydrationTip, intervals, stretchIntervals, todayKey, week, type Journal,
 } from "../../systems/water/journal";
+import {
+  applyWaterPreset, detectWaterPreset, snapshotWaterPreset, waterPresets,
+  type WaterPresetId, type WaterPresetSnapshot,
+} from "../../systems/water/presets";
+import type { DrinkWaterConfig } from "../../systems/water/types";
 import { requestHealth } from "../../tauri/companion";
 import { useAvatar } from "../pet/avatars";
 import { Group, Row, Toggle } from "./Controls";
@@ -115,6 +121,87 @@ function useDrinkUndo() {
   return { drink, undo: until > Date.now() ? undo : undefined };
 }
 
+const presetIcons = { care: "eye", work: "water", quiet: "moon" } as const;
+
+function useWaterPresets(water: DrinkWaterConfig, dailyGoal: number) {
+  const [undo, setUndo] = useState<{
+    previous: WaterPresetSnapshot;
+    expected: WaterPresetSnapshot;
+    expires: number;
+  }>();
+  const pendingGoals = useRef<number[]>([]);
+  const goal = undo?.expected.dailyGoal ?? dailyGoal;
+  const active = detectWaterPreset(water, goal);
+
+  // The desktop can acknowledge several quick switches in one storage event.
+  // Consume each expected write once, so a later return to the old goal is an edit.
+  useEffect(() => useWaterStore.subscribe(({ journal, error }, prev) => {
+    if (error && !prev.error) {
+      pendingGoals.current = [];
+      setUndo(undefined);
+      return;
+    }
+    if (journal === prev.journal) return;
+    const index = pendingGoals.current.indexOf(journal.dailyGoal);
+    if (index >= 0) pendingGoals.current.splice(0, index + 1);
+    else if (journal.dailyGoal !== prev.journal.dailyGoal) {
+      pendingGoals.current = [];
+      setUndo(undefined);
+    }
+  }), []);
+
+  useEffect(() => {
+    if (!undo) return;
+    const { expected, expires } = undo;
+    const timer = window.setTimeout(() => {
+      pendingGoals.current = [];
+      setUndo(undefined);
+    }, expires - Date.now());
+    const unsubscribe = useSettingsStore.subscribe(({ water }) => {
+      if (!shallow(snapshotWaterPreset(water, expected.dailyGoal), expected)) setUndo(undefined);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [undo]);
+
+  function writeGoal(next: number, previous: number) {
+    if (next === previous) return;
+    pendingGoals.current.push(next);
+    void requestHealth(next, "preset");
+  }
+
+  function select(id: WaterPresetId) {
+    const current = useSettingsStore.getState();
+    const pending = pendingGoals.current;
+    const currentGoal = pending[pending.length - 1] ?? dailyGoal;
+    const next = applyWaterPreset(current.water, currentGoal, id);
+    if (!next.changed) return;
+    const previous = snapshotWaterPreset(current.water, currentGoal);
+    current.update({ water: next.water });
+    setUndo({ previous, expected: snapshotWaterPreset(next.water, next.dailyGoal), expires: Date.now() + 6000 });
+    writeGoal(next.dailyGoal, currentGoal);
+  }
+
+  function restore() {
+    setUndo(undefined);
+    if (!undo || Date.now() >= undo.expires) return;
+    const { dailyGoal, ...preferences } = undo.previous;
+    const current = useSettingsStore.getState();
+    current.update({ water: { ...current.water, ...preferences } });
+    writeGoal(dailyGoal, goal);
+  }
+
+  function changeGoal(value: number) {
+    setUndo(undefined);
+    pendingGoals.current = [];
+    void requestHealth(value);
+  }
+
+  return { active, select, restore: undo ? restore : undefined, changeGoal };
+}
+
 function Interval({ label, value, options, change }: {
   label: string; value: number; options: number[]; change: (v: number) => void;
 }) {
@@ -135,6 +222,7 @@ export default function Water() {
   const avatar = useAvatar();
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const { drink, undo } = useDrinkUndo();
+  const preset = useWaterPresets(water, dailyGoal);
   const { connected, sensorData } = useHardwareStore();
   const hasDistance = connected && sensorData.distance !== null && !!filteredDistance;
   const left = Math.max(0, water.intervalSeconds - Math.floor(secondsSinceLastDrink));
@@ -166,13 +254,37 @@ export default function Water() {
         <Week journal={journal} />
       </div>
       {error && <p className={s.error} role="alert">打卡记录暂时无法读写，请检查本机存储空间。</p>}
+      <Group title="健康节律" action={
+        <div className={s.presetAction}>
+          {preset.restore ? (
+            <button type="button" className={s.secondary} onClick={preset.restore}>
+              <Icon name="reset" size={16} />
+              撤销情景
+            </button>
+          ) : preset.active === null && <span>自定义节律</span>}
+        </div>
+      }>
+        <div className={`${s.presets} ${w.rhythms}`} role="group" aria-label="健康节律情景">
+          {waterPresets.map(({ id, title, description }) => (
+            <button key={id} type="button" aria-pressed={preset.active === id}
+              aria-label={title} aria-describedby={`water-preset-${id}`} onClick={() => preset.select(id)}>
+              <strong>
+                <Icon name={presetIcons[id]} size={18} />
+                {title}
+                {preset.active === id && <i><Icon name="check" size={14} /></i>}
+              </strong>
+              <small id={`water-preset-${id}`}>{description}</small>
+            </button>
+          ))}
+        </div>
+      </Group>
       <div className={w.settings}>
         <Group title="饮水与目标">
           <Toggle title="提醒我喝水" value={water.enabled} change={(enabled) => change({ enabled })} />
           <Interval label="饮水提醒间隔" value={water.intervalSeconds} options={intervals}
             change={(intervalSeconds) => change({ intervalSeconds })} />
           <Row title="每日目标" hint="每日首次达标 +6 暖星">
-            <select aria-label="每日目标" value={dailyGoal} onChange={(e) => requestHealth(+e.target.value)}>
+            <select aria-label="每日目标" value={dailyGoal} onChange={(e) => preset.changeGoal(+e.target.value)}>
               {goals.map((n) => <option key={n} value={n}>{n} 杯</option>)}
             </select>
           </Row>
