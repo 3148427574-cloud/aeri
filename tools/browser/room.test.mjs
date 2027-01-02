@@ -1233,10 +1233,10 @@ test("focus break fits the desktop and only explicit stretch or drink earns cred
   assert.deepEqual(await counts(), [1, 1]);
 });
 
-const archiveVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0", "2.13.0", "2.14.0", "2.15.0", "2.16.0", "2.17.0", "2.18.0", "2.19.0", "2.20.0"];
+const archiveVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0", "2.13.0", "2.14.0", "2.15.0", "2.16.0", "2.17.0", "2.18.0", "2.19.0", "2.20.0", "2.21.0"];
 
 async function checkArchiveDefaults(p) {
-  const title = p.getByText(/^Aeri v2\.20\.0\b/);
+  const title = p.getByText(/^Aeri v2\.21\.0\b/);
   const hint = p.getByText("兼容 " + archiveVersions.join(" / ") + " · JSON ≤ 10 MB", { exact: true });
   const target = p.getByLabel("导出版本");
   for (const item of [title, hint, target]) {
@@ -1248,7 +1248,7 @@ async function checkArchiveDefaults(p) {
   }
   assert.equal(await target.inputValue(), "current");
   assert.deepEqual(await target.locator("option").allTextContents(), [
-    "当前版本 2.20.0", ...archiveVersions.slice(0, -1).reverse().map(version => "兼容 " + version),
+    "当前版本 2.21.0", ...archiveVersions.slice(0, -1).reverse().map(version => "兼容 " + version),
   ]);
   return target;
 }
@@ -1347,6 +1347,10 @@ test("General follows local daylight across both boundaries, reload and manual o
       animations: "disabled",
       path: dark ? "tmp/p44a-general-night-390.png" : "tmp/p44a-general-day.png",
     });
+    if (process.env.AERI_P46A_SHOTS === "1") await p.screenshot({
+      animations: "disabled",
+      path: dark ? "tmp/p46a-general-night-390.png" : "tmp/p46a-general-day.png",
+    });
     for (const help of [p.getByText(/抛玩具.*轻音/), p.getByText("⌘ / Ctrl + 1–9 快速切换设置页")]) {
       await help.scrollIntoViewIfNeeded();
       assert.ok(await help.evaluate(el => {
@@ -1359,7 +1363,7 @@ test("General follows local daylight across both boundaries, reload and manual o
     // 2.0.0 through 2.3.0 have individual hints, and the last entry is the current release.
     for (const version of archiveVersions.slice(4, -1).reverse()) {
       await target.selectOption(version);
-      await p.getByText("保留全部 v1 备份字段，与 2.20.0 完全互通", { exact: true }).waitFor();
+      await p.getByText("保留全部 v1 备份字段，与 2.21.0 完全互通", { exact: true }).waitFor();
       assert.ok(await p.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
       await target.selectOption("current");
     }
@@ -1555,7 +1559,7 @@ test("quick jump fits the desktop sidebar by day and the 390px header by night",
   }
 });
 
-test("General defaults to v2.20.0, shows shortcut help and previews and restores all twenty-one v1 exports", async (t) => {
+test("General defaults to v2.21.0, shows shortcut help and previews and restores all twenty-two v1 exports", async (t) => {
   const { p } = await studio(t);
   await p.clock.setFixedTime(new Date(2026, 11, 31, 21));
   await p.goto(origin + "/#gear");
@@ -1565,7 +1569,7 @@ test("General defaults to v2.20.0, shows shortcut help and previews and restores
   const auto = p.getByRole("switch", { name: "按时间自动切换昼夜" });
   const picker = p.getByLabel("选择备份文件");
   for (const version of [...archiveVersions].reverse()) {
-    const current = version === "2.20.0";
+    const current = version === "2.21.0";
     const supportsAuto = !["2.0.0", "2.1.0", "2.2.0"].includes(version);
     if (!(await auto.isChecked())) await auto.click();
     if (!current) await target.selectOption(version);
@@ -1674,7 +1678,7 @@ test("General compares a backup before restore and saves the full current archiv
   const download = p.waitForEvent("download");
   await save.click();
   const current = JSON.parse(readFileSync(await (await download).path()));
-  assert.equal(current.appVersion, "2.20.0");
+  assert.equal(current.appVersion, "2.21.0");
   assert.equal(current.data.aeri_user_profile.state.birthday, "05-12");
   assert.equal(current.data.aeri_growth_v1_puppy.points, 78);
   assert.equal(current.data.aeri_chat_store.state.messages.length, 8);
