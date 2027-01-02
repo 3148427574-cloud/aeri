@@ -182,6 +182,7 @@
   font-size: 11.5px;
   font-weight: 560;
   white-space: nowrap;
+  transition: none;
 }
 .week .copyWeek:hover {
   background: var(--wash);

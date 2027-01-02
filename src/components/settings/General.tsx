@@ -120,6 +120,7 @@ const legacyHints = {
   "2.13.0": fullBackupHint,
   "2.14.0": fullBackupHint,
   "2.15.0": fullBackupHint,
+  "2.16.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
