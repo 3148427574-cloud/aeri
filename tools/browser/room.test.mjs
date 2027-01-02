@@ -5773,3 +5773,46 @@ test("star ledger copies a three-line offline balance summary and fits 390px nig
     await p.screenshot({ animations: "disabled", path: "tmp/p33c-ledger-night-390.png" });
   }
 });
+
+test("quick jump switches directly to another pixel pet via search and omits the current pet", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#shirt");
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+
+  await p.keyboard.press("Meta+k");
+  await input.waitFor();
+  await input.fill("切换伙伴");
+  assert.equal(await dialog.getByRole("option").count(), 4);
+  assert.equal(await dialog.getByRole("option", { name: /切换到小边牧/ }).count(), 0);
+  if (process.env.AERI_P35A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35a-quickjump-pets-day.png" });
+  }
+
+  await input.fill("橘猫");
+  const switchCat = dialog.getByRole("option", { name: /切换到橘子猫/ });
+  await switchCat.waitFor();
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByText("橘子猫的小屋").waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.keyboard.press("Control+k");
+  await input.waitFor();
+  await input.fill("边牧");
+  const switchPuppy = dialog.getByRole("option", { name: /切换到小边牧/ });
+  await switchPuppy.waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P35A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35a-quickjump-pets-night-390.png" });
+  }
+  await switchPuppy.click();
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByText("小边牧的小屋").waitFor();
+});

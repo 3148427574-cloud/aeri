@@ -1,3 +1,5 @@
+import { pets, type Pet } from "../animation/animations.ts";
+import { species } from "../companion/growth.ts";
 import { pageKeys, type PageKey } from "./shortcuts.ts";
 
 export function isQuickJumpShortcut(event: {
@@ -59,15 +61,32 @@ export const quickJumpEntries = [
 
 export type QuickJumpPageItem = ReturnType<typeof entry>;
 
-export type QuickJumpAction = {
-  action: "toggle-night";
-  icon: "sun" | "moon";
-  title: string;
-  section: string;
-  keywords: string;
-};
+export type QuickJumpAction =
+  | {
+      action: "toggle-night";
+      icon: "sun" | "moon";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
+      action: "switch-pet";
+      pet: Pet;
+      icon: "paw";
+      title: string;
+      section: string;
+      keywords: string;
+    };
 
 export type QuickJumpResult = QuickJumpPageItem | QuickJumpAction;
+
+const petSwitchKeywords: Record<Pet, string> = {
+  puppy: "小边牧 边牧 小狗 切宠 切换伙伴 puppy dog collie",
+  cat: "橘子猫 橘猫 小猫 切宠 切换伙伴 cat orange",
+  bunny: "雪团兔 白兔 小兔 切宠 切换伙伴 bunny rabbit",
+  panda: "小熊猫 熊猫 切宠 切换伙伴 panda",
+  chick: "小黄鸡 黄鸡 小鸡 切宠 切换伙伴 chick",
+};
 
 export function quickJumpActions(night: boolean): QuickJumpAction[] {
   return [
@@ -79,6 +98,19 @@ export function quickJumpActions(night: boolean): QuickJumpAction[] {
       keywords: "深色 浅色 夜间 白天 暗黑 亮色 主题 切换 dark light night day theme toggle",
     },
   ];
+}
+
+export function quickJumpPetActions(currentPet?: string): QuickJumpAction[] {
+  return pets
+    .filter((pet) => pet !== currentPet)
+    .map((pet) => ({
+      action: "switch-pet" as const,
+      pet,
+      icon: "paw" as const,
+      title: "切换到" + species[pet],
+      section: "切换伙伴",
+      keywords: petSwitchKeywords[pet],
+    }));
 }
 
 export function searchQuickJump(query: string) {
@@ -97,12 +129,16 @@ export function searchQuickJump(query: string) {
   return matches.sort((a, b) => b.score - a.score).map(({ item }) => item);
 }
 
-export function searchQuickJumpItems(query: string, night: boolean): QuickJumpResult[] {
+export function searchQuickJumpItems(query: string, night: boolean, currentPet?: string): QuickJumpResult[] {
   const text = query.trim().toLowerCase();
   if (!text) return quickJumpEntries.filter((item) => item.primary);
 
   const words = text.split(/\s+/);
-  const pool: QuickJumpResult[] = [...quickJumpActions(night), ...quickJumpEntries];
+  const pool: QuickJumpResult[] = [
+    ...quickJumpActions(night),
+    ...quickJumpPetActions(currentPet),
+    ...quickJumpEntries,
+  ];
   const matches = pool.flatMap((item) => {
     const title = item.title.toLowerCase();
     const fields = [title, item.section.toLowerCase(), item.keywords];

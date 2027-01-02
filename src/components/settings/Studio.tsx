@@ -43,6 +43,8 @@ export default function Studio() {
   const [jumpOpen, setJumpOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
   const userName = useProfileStore((p) => p.userName);
+  const petAvatar = useProfileStore((p) => p.petAvatar);
+  const updateProfile = useProfileStore((p) => p.updateProfile);
   const night = useSettingsStore((st) => st.night);
   const updateSettings = useSettingsStore((st) => st.update);
   const title = pageTitles[page];
@@ -164,6 +166,7 @@ export default function Studio() {
       {jumpOpen && (
         <QuickJump
           currentPage={page}
+          currentPet={petAvatar}
           night={night}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
@@ -173,6 +176,11 @@ export default function Studio() {
           }}
           onToggleNight={() => {
             updateSettings({ night: !night });
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onSwitchPet={(pet) => {
+            updateProfile({ petAvatar: pet });
             setJumpOpen(false);
             setOpen(false);
           }}

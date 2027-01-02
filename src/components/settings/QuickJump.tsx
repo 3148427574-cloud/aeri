@@ -1,24 +1,36 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { Pet } from "../../systems/animation/animations";
 import { searchQuickJumpItems, type QuickJumpResult } from "../../systems/release/quickJump";
 import type { PageKey } from "../../systems/release/shortcuts";
+import { avatars } from "../pet/avatars";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
 
 type Props = {
   currentPage: PageKey;
+  currentPet: string;
   night: boolean;
   onClose: () => void;
   onJump: (page: PageKey) => void;
   onToggleNight: () => void;
+  onSwitchPet: (pet: Pet) => void;
 };
 
-export default function QuickJump({ currentPage, night, onClose, onJump, onToggleNight }: Props) {
+export default function QuickJump({
+  currentPage,
+  currentPet,
+  night,
+  onClose,
+  onJump,
+  onToggleNight,
+  onSwitchPet,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const results = searchQuickJumpItems(query, night);
+  const results = searchQuickJumpItems(query, night, currentPet);
 
   useLayoutEffect(() => {
     const panel = dialog.current!;
@@ -37,7 +49,8 @@ export default function QuickJump({ currentPage, night, onClose, onJump, onToggl
 
   function activate(item: QuickJumpResult) {
     if ("action" in item) {
-      onToggleNight();
+      if (item.action === "toggle-night") onToggleNight();
+      else onSwitchPet(item.pet);
       return;
     }
     onJump(item.page);
@@ -72,7 +85,7 @@ export default function QuickJump({ currentPage, night, onClose, onJump, onToggl
             aria-label="搜索设置项"
             aria-controls="jump-results"
             aria-activedescendant={results.length ? "jump-option-" + index : undefined}
-            placeholder="搜索页面或功能，如「深色」「暖星」「备份」…"
+            placeholder="搜索页面、伙伴或操作，如「橘猫」「深色」「备份」…"
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
@@ -93,9 +106,12 @@ export default function QuickJump({ currentPage, night, onClose, onJump, onToggl
           {results.map((item, i) => {
             const isAction = "action" in item;
             const isCurrent = !isAction && item.primary && item.page === currentPage;
+            const petAvatar = isAction && item.action === "switch-pet"
+              ? avatars.find((a) => a.id === item.pet)?.image
+              : undefined;
             return (
               <div
-                key={isAction ? item.action : item.title}
+                key={isAction ? (item.action === "switch-pet" ? "pet-" + item.pet : item.action) : item.title}
                 id={"jump-option-" + i}
                 ref={index === i ? selected : undefined}
                 role="option"
@@ -103,7 +119,11 @@ export default function QuickJump({ currentPage, night, onClose, onJump, onToggl
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => activate(item)}
               >
-                <Icon name={isAction ? item.icon : item.page} size={18} />
+                {petAvatar ? (
+                  <img className={s.jumpPet} src={petAvatar} alt="" width="20" height="20" />
+                ) : (
+                  <Icon name={isAction ? item.icon : item.page} size={18} />
+                )}
                 <span>{item.title}</span>
                 {isAction ? (
                   <>

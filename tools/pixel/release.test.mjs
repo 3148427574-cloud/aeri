@@ -23,6 +23,7 @@ import {
   isQuickJumpShortcut,
   quickJumpActions,
   quickJumpEntries,
+  quickJumpPetActions,
   searchQuickJump,
   searchQuickJumpItems,
 } from "../../src/systems/release/quickJump.ts";
@@ -108,6 +109,15 @@ test("quick jump search items include instant theme toggle without altering empt
   assert.equal(lightHit[0].title, "切换到浅色模式");
   assert.equal(searchQuickJumpItems("暖星", false).length, 1);
   assert.equal(searchQuickJumpItems("暖星", false)[0].page, "shirt");
+  assert.deepEqual(quickJumpPetActions("puppy").map((a) => a.pet), ["cat", "bunny", "panda", "chick"]);
+  assert.deepEqual(quickJumpPetActions("custom").map((a) => a.pet), pets);
+  const catHit = searchQuickJumpItems("橘猫", false, "puppy");
+  assert.equal(catHit.length, 1);
+  assert.equal(catHit[0].action, "switch-pet");
+  assert.equal(catHit[0].pet, "cat");
+  assert.equal(searchQuickJumpItems("小边牧", false, "puppy").length, 0);
+  const switchHits = searchQuickJumpItems("切宠", false, "cat").filter((i) => "action" in i);
+  assert.equal(switchHits.length, 4);
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {
