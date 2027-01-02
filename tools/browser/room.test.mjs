@@ -6711,6 +6711,55 @@ test("desk tasks copies a Markdown checklist offline and fits 390px night mode",
   }
 });
 
+test("desk tasks clears completed items with six-second undo in day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  const desk = p.locator("section[aria-label='今日三件小事']");
+  await desk.waitFor();
+  const clearBtn = desk.getByRole("button", { name: "清空已完成的小事" });
+  assert.equal(await clearBtn.count(), 0);
+
+  await addDeskTask(p, "晨间散步十分钟");
+  await addDeskTask(p, "整理桌宠小屋");
+  await addDeskTask(p, "喝满八杯温水");
+  assert.equal(await clearBtn.count(), 0);
+
+  await desk.getByLabel("完成任务：晨间散步十分钟").check();
+  await desk.getByLabel("完成任务：喝满八杯温水").check();
+  await clearBtn.waitFor();
+  await desk.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P53A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p53a-tasks-clear-day.png" });
+  }
+
+  await clearBtn.click();
+  await desk.getByText("已清空 2 件已完成小事").waitFor();
+  assert.equal(await clearBtn.count(), 0);
+  assert.equal(await desk.getByRole("checkbox").count(), 1);
+  await desk.getByLabel("完成任务：整理桌宠小屋").waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await desk.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P53A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p53a-tasks-clear-night-390.png" });
+  }
+
+  await desk.getByRole("button", { name: "撤销清空" }).click();
+  assert.equal(await desk.getByRole("checkbox").count(), 3);
+  assert.equal(await desk.getByLabel("完成任务：晨间散步十分钟").isChecked(), true);
+  assert.equal(await desk.getByLabel("完成任务：整理桌宠小屋").isChecked(), false);
+  assert.equal(await desk.getByLabel("完成任务：喝满八杯温水").isChecked(), true);
+  await clearBtn.waitFor();
+});
+
 test("star ledger copies a three-line offline balance summary and fits 390px night mode", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });

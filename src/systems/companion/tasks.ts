@@ -8,6 +8,7 @@ export const TASKS_UPDATED_EVENT = "aeri-tasks-updated";
 
 export type DeskTask = { id: string; text: string; done: boolean };
 export type DeskTaskBoard = { day: number; items: DeskTask[] };
+export type RemovedDeskTask = { task: DeskTask; index: number };
 
 export function sanitizeTaskText(raw: string): string {
   const clean = raw
@@ -50,13 +51,19 @@ export function readTaskBoard(raw: string | null, now: number): DeskTaskBoard {
   }
 }
 
-export function addTask(board: DeskTaskBoard, rawText: string, now: number, reservedId?: string): DeskTaskBoard {
+export function addTask(
+  board: DeskTaskBoard,
+  rawText: string,
+  now: number,
+  reservedIds?: string | readonly string[],
+): DeskTaskBoard {
   const text = sanitizeTaskText(rawText);
   if (!text || board.items.length >= MAX_DAILY_TASKS) return board;
+  const reserved = typeof reservedIds === "string" ? [reservedIds] : (reservedIds ?? []);
   // A fixed clock must not reuse the ID of a task still available for undo.
   let suffix = 0;
   const prefix = now.toString(36) + "-";
-  while (reservedId === prefix + suffix || board.items.some((item) => item.id === prefix + suffix)) suffix++;
+  while (reserved.includes(prefix + suffix) || board.items.some((item) => item.id === prefix + suffix)) suffix++;
   const task = { id: prefix + suffix, text, done: false };
   return { ...board, items: [...board.items, task] };
 }
@@ -76,6 +83,20 @@ export function toggleTask(board: DeskTaskBoard, id: string) {
 export function removeTask(board: DeskTaskBoard, id: string): DeskTaskBoard {
   const items = board.items.filter((item) => item.id !== id);
   return items.length === board.items.length ? board : { ...board, items };
+}
+
+export function clearCompletedTasks(board: DeskTaskBoard): {
+  board: DeskTaskBoard;
+  removed: RemovedDeskTask[];
+} {
+  const removed: RemovedDeskTask[] = [];
+  const items: DeskTask[] = [];
+  board.items.forEach((task, index) => {
+    if (task.done) removed.push({ task, index });
+    else items.push(task);
+  });
+  if (!removed.length) return { board, removed };
+  return { board: { ...board, items }, removed };
 }
 
 const petStarters: Record<Pet | "custom", string> = {
@@ -101,6 +122,15 @@ export function restoreTask(board: DeskTaskBoard, task: DeskTask, index: number)
   const items = [...board.items];
   items.splice(Math.max(0, Math.min(index, items.length)), 0, task);
   return { ...board, items };
+}
+
+export function restoreTasks(board: DeskTaskBoard, removed: readonly RemovedDeskTask[]): DeskTaskBoard {
+  if (!removed.length) return board;
+  let next = board;
+  for (const entry of [...removed].sort((a, b) => a.index - b.index)) {
+    next = restoreTask(next, entry.task, entry.index);
+  }
+  return next;
 }
 
 const cheers: Record<Pet | "custom", [string, string, string]> = {

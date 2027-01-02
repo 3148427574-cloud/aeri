@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { pets } from "../../src/systems/animation/animations.ts";
 import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
 import {
-  MAX_TASK_LEN, addTask, availableTaskStarters, emptyTaskBoard, formatDeskTasksText, fortuneTaskStatus,
-  readTaskBoard, removeTask, restoreTask,
+  MAX_TASK_LEN, addTask, availableTaskStarters, clearCompletedTasks, emptyTaskBoard, formatDeskTasksText,
+  fortuneTaskStatus, readTaskBoard, removeTask, restoreTask, restoreTasks,
   sanitizeTaskText, taskCheer, toggleTask,
 } from "../../src/systems/companion/tasks.ts";
 
@@ -159,4 +159,20 @@ test("formatDeskTasksText builds a clean Markdown checklist with completion chee
     "- [x] 散步",
     taskCheer("puppy", 3, 3),
   ]);
+});
+
+test("clearCompletedTasks removes only checked items and restoreTasks puts them back in original order", () => {
+  assert.deepEqual(clearCompletedTasks(full), { board: full, removed: [] });
+  const twoDone = toggleTask(toggleTask(full, full.items[0].id).board, full.items[2].id).board;
+  const cleared = clearCompletedTasks(twoDone);
+  assert.deepEqual(cleared.board.items.map((t) => t.text), ["看书"]);
+  assert.deepEqual(cleared.removed.map((r) => [r.index, r.task.text]), [[0, "写信"], [2, "散步"]]);
+  assert.deepEqual(restoreTasks(cleared.board, cleared.removed), twoDone);
+
+  // Adding a new task with reserved IDs prevents ID reuse and caps restoration at MAX_DAILY_TASKS.
+  const added = addTask(cleared.board, "泡茶", now, cleared.removed.map((r) => r.task.id));
+  assert.ok(!cleared.removed.some((r) => r.task.id === added.items[1].id));
+  const partialRestore = restoreTasks(added, cleared.removed);
+  assert.equal(partialRestore.items.length, 3);
+  assert.deepEqual(partialRestore.items.map((t) => t.text), ["写信", "看书", "泡茶"]);
 });

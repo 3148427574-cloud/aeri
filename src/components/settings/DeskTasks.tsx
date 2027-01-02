@@ -3,8 +3,8 @@ import { playSfx } from "../../stores/useAudioStore";
 import type { Pet } from "../../systems/animation/animations";
 import {
   MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, TASKS_UPDATED_EVENT, addTask, availableTaskStarters,
-  formatDeskTasksText, readTaskBoard, removeTask, restoreTask, sanitizeTaskText, taskCheer, toggleTask,
-  type DeskTask, type DeskTaskBoard,
+  clearCompletedTasks, formatDeskTasksText, readTaskBoard, removeTask, restoreTasks, sanitizeTaskText,
+  taskCheer, toggleTask, type DeskTaskBoard, type RemovedDeskTask,
 } from "../../systems/companion/tasks";
 import { requestTaskCheer } from "../../tauri/companion";
 import { useAvatar } from "../pet/avatars";
@@ -27,7 +27,7 @@ function CompletedBadge() {
 }
 
 type Props = { pet?: Pet };
-type Undo = { day: number; task: DeskTask; index: number; expiresAt: number };
+type Undo = { day: number; entries: RemovedDeskTask[]; kind: "single" | "completed"; expiresAt: number };
 
 export default function DeskTasks({ pet }: Props) {
   const day = useLocalDay();
@@ -114,8 +114,16 @@ function DailyList({ pet }: Props) {
     const current = latest();
     const index = current.items.findIndex((item) => item.id === id);
     if (index < 0) return;
-    setUndo({ day: current.day, task: current.items[index], index, expiresAt: Date.now() + 6000 });
+    setUndo({ day: current.day, entries: [{ task: current.items[index], index }], kind: "single", expiresAt: Date.now() + 6000 });
     save(removeTask(current, id));
+  }
+
+  function clearDone() {
+    const current = latest();
+    const result = clearCompletedTasks(current);
+    if (!result.removed.length) return;
+    setUndo({ day: current.day, entries: result.removed, kind: "completed", expiresAt: Date.now() + 6000 });
+    save(result.board);
   }
 
   function undoDelete() {
@@ -123,7 +131,7 @@ function DailyList({ pet }: Props) {
     const current = latest();
     setUndo(null);
     if (current.day !== undo.day || Date.now() >= undo.expiresAt) return;
-    const next = restoreTask(current, undo.task, undo.index);
+    const next = restoreTasks(current, undo.entries);
     if (next !== current) save(next);
   }
 
@@ -136,6 +144,16 @@ function DailyList({ pet }: Props) {
         </svg>
         <strong>今日三件小事</strong>
         <div className={s.meta}>
+          {done > 0 && (
+            <button
+              type="button"
+              className={s.clearDone}
+              aria-label="清空已完成的小事"
+              onClick={clearDone}
+            >
+              清已完成
+            </button>
+          )}
           {board.items.length > 0 && (
             <button
               type="button"
@@ -181,7 +199,7 @@ function DailyList({ pet }: Props) {
         <form onSubmit={(event) => {
           event.preventDefault();
           const current = latest();
-          const next = addTask(current, draft, Date.now(), undo?.task.id);
+          const next = addTask(current, draft, Date.now(), undo?.entries.map((entry) => entry.task.id));
           if (next === current) return;
           save(next);
           setDraft("");
@@ -198,15 +216,21 @@ function DailyList({ pet }: Props) {
             <button type="button" key={text} onClick={() => {
               const current = latest();
               if (!availableTaskStarters(current, pet).includes(text)) return;
-              save(addTask(current, text, Date.now(), undo?.task.id));
+              save(addTask(current, text, Date.now(), undo?.entries.map((entry) => entry.task.id)));
             }}>{text}</button>
           ))}
         </div>
       )}
       {undo && (
         <div className={s.undo} role="status">
-          <span>已删除「{undo.task.text}」</span>
-          <button type="button" onClick={undoDelete}>撤销删除</button>
+          <span>
+            {undo.kind === "completed"
+              ? `已清空 ${undo.entries.length} 件已完成小事`
+              : `已删除「${undo.entries[0].task.text}」`}
+          </span>
+          <button type="button" onClick={undoDelete}>
+            {undo.kind === "completed" ? "撤销清空" : "撤销删除"}
+          </button>
         </div>
       )}
       <div className={s.cheer} role="status" aria-live="polite">
