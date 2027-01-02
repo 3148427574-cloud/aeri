@@ -1325,6 +1325,7 @@ test("quick jump filters settings, wraps selection and protects IME and backgrou
   for (const [term, title] of [
     ["暖星", "暖星账本与商店"], ["全家福", "五宠全家福护照与生日"],
     ["纪念物图鉴", "五宠全家福护照与生日"], ["keepsake album collection", "五宠全家福护照与生日"],
+    ["里程碑 倒计时 徽章", "五宠全家福护照与生日"], ["milestone countdown badge", "五宠全家福护照与生日"],
   ]) {
     await input.fill(term);
     assert.deepEqual(await options.locator("span").allTextContents(), [title]);
@@ -4017,9 +4018,7 @@ test("family passport keepsake album shows the first wish and full collection em
   await full.album.getByText("五只伙伴的 15 件像素纪念物已全部集齐！").waitFor();
 });
 
-test("family passport shares shop totals, switches the live pet and celebrates once across reloads", async (t) => {
-  const { p } = await studio(t);
-  const today = new Date();
+async function seedFamilyPassport(p) {
   const entries = {
     aeri_water_v1: { ...rollJournal(), bonus: 7 },
     aeri_decor_v1: {
@@ -4041,6 +4040,76 @@ test("family passport shares shop totals, switches the live pet and celebrates o
     for (const [k, v] of Object.entries(data)) localStorage.setItem(k, JSON.stringify(v));
   }, entries);
   await p.reload();
+}
+
+test("family passport milestones reflect saved totals and fit a 390px night viewport", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.setFixedTime(new Date(2027, 1, 10, 12));
+  await seedFamilyPassport(p);
+  await p.goto(origin + "/#user");
+  await p.getByLabel("生日月份").selectOption("2");
+  await p.getByLabel("生日日期").selectOption("29");
+  const hint = p.getByText("生日当天五只伙伴会为你送上祝福 · 还有 18 天", { exact: true });
+  const strip = p.getByRole("region", { name: "陪伴里程碑" });
+  for (const night of [false, true]) {
+    if (night) {
+      await p.goto(origin + "/#shirt");
+      await p.getByTitle("切换到夜晚").click();
+      await p.goto(origin + "/#user");
+    }
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+    assert.equal(await p.locator("html[data-night=true]").count(), Number(night));
+    await hint.waitFor();
+    await strip.getByText("3 / 5 已达成", { exact: true }).waitFor();
+    const earned = strip.locator("[data-unlocked=true]");
+    assert.deepEqual(await earned.locator("strong").allTextContents(), ["初遇相伴", "静心一小时", "纪念物收藏家"]);
+    assert.equal(await earned.getByText("已达成", { exact: true }).count(), 3);
+    const pending = strip.locator("[data-unlocked=false]");
+    assert.equal(await pending.count(), 2);
+    for (const [title, current, target, unit] of [["温馨小屋主", 1, 5, "件家具"], ["五宠满堂彩", 51, 300, "成长点"]]) {
+      const item = pending.filter({ hasText: title });
+      await item.getByText(`${current} / ${target} ${unit}`, { exact: true }).waitFor();
+      const bar = item.getByRole("progressbar", { name: title });
+      assert.equal(await bar.getAttribute("aria-valuenow"), String(current));
+      assert.equal(await bar.getAttribute("aria-valuemax"), String(target));
+    }
+    assert.equal(await strip.getByRole("listitem").evaluateAll((items) =>
+      items.filter((item) => item.offsetTop === items[0].offsetTop).length), night ? 2 : 5);
+    assert.deepEqual(await p.locator("main").evaluate((el) => [document.documentElement, el, ...el.querySelectorAll("*")]
+      .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth)
+      .map((node) => node.className)), []);
+    if (process.env.AERI_P25C_SHOTS === "1") {
+      await p.locator("main img").evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
+      const bottom = night ? strip : p.getByRole("region", { name: "五宠陪伴总览" });
+      await bottom.evaluate((el) => {
+        const main = el.closest("main");
+        main.scrollTop += el.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom + 11;
+      });
+      await p.screenshot({
+        animations: "disabled",
+        path: night ? "tmp/p25c-milestones-night-390.png" : "tmp/p25c-milestones-day.png",
+      });
+    }
+  }
+  const other = await p.context().newPage();
+  await other.goto(origin);
+  await other.evaluate(() => {
+    const decor = JSON.parse(localStorage.aeri_decor_v1);
+    decor.owned = ["frame", "books", "vine", "tea", "rug"];
+    localStorage.setItem("aeri_decor_v1", JSON.stringify(decor));
+    const growth = JSON.parse(localStorage.aeri_growth_v1_puppy);
+    growth.points += 249;
+    localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(growth));
+  });
+  await strip.getByText("5 / 5 已达成", { exact: true }).waitFor();
+  assert.equal(await strip.locator("[data-unlocked=true]").count(), 5);
+  assert.equal(await strip.getByRole("progressbar").count(), 0);
+});
+
+test("family passport shares shop totals, switches the live pet and celebrates once across reloads", async (t) => {
+  const { p } = await studio(t);
+  const today = new Date();
+  await seedFamilyPassport(p);
   await p.getByRole("button", { name: "布置小屋", exact: true }).click();
   await p.getByTitle("五宠共享的暖星").filter({ hasText: "201 暖星" }).waitFor();
   await p.getByRole("link", { name: /个人资料/ }).click();
@@ -4110,6 +4179,28 @@ test("family passport shares shop totals, switches the live pet and celebrates o
   await p.reload();
   assert.equal(await p.getByLabel("生日月份").inputValue(), "");
   assert.equal(await marker(), String(today.getFullYear()));
+});
+
+test("birthday countdown clears and rolls into the birthday greeting at local midnight", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
+  await p.goto(origin + "/#user");
+  const hint = p.getByText("生日当天五只伙伴会为你送上祝福", { exact: true });
+  await hint.waitFor();
+  await p.getByLabel("生日月份").selectOption("1");
+  await p.getByLabel("生日日期").selectOption("12");
+  await p.getByText("生日当天五只伙伴会为你送上祝福 · 还有 12 天", { exact: true }).waitFor();
+  await p.getByRole("button", { name: "清除生日" }).click();
+  await hint.waitFor();
+  await p.getByLabel("生日月份").selectOption("1");
+  await p.getByLabel("生日日期").selectOption("1");
+  await p.getByText("生日当天五只伙伴会为你送上祝福 · 还有 1 天", { exact: true }).waitFor();
+  await p.clock.fastForward(61000);
+  await p.getByText("今天就是你的生日，五只伙伴正在为你庆祝！", { exact: true }).waitFor();
+  await p.getByText("生日快乐！", { exact: true }).waitFor();
+  await p.clock.fastForward(86400000);
+  await p.getByText("生日当天五只伙伴会为你送上祝福 · 还有 364 天", { exact: true }).waitFor();
+  assert.equal(await p.getByText("生日快乐！", { exact: true }).count(), 0);
 });
 
 test("birthday picker clamps leap day, clears across windows and waits for focus to end", async (t) => {

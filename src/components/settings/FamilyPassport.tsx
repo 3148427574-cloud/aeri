@@ -4,7 +4,7 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { accessories } from "../../systems/companion/accessories";
 import {
-  buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum, type KeepsakeFilter,
+  buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum, type KeepsakeFilter,
 } from "../../systems/companion/passport";
 import { keepsakes } from "../../systems/companion/wishes";
 import { avatars } from "../pet/avatars";
@@ -88,6 +88,7 @@ export default function FamilyPassport() {
           </article>
         ))}
       </div>
+      <FamilyMilestones totals={totals} />
       <div className={s.album}>
         <button
           className={s.albumToggle}
@@ -116,6 +117,37 @@ export default function FamilyPassport() {
           {open && <KeepsakeAlbum growths={journals.growths} />}
         </section>
       </div>
+    </section>
+  );
+}
+
+function FamilyMilestones({ totals }: Pick<ReturnType<typeof buildFamilyPassport>, "totals">) {
+  const { items, unlockedCount, totalCount } = buildFamilyMilestones(totals);
+  return (
+    <section className={s.milestones} aria-label="陪伴里程碑">
+      <div className={s.milestoneHead}>
+        <h3>陪伴里程碑</h3>
+        <span className={unlockedCount === totalCount ? s.complete : s.badge}>
+          {unlockedCount} / {totalCount} 已达成
+        </span>
+      </div>
+      <ul className={s.milestoneList}>
+        {items.map(({ id, title, current, target, unit, unlocked }) => (
+          <li key={id} data-unlocked={unlocked}>
+            <strong>{title}</strong>
+            {unlocked ? (
+              <span className={s.earned}><Icon name="check" size={14} />已达成</span>
+            ) : (
+              <>
+                <span>{Math.min(current, target)} / {target} {unit}</span>
+                <div className={s.track} role="progressbar" aria-label={title} aria-valuenow={current} aria-valuemax={target}>
+                  <div style={{ width: `${current / target * 100}%` }} />
+                </div>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

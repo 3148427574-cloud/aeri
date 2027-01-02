@@ -6,8 +6,8 @@ import { newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { keepsakes } from "../../src/systems/companion/wishes.ts";
 import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
-  birthdayGreeting, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
-  cleanPassportOwner, isBirthday, isBirthdayToday,
+  birthdayGreeting, buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
+  cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
   passportCardSpec, passportFilename, readCelebratedYear,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
@@ -30,6 +30,29 @@ test("local birthday rolls leap day back only in common years, including centuri
   const now = new Date(2027, 0, 1, 0, 1);
   assert.equal(isBirthdayToday("01-01", now), true);
   for (const value of [undefined, "01-02", "01-32"]) assert.equal(isBirthdayToday(value, now), false);
+});
+
+test("birthday countdown counts local dates regardless of the time or year boundary", () => {
+  const now = new Date(2027, 2, 13, 23, 59);
+  for (const value of [undefined, "", "03-32", "13-01", "02-30", "3-13"])
+    assert.equal(daysUntilBirthday(value, now), null);
+  assert.equal(daysUntilBirthday("03-13", now), 0);
+  assert.equal(daysUntilBirthday("03-15", now), 2);
+  assert.equal(daysUntilBirthday("03-12", now), 365);
+  assert.equal(daysUntilBirthday("01-02", new Date(2026, 11, 31, 23, 59)), 2);
+  assert.equal(daysUntilBirthday("11-08", new Date(2027, 10, 6)), 2);
+});
+
+test("leap birthdays use the calendar of each occurrence, including next year", () => {
+  for (const [year, month, day, expected] of [
+    [2026, 2, 28, 0], [2026, 3, 1, 364],
+    [2027, 2, 28, 0], [2027, 3, 1, 365],
+    [2028, 2, 28, 1], [2028, 2, 29, 0], [2028, 3, 1, 364],
+    [2100, 2, 28, 0],
+  ]) {
+    const now = new Date(year, month - 1, day, 12);
+    assert.equal(daysUntilBirthday("02-29", now), expected, now.toDateString());
+  }
 });
 
 test("birthday papers have five voices and short printable names, and parse only whole years", () => {
@@ -79,6 +102,30 @@ test("passport totals count distinct keepsakes but earn every copy, including fo
   const full = buildFamilyPassport({ ...input, activeAvatar: "custom" });
   assert.equal(full.totals.totalKeepsakes, 15);
   assert.ok(full.members.every((m) => !m.active && m.keepsakesCount === 3));
+});
+
+test("family milestones unlock independently at their thresholds and keep actual totals", () => {
+  const totals = { totalPoints: 9, totalFocusMinutes: 59, totalKeepsakes: 4, totalFurniture: 4, availableStars: 500 };
+  const locked = buildFamilyMilestones(totals);
+  assert.equal(locked.totalCount, 5);
+  assert.equal(locked.unlockedCount, 0);
+  assert.ok(locked.items.every((item) => !item.unlocked));
+
+  const partial = buildFamilyMilestones({ ...totals, totalPoints: 10, totalKeepsakes: 6 });
+  assert.equal(partial.unlockedCount, 2);
+  assert.deepEqual(partial.items, [
+    { id: "first-bond", title: "初遇相伴", current: 10, target: 10, unit: "成长点", unlocked: true },
+    { id: "focus-hour", title: "静心一小时", current: 59, target: 60, unit: "分钟", unlocked: false },
+    { id: "keepsake-shelf", title: "纪念物收藏家", current: 6, target: 5, unit: "件", unlocked: true },
+    { id: "cozy-home", title: "温馨小屋主", current: 4, target: 5, unit: "件家具", unlocked: false },
+    { id: "warm-family", title: "五宠满堂彩", current: 10, target: 300, unit: "成长点", unlocked: false },
+  ]);
+
+  const full = buildFamilyMilestones({
+    ...totals, totalPoints: 300, totalFocusMinutes: 60, totalKeepsakes: 5, totalFurniture: 5,
+  });
+  assert.deepEqual([full.unlockedCount, full.totalCount], [5, 5]);
+  assert.ok(full.items.every((item) => item.unlocked));
 });
 
 test("empty keepsake album keeps every name and hides placements until unlocked", () => {

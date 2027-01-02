@@ -1,3 +1,4 @@
+div:has(> .picker) { border-top: 1px solid var(--line); }
 .picker {
   display: flex;
   align-items: center;
@@ -5,6 +6,12 @@
 }
 .picker select {
   font-variant-numeric: tabular-nums;
+}
+.countdown {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--deep) 60%, var(--ink));
+  font-weight: 600;
 }
 .greeting {
   display: flex;
@@ -153,16 +160,22 @@
   .picker { flex-basis: 100%; }
   .greeting { padding: 12px; gap: 10px; }
   .greeting strong { display: block; }
+  .totals { padding: 7px 0; margin-bottom: 8px; }
   .totals dd { font-size: 18px; }
+  .family { gap: 7px; }
   .member {
+    flex-basis: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+    padding: 6px 10px;
   }
-  .identity { gap: 8px; }
-  .detail { margin-top: 0; justify-content: flex-start; gap: 9px; }
+  .identity { display: contents; }
+  .identity img { grid-row: 1 / 3; }
+  .detail { grid-column: 2; margin-top: 0; justify-content: flex-start; gap: 0 9px; }
   .footer {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1 / 3;
     margin: 0;
     padding: 0 0 0 12px;
@@ -170,7 +183,7 @@
     border-left: 1px dashed var(--line);
     flex-direction: column;
     justify-content: center;
-    gap: 9px;
+    gap: 5px;
   }
   .footer button[aria-pressed] { width: 100%; }
 }
@@ -185,14 +198,69 @@
 .albumTotal button::after { content: ""; position: absolute; inset: 0; }
 .albumTotal:hover dd { color: var(--deep); }
 
-.album {
+.milestones, .album {
   --link: color-mix(in srgb, var(--deep) 65%, var(--ink));
   margin-top: 14px;
+  font-size: 12px;
+}
+.milestoneHead, .earned {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.milestoneHead h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.milestoneList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.milestoneList li {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px dashed color-mix(in srgb, var(--soft) 45%, transparent);
+  border-radius: 11px;
+  color: var(--soft);
+}
+.milestoneList strong { color: var(--ink); font-size: 13px; }
+.milestoneList [data-unlocked=true] {
+  color: #17664e;
+  background: #edfaf5;
+  border: 1px solid #99d8c3;
+}
+:root[data-night=true] .milestoneList [data-unlocked=true] {
+  color: #97f1cf;
+  background: #1c3738;
+  border-color: #467e73;
+}
+.earned { gap: 4px; font-weight: 600; }
+.earned svg {
+  background: currentColor;
+  border-radius: 50%;
+  padding: 1px;
+  stroke-width: 3;
+}
+.earned svg path { stroke: white; }
+:root[data-night=true] .earned svg path { stroke: #1c3738; }
+.track {
+  height: 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--soft) 18%, transparent);
+}
+.track > div { height: 100%; border-radius: inherit; background: var(--deep); }
+
+.album {
   padding: 0 16px 13px;
   border-radius: 16px;
   border: 1px solid var(--line);
   background: linear-gradient(var(--wash), transparent 110px);
-  font-size: 12px;
 }
 .album .albumToggle, .albumTools, .filters, .groupHead {
   display: flex;
@@ -289,6 +357,15 @@
 .empty { text-align: center; padding: 24px 0 12px; font-size: 14px; }
 
 @media (max-width: 510px) {
+  .milestones { margin-top: 10px; }
+  .milestoneList { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .milestoneList li { padding-block: 5px; gap: 2px; }
+  .milestoneList li:last-child {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .track { grid-column: 1 / -1; }
   .album { padding: 0 10px 10px; }
   .album .albumToggle { gap: 5px; }
   .albumToggle strong { font-size: 14px; }

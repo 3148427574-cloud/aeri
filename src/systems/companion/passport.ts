@@ -32,12 +32,22 @@ export function isBirthday(v: unknown): v is string {
 }
 
 export function isBirthdayToday(birthday: string | undefined, now: Date): boolean {
-  if (!isBirthday(birthday)) return false;
+  return daysUntilBirthday(birthday, now) === 0;
+}
+
+export function daysUntilBirthday(birthday: string | undefined, now: Date): number | null {
+  if (!isBirthday(birthday)) return null;
   const [month, day] = birthday.split("-").map(Number);
-  if (month !== now.getMonth() + 1) return false;
   const year = now.getFullYear();
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  return now.getDate() === (birthday === "02-29" && !leap ? 28 : day);
+  // Compare local calendar dates as UTC day numbers, even across 23/25-hour days.
+  const today = Date.UTC(year, now.getMonth(), now.getDate()) / 86400000;
+  function occurrence(y: number) {
+    const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const date = birthday === "02-29" && !leap ? 28 : day;
+    return Date.UTC(y, month - 1, date) / 86400000;
+  }
+  const thisYear = occurrence(year);
+  return (thisYear < today ? occurrence(year + 1) : thisYear) - today;
 }
 
 const greetings: Record<Pet, string> = {
@@ -86,6 +96,17 @@ export function buildFamilyPassport(input: PassportInput) {
     availableStars: balance(decor, familyEarnings(input)),
   };
   return { members, totals };
+}
+
+export function buildFamilyMilestones(totals: ReturnType<typeof buildFamilyPassport>["totals"]) {
+  const items = [
+    { id: "first-bond", title: "初遇相伴", current: totals.totalPoints, target: 10, unit: "成长点" },
+    { id: "focus-hour", title: "静心一小时", current: totals.totalFocusMinutes, target: 60, unit: "分钟" },
+    { id: "keepsake-shelf", title: "纪念物收藏家", current: totals.totalKeepsakes, target: 5, unit: "件" },
+    { id: "cozy-home", title: "温馨小屋主", current: totals.totalFurniture, target: 5, unit: "件家具" },
+    { id: "warm-family", title: "五宠满堂彩", current: totals.totalPoints, target: 300, unit: "成长点" },
+  ].map((item) => ({ ...item, unlocked: item.current >= item.target }));
+  return { items, unlockedCount: items.filter((item) => item.unlocked).length, totalCount: items.length };
 }
 
 export type KeepsakeFilter = "all" | "collected" | "locked";

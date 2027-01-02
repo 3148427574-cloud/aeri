@@ -3,7 +3,7 @@ import ConfirmButton from "../ConfirmButton";
 import { useProfileStore, PRESET_AVATARS } from "../../stores/useProfileStore";
 import { useAvatar } from "../pet/avatars";
 import { Group, NameInput, ProfileImage, Row, Upload } from "./Controls";
-import { birthdayDays, isBirthday, isBirthdayToday } from "../../systems/companion/passport";
+import { birthdayDays, daysUntilBirthday, isBirthday } from "../../systems/companion/passport";
 import { useLocalDay } from "../pet/useLocalDay";
 import FamilyPassport from "./FamilyPassport";
 import passport from "./FamilyPassport.module.css";
@@ -33,9 +33,6 @@ function BirthdayPicker({ month, day, setDate }: {
 }
 
 function BirthdayCard() {
-  useLocalDay();
-  const birthday = useProfileStore((p) => p.birthday);
-  if (!isBirthdayToday(birthday, new Date())) return null;
   return (
     <div className={passport.greeting} role="status">
       <svg width="48" height="36" viewBox="0 0 24 18" shapeRendering="crispEdges" aria-hidden="true">
@@ -52,6 +49,11 @@ function BirthdayCard() {
 
 export default function Profile() {
   const { userName, userAvatar, petName, birthday, updateProfile } = useProfileStore();
+  useLocalDay();
+  const daysLeft = daysUntilBirthday(birthday, new Date());
+  const birthdayHint = daysLeft === 0 ? "今天就是你的生日，五只伙伴正在为你庆祝！" : (
+    <>生日当天五只伙伴会为你送上祝福{daysLeft !== null && <span className={passport.countdown}> · 还有 {daysLeft} 天</span>}</>
+  );
   // A month alone must not trigger a greeting on the first of the month.
   const [draftMonth, setDraftMonth] = useState(0);
   const [month, day] = isBirthday(birthday) ? birthday.split("-").map(Number) : [draftMonth, 0];
@@ -64,13 +66,10 @@ export default function Profile() {
   const image = useAvatar();
   return (
     <>
-      <BirthdayCard />
+      {daysLeft === 0 && <BirthdayCard />}
       <Group title="我的资料">
         <Row title="聊天昵称">
           <NameInput key={userName} label="聊天昵称" value={userName} change={(userName) => updateProfile({ userName })} />
-        </Row>
-        <Row title="我的生日" hint="生日当天五只伙伴会为你送上祝福">
-          <BirthdayPicker month={month} day={day} setDate={setDate} />
         </Row>
         <Row title="我的头像">
           <ProfileImage />
@@ -93,6 +92,9 @@ export default function Profile() {
             </button>
           ))}
         </div>
+        <Row title="我的生日" hint={birthdayHint}>
+          <BirthdayPicker month={month} day={day} setDate={setDate} />
+        </Row>
       </Group>
       <FamilyPassport />
       <Group title="桌宠资料">
