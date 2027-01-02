@@ -1,6 +1,6 @@
 import { pets } from "../animation/animations.ts";
 import { companion, species } from "../companion/growth.ts";
-import { dateLabel, markdownBody } from "../markdown.ts";
+import { dateLabel, markdownBody, redact } from "../markdown.ts";
 import { CATEGORY_LABELS, maxMemories, type MemoryItem } from "./types.ts";
 
 const owners = ["shared", ...pets, "custom"] as const;
@@ -51,4 +51,49 @@ export function formatMemoriesMarkdown(
     filename: `aeri-memories-${safeScope}-${date.replace(/-/g, "")}.md`,
     content: parts.join("\n\n") + "\n",
   };
+}
+
+function cleanSummaryLine(value: string, key: string) {
+  const withoutPaths = value.replace(/(^|\s)\S*[\\/].*/g, "$1【已隐藏】");
+  const clean = redact(withoutPaths, key).replace(/\s+/g, " ").trim();
+  return redact(clean, key);
+}
+
+export function formatMemoriesSummaryText(
+  { memories, scope, category, coreOnly, query, maxItems = 8 }: {
+    memories: MemoryItem[];
+    scope?: string;
+    category?: string;
+    coreOnly?: boolean;
+    query?: string;
+    maxItems?: number;
+  },
+  runtimeKey = "",
+): string {
+  const key = runtimeKey.trim();
+  const safeScope = owners.find((owner) => owner === scope);
+  const tags = [safeScope ? labels[safeScope] : "全部伙伴"];
+  if (coreOnly) tags.push("核心记忆");
+  if (category && Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, category)) {
+    tags.push(CATEGORY_LABELS[category as keyof typeof CATEGORY_LABELS].name);
+  }
+  const cleanQuery = query ? cleanSummaryLine(query, key) : "";
+  if (cleanQuery) tags.push(`关键词「${cleanQuery}」`);
+  const limit = Number.isInteger(maxItems) && maxItems > 0 ? maxItems : 8;
+  const lines = [`Aeri 记忆摘要（${tags.join(" · ")} · ${memories.length} 条）`];
+  if (!memories.length) {
+    lines.push("当前筛选下还没有记忆。");
+    return lines.join("\n");
+  }
+  for (const memory of memories.slice(0, limit)) {
+    const cat = Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, memory.category)
+      ? CATEGORY_LABELS[memory.category].name
+      : "未分类";
+    const importance = Number.isInteger(memory.importance) ? memory.importance : 3;
+    const body = cleanSummaryLine(memory.content, key) || "（空白记录）";
+    lines.push(`- [${cat} · 重要度 ${importance}] ${body}`);
+  }
+  const rest = memories.length - limit;
+  if (rest > 0) lines.push(`……其余 ${rest} 条请点「导出」查看完整清单`);
+  return lines.join("\n");
 }

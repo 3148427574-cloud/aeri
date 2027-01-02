@@ -1,7 +1,12 @@
 import { avatars } from "../pet/avatars";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
-import { formatMemoriesMarkdown, memoryOwner, memoryScopeCounts } from "../../systems/memory/export";
+import {
+  formatMemoriesMarkdown,
+  formatMemoriesSummaryText,
+  memoryOwner,
+  memoryScopeCounts,
+} from "../../systems/memory/export";
 import {
   countCoreMemories,
   isCoreMemory,
@@ -21,6 +26,56 @@ import Icon from "./Icon";
 import s from "./Studio.module.css";
 
 const categories = Object.keys(CATEGORY_LABELS) as MemoryCategory[];
+
+function CopyMemoriesSummary({
+  disabled,
+  getText,
+}: {
+  disabled: boolean;
+  getText: () => string;
+}) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    const clear = () => setStatus(undefined);
+    window.addEventListener("aeri-restored", clear);
+    return () => window.removeEventListener("aeri-restored", clear);
+  }, []);
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    if (disabled) return;
+    setStatus("writing");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(getText());
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={s.secondary + " " + s.copyMemorySummary}
+      aria-label="复制摘要清单"
+      title="复制当前筛选的脱敏记忆摘要"
+      data-copied={copied}
+      disabled={disabled || status === "writing"}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} size={15} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制摘要"}
+    </button>
+  );
+}
 
 export default function Memory() {
   const memory = useMemoryStore();
@@ -167,6 +222,14 @@ export default function Memory() {
         title={`记忆库 · ${total} / ${maxMemories}`}
         action={
           <div className={s.memoryTools}>
+            <CopyMemoriesSummary
+              key={`${scope}|${filter}|${coreOnly}|${query}|${sortBy}|${visible.map((m) => m.id).join(",")}`}
+              disabled={!visible.length || blocked}
+              getText={() => formatMemoriesSummaryText(
+                { memories: visible, scope, category: filter, coreOnly, query },
+                useConnectionStore.getState().config.apiKey,
+              )}
+            />
             <button
               className={s.secondary}
               aria-label="导出记忆"

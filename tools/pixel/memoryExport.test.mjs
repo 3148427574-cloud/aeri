@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatMemoriesMarkdown, memoryScopeCounts } from "../../src/systems/memory/export.ts";
+import {
+  formatMemoriesMarkdown,
+  formatMemoriesSummaryText,
+  memoryScopeCounts,
+} from "../../src/systems/memory/export.ts";
 import { countCoreMemories, isCoreMemory, memoryCategoryCounts, memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
 import { CATEGORY_LABELS, maxMemories } from "../../src/systems/memory/types.ts";
 
@@ -170,4 +174,39 @@ test("memory bodies stay literal across blank lines, Markdown fences and HTML", 
   const { content } = formatMemoriesMarkdown({ now, memories: [memory] });
   assert.match(content, /    第一行\n    \n    ## 假标题\n    ```\n    <script>bad\(\)<\/script>\n    !\[图\]\(x\)\n    ---/);
   assert.doesNotMatch(content, /注入|<html>|unsafe|[\r\p{Zl}\p{Zp}]/u);
+});
+
+test("memory summary formats empty, filtered, truncated and redacted entries cleanly", () => {
+  const empty = formatMemoriesSummaryText({ memories: [], scope: "puppy", coreOnly: true });
+  assert.equal(empty, "Aeri 记忆摘要（小边牧 · 核心记忆 · 0 条）\n当前筛选下还没有记忆。");
+
+  const many = Array.from({ length: 10 }, (_, i) => ({
+    ...note("puppy", `第 ${i + 1} 条记录`),
+    category: i % 2 === 0 ? "habit" : "preference",
+    importance: i < 2 ? 5 : 4,
+  }));
+  const truncated = formatMemoriesSummaryText({
+    memories: many,
+    scope: "puppy",
+    coreOnly: true,
+    category: "habit",
+    query: "记录",
+  });
+  assert.match(truncated, /^Aeri 记忆摘要（小边牧 · 核心记忆 · 生活作息 · 关键词「记录」 · 10 条）\n/);
+  assert.match(truncated, /- \[生活作息 · 重要度 5\] 第 1 条记录/);
+  assert.match(truncated, /- \[偏好喜好 · 重要度 4\] 第 8 条记录/);
+  assert.match(truncated, /……其余 2 条请点「导出」查看完整清单$/);
+  assert.doesNotMatch(truncated, /第 9 条记录/);
+
+  const sensitive = {
+    ...note("cat", "喜欢喝热茶 secretKey123 sk-live-secret https://internal.invalid/a /Users/alice/secret.txt\u0000"),
+    category: "preference",
+    importance: 5,
+  };
+  const clean = formatMemoriesSummaryText(
+    { memories: [sensitive], scope: "../bad", category: "__proto__", query: "secretKey123 /Users/alice/doc" },
+    " secretKey123 ",
+  );
+  assert.match(clean, /^Aeri 记忆摘要（全部伙伴 · 关键词「【已隐藏】 【已隐藏】」 · 1 条）\n- \[偏好喜好 · 重要度 5\] 喜欢喝热茶 【已隐藏】/);
+  assert.doesNotMatch(clean, /secretKey123|sk-live|internal\.invalid|alice|__proto__|[\0\r]/i);
 });

@@ -855,7 +855,18 @@
 .connected:not(:empty)::before { content: ""; display: inline-block; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: #35c392; margin-right: 6px; }
 :root[data-night=true] .connected { color: #77dfbb; }
 .sectionHead:has(.memoryTools) { flex-wrap: wrap; }
-.memoryTools { display: flex; gap: 8px; }
+.memoryTools { display: flex; flex-wrap: wrap; gap: 8px; }
+.memoryTools .copyMemorySummary { transition: none; }
+.memoryTools .copyMemorySummary[data-copied="true"] {
+  color: #15664b;
+  background: #e6f7f0;
+  border-color: #a9dfca;
+}
+:root[data-night=true] .memoryTools .copyMemorySummary[data-copied="true"] {
+  color: #8ce4c4;
+  background: #1a3b34;
+  border-color: #2c6557;
+}
 .capacity { height: 4px; margin-top: 15px; border-radius: 4px; background: var(--line); }
 .capacity span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .capacity[data-warning=true] span { background: #e9a038; }

@@ -6916,6 +6916,102 @@ test("memory core filter narrows to importance 4-5 entries and resets with clear
   await p.getByText("周末阳台晒太阳很舒服").waitFor();
 });
 
+test("memory library copies a redacted filtered summary and resets on filter change", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#memory");
+  await p.evaluate(() => {
+    window.__copiedMemorySummary = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.__copiedMemorySummary.push(text);
+        },
+      },
+    });
+  });
+  const copyBtn = p.getByRole("button", { name: "复制摘要清单" });
+  await copyBtn.waitFor();
+  assert.equal(await copyBtn.isDisabled(), true);
+
+  const now = Date.now();
+  await p.evaluate(async (ts) => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    useConnectionStore.setState(({ config }) => ({ config: { ...config, apiKey: "memSecretKey999" } }));
+    useMemoryStore.setState({
+      memories: [
+        {
+          id: "ms-1", category: "habit", importance: 5, source: "manual", avatar: "puppy",
+          content: "每晚十一点半准备休息 memSecretKey999 /Users/private/notes.txt",
+          createdAt: ts - 3000, updatedAt: ts - 3000, lastAccessedAt: ts - 3000, accessCount: 1,
+        },
+        {
+          id: "ms-2", category: "preference", importance: 4, source: "manual",
+          content: "平时喜欢喝温水或热茶",
+          createdAt: ts - 2000, updatedAt: ts - 2000, lastAccessedAt: ts - 2000, accessCount: 1,
+        },
+        {
+          id: "ms-3", category: "fact", importance: 2, source: "manual", avatar: "cat",
+          content: "周末阳台晒太阳很舒服",
+          createdAt: ts - 1000, updatedAt: ts - 1000, lastAccessedAt: ts - 1000, accessCount: 1,
+        },
+      ],
+    });
+  }, now);
+
+  assert.equal(await copyBtn.isDisabled(), false);
+  await p.getByRole("button", { name: /核心记忆\s*2/ }).click();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制摘要清单"]')?.getAttribute("data-copied") === "true");
+  assert.match(await copyBtn.textContent(), /已复制/);
+
+  const copied = await p.evaluate(() => window.__copiedMemorySummary.at(-1));
+  assert.match(copied, /^Aeri 记忆摘要（全部伙伴 · 核心记忆 · 2 条）\n/);
+  assert.match(copied, /每晚十一点半准备休息 【已隐藏】/);
+  assert.match(copied, /平时喜欢喝温水或热茶/);
+  assert.doesNotMatch(copied, /周末阳台晒太阳|memSecretKey999|\/Users\/private/);
+
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P49A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p49a-memory-summary-day.png" });
+  }
+
+  // Changing filter resets copied state immediately.
+  await p.getByRole("group", { name: "按归属筛选" }).getByRole("button", { name: /小边牧/ }).click();
+  assert.equal(await copyBtn.getAttribute("data-copied"), "false");
+  assert.match(await copyBtn.textContent(), /复制摘要/);
+
+  // 390px night mode check + copied contrast >= 4.5:1.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制摘要清单"]')?.getAttribute("data-copied") === "true");
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const ratio = await copyBtn.evaluate((el) => {
+    const parse = (color) => (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const style = getComputedStyle(el);
+    const l1 = lum(parse(style.color));
+    const l2 = lum(parse(style.backgroundColor));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `expected >= 4.5 contrast, got ${ratio.toFixed(2)}`);
+  if (process.env.AERI_P49A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p49a-memory-summary-night-390.png" });
+  }
+});
+
 test("decor shop and wardrobe filter to affordable unowned items and recover cleanly when empty", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });
