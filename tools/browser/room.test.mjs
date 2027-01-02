@@ -5387,3 +5387,79 @@ test("family passport exports a 960x560 five-pet portrait PNG offline and fits 3
     await p.screenshot({ animations: "disabled", path: "tmp/p17c-passport-night-390.png" });
   }
 });
+
+test("memory category chips filter by scope and one-click copy copies memory text", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(async () => {
+    const { useMemoryStore } = await import("/src/stores/useMemoryStore.ts");
+    const now = Date.now();
+    useMemoryStore.setState({
+      memories: [
+        {
+          id: "mem-1", avatar: "puppy", category: "preference",
+          content: "喜欢晚饭后喝一杯热洋甘菊茶", importance: 4,
+          createdAt: now - 3000, updatedAt: now - 3000, lastAccessedAt: now, accessCount: 2, source: "manual",
+        },
+        {
+          id: "mem-2", avatar: "puppy", category: "habit",
+          content: "工作日晚上十一点准备拉伸休息", importance: 5,
+          createdAt: now - 2000, updatedAt: now - 2000, lastAccessedAt: now, accessCount: 1, source: "auto",
+        },
+        {
+          id: "mem-3", avatar: "cat", category: "interaction",
+          content: "在阳台晒太阳时一起听了雨声", importance: 3,
+          createdAt: now - 1000, updatedAt: now - 1000, lastAccessedAt: now, accessCount: 1, source: "manual",
+        },
+        {
+          id: "mem-4", category: "fact",
+          content: "每周五下午整理一次桌面与项目笔记", importance: 4,
+          createdAt: now - 500, updatedAt: now - 500, lastAccessedAt: now, accessCount: 0, source: "manual",
+        },
+      ],
+    });
+  });
+  await p.goto(origin + "/#memory");
+  await p.reload();
+  await p.evaluate(() => {
+    window.__copiedMemory = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedMemory.push(text); } },
+    });
+  });
+  await p.setViewportSize({ width: 1080, height: 860 });
+  const cats = p.getByRole("group", { name: "按分类速览" });
+  await cats.waitFor();
+  assert.equal(await cats.getByRole("button").count(), 4);
+  if (process.env.AERI_P29B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p29b-memory-day.png" });
+  }
+
+  const prefChip = cats.getByRole("button", { name: /偏好喜好 1/ });
+  await prefChip.click();
+  assert.equal(await prefChip.getAttribute("aria-pressed"), "true");
+  assert.equal(await p.getByLabel("筛选记忆").inputValue(), "preference");
+  await p.getByText("喜欢晚饭后喝一杯热洋甘菊茶").waitFor();
+  assert.equal(await p.getByText("在阳台晒太阳时一起听了雨声").count(), 0);
+
+  await p.getByRole("button", { name: "复制记忆" }).first().click();
+  await p.getByRole("button", { name: "已复制记忆" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => window.__copiedMemory), ["喜欢晚饭后喝一杯热洋甘菊茶"]);
+
+  await prefChip.click();
+  assert.equal(await p.getByLabel("筛选记忆").inputValue(), "");
+  await p.getByRole("group", { name: "按归属筛选" }).getByRole("button", { name: /小边牧/ }).click();
+  assert.equal(await cats.getByRole("button").count(), 2);
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.getByRole("group", { name: "按归属筛选" }).getByRole("button", { name: /全部/ }).click();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P29B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p29b-memory-night-390.png" });
+  }
+});

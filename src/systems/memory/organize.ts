@@ -1,4 +1,4 @@
-import type { MemoryItem } from "./types";
+import type { MemoryCategory, MemoryItem } from "./types";
 
 export type MemorySort = "recent" | "importance" | "oldest";
 
@@ -7,6 +7,22 @@ export const memorySortLabels: Record<MemorySort, string> = {
   importance: "重要度优先",
   oldest: "最早记录",
 };
+
+export function memoryCategoryCounts(
+  items: readonly Pick<MemoryItem, "category">[],
+): Record<MemoryCategory, number> {
+  const counts: Record<MemoryCategory, number> = {
+    profile: 0,
+    preference: 0,
+    habit: 0,
+    fact: 0,
+    interaction: 0,
+  };
+  for (const item of items) {
+    if (Object.prototype.hasOwnProperty.call(counts, item.category)) counts[item.category]++;
+  }
+  return counts;
+}
 
 export function sortMemories(items: readonly MemoryItem[], sortBy: MemorySort): MemoryItem[] {
   return [...items].sort((a, b) => {

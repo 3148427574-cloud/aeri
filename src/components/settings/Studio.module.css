@@ -369,11 +369,12 @@
 .banner small { font-size: 13px; color: var(--soft); }
 .banner strong { display: block; font: 700 24px/1.5 var(--font-round); }
 .empty { text-align: center; color: var(--soft); padding: 38px 0; }
-.item { display: flex; align-items: center; padding: 14px 0; gap: 14px; }
+.item { display: flex; align-items: center; padding: 14px 0; gap: 12px; }
 .item div { flex: 1; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .item small { margin-bottom: 5px; display: block; color: var(--soft); }
+.itemActions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .item button { padding: 6px; color: var(--soft); }
-.item button:hover { color: var(--deep); }
+.item button:hover, .item button[data-copied=true] { color: var(--deep); }
 .error { grid-column: 1/-1; font-size: 13px; overflow-wrap: anywhere; padding-bottom: 8px; }
 @media (max-height: 800px), (max-width: 960px) {
   .stage[data-native=false] .shell { width: 100%; height: 100%; border: none; border-radius: 0; }
@@ -780,7 +781,9 @@
 .capacity[data-warning=true] span { background: #e9a038; }
 .scopes { padding-top: 12px; }
 .scopes button { white-space: nowrap; }
-.scopes small { font: 400 12px/1 var(--font-round); font-variant-numeric: tabular-nums; color: inherit; }
+.scopes small, .memoryCats small { font: 400 12px/1 var(--font-round); font-variant-numeric: tabular-nums; color: inherit; }
+.memoryCats { padding-top: 8px; }
+.memoryCats button { white-space: nowrap; }
 .memoryFilters { flex-wrap: wrap; }
 .memoryFilters .search { flex: 1 1 150px; }
 .memorySummary, .memoryNotice {

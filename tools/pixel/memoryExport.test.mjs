@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatMemoriesMarkdown, memoryScopeCounts } from "../../src/systems/memory/export.ts";
-import { memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
+import { memoryCategoryCounts, memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
 import { CATEGORY_LABELS, maxMemories } from "../../src/systems/memory/types.ts";
 
 const now = new Date(2026, 0, 2, 0, 3);
@@ -23,6 +23,28 @@ test("memory sorts use both keys, preserve ties and leave the original array unt
     assert.equal(ids(result), expected);
     assert.equal(ids(items), "abcdef");
   }
+});
+
+test("memory category counts summarize all five categories and ignore unknown keys", () => {
+  assert.deepEqual(memoryCategoryCounts([]), {
+    profile: 0, preference: 0, habit: 0, fact: 0, interaction: 0,
+  });
+  const sample = Object.freeze([
+    { category: "profile" },
+    { category: "preference" },
+    { category: "preference" },
+    { category: "habit" },
+    { category: "fact" },
+    { category: "interaction" },
+    { category: "interaction" },
+    { category: "interaction" },
+    { category: "__proto__" },
+    { category: "toString" },
+    { category: "unknown" },
+  ]);
+  assert.deepEqual(memoryCategoryCounts(sample), {
+    profile: 1, preference: 2, habit: 1, fact: 1, interaction: 3,
+  });
 });
 
 test("memory templates are distinct, editable drafts with valid categories and importance", () => {

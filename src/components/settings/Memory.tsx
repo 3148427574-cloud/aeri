@@ -2,7 +2,13 @@ import { avatars } from "../pet/avatars";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { formatMemoriesMarkdown, memoryOwner, memoryScopeCounts } from "../../systems/memory/export";
-import { memorySortLabels, memoryTemplates, sortMemories, type MemorySort } from "../../systems/memory/organize";
+import {
+  memoryCategoryCounts,
+  memorySortLabels,
+  memoryTemplates,
+  sortMemories,
+  type MemorySort,
+} from "../../systems/memory/organize";
 import { companion, species } from "../../systems/companion/growth";
 import ConfirmButton from "../ConfirmButton";
 import { useEffect, useState } from "react";
@@ -21,6 +27,7 @@ export default function Memory() {
   const current = useProfileStore((p) => p.petAvatar);
   const [scope, setScope] = useState("");
   const [sortBy, setSortBy] = useState<MemorySort>("recent");
+  const [copiedId, setCopiedId] = useState("");
   const [notice, setNotice] = useState<{ message: string; deleted?: MemoryItem }>();
   const [exportFailed, setExportFailed] = useState(false);
   const keyStatus = useKeyStatus((s) => s.status);
@@ -36,14 +43,27 @@ export default function Memory() {
   ];
   const [draft, setDraft] =
     useState<Pick<MemoryItem, "id" | "category" | "importance" | "content" | "avatar">>();
+  const scopedMemories = scope
+    ? memory.memories.filter((m) => memoryOwner(m) === scope)
+    : memory.memories;
+  const categoryCounts = memoryCategoryCounts(scopedMemories);
+  const activeCategories = categories.filter((k) => categoryCounts[k] > 0 || filter === k);
   const query = search.trim().toLowerCase();
-  const matches = memory.memories.filter(
-    (m) =>
-      (!scope || memoryOwner(m) === scope) &&
-      (!filter || m.category === filter) &&
-      m.content.toLowerCase().includes(query),
+  const matches = scopedMemories.filter(
+    (m) => (!filter || m.category === filter) && m.content.toLowerCase().includes(query),
   );
   const visible = sortMemories(matches, sortBy);
+
+  useEffect(() => {
+    if (!copiedId) return;
+    const clear = () => setCopiedId("");
+    const timer = window.setTimeout(clear, 2000);
+    window.addEventListener("aeri-restored", clear);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("aeri-restored", clear);
+    };
+  }, [copiedId]);
 
   useEffect(() => {
     if (!notice) return;
@@ -76,6 +96,16 @@ export default function Memory() {
     if (!notice?.deleted) return;
     const restored = memory.restoreMemory(notice.deleted);
     setNotice({ message: restored ? "已恢复该条记忆" : "无法恢复，可能已达容量上限或已存在重复记忆" });
+  }
+
+  async function copyItem(m: MemoryItem) {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(m.content);
+      setCopiedId(m.id);
+    } catch {
+      setNotice({ message: "暂时无法复制，请检查剪贴板权限" });
+    }
   }
 
   function download() {
@@ -249,6 +279,22 @@ export default function Memory() {
                 </button>
               ))}
             </div>
+            {activeCategories.length > 0 && (
+              <div className={s.pills + " " + s.memoryCats} role="group" aria-label="按分类速览">
+                {activeCategories.map((k) => (
+                  <button
+                    key={k}
+                    aria-pressed={filter === k}
+                    onClick={() => setFilter(filter === k ? "" : k)}
+                  >
+                    <span>
+                      {CATEGORY_LABELS[k].name}
+                      <small> {categoryCounts[k]}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className={s.row + " " + s.memoryFilters}>
               <input
                 className={s.search}
@@ -320,21 +366,32 @@ export default function Memory() {
               </small>
               {m.content}
             </div>
-            <button aria-label="编辑记忆" onClick={() => setDraft(m)}>
-              <Icon name="edit" size={17} />
-            </button>
-            <ConfirmButton
-              aria-label="删除记忆"
-              question="删除这条记忆？"
-              confirm="删除"
-              onConfirm={() => {
-                if (draft?.id === m.id) setDraft(undefined);
-                memory.deleteMemory(m.id);
-                setNotice({ message: "已删除 1 条记忆", deleted: m });
-              }}
-            >
-              <Icon name="remove" size={18} />
-            </ConfirmButton>
+            <span className={s.itemActions}>
+              <button
+                type="button"
+                aria-label={copiedId === m.id ? "已复制记忆" : "复制记忆"}
+                title="复制记忆内容"
+                data-copied={copiedId === m.id}
+                onClick={() => copyItem(m)}
+              >
+                <Icon name={copiedId === m.id ? "check" : "copy"} size={16} />
+              </button>
+              <button aria-label="编辑记忆" onClick={() => setDraft(m)}>
+                <Icon name="edit" size={17} />
+              </button>
+              <ConfirmButton
+                aria-label="删除记忆"
+                question="删除这条记忆？"
+                confirm="删除"
+                onConfirm={() => {
+                  if (draft?.id === m.id) setDraft(undefined);
+                  memory.deleteMemory(m.id);
+                  setNotice({ message: "已删除 1 条记忆", deleted: m });
+                }}
+              >
+                <Icon name="remove" size={18} />
+              </ConfirmButton>
+            </span>
           </div>
         ))}
       </Group>
