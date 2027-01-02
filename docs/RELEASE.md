@@ -1,45 +1,43 @@
-# Aeri 2.22.0 发布手册
+# Aeri 2.23.0 发布手册
 
-## v2.22.0 亮点
+## v2.23.0 亮点
 
-- 在「成长手账」点「复制摘要」，即可分享四行文字，涵盖伙伴与阶段、性格与相伴天数、纪念物与专注统计、最近回忆。摘要会隐藏昵称中的密钥和路径，不含主人姓名或聊天内容。
-- 「互动行为」实时显示桌面陪伴模式、漫游、爬窗、指针反应、同屏伙伴数、动作频次和成长纸条。点「复制配置」可复制当前设置。
-- 「喝水提醒」实时显示饮水和舒展间隔、每日目标与记录方式。切换「轻松护眼」等情景或手动调整后，点「复制节律」即可复制最新设置。
-- 「通用设置 → 数据与备份」支持 2.0.0 至 2.22.0 共 23 版 v1 JSON 的导出、预览和恢复。默认导出 2.22.0，2.3.0 至 2.22.0 保留全部 v1 字段。备份不含 API 密钥。
+- 「记忆管理」新增「复制摘要」按钮，可一键复制当前筛选范围（伙伴归属、核心记忆、分类与关键词）的脱敏纯文本清单，自动隐藏运行期密钥、路径与控制字符。
+- 独立聊天窗在 `⌘ / Ctrl + F` 搜索或按发言方筛选时，新增「复制结果」按钮，一键复制筛选后的脱敏对话片段，切换筛选条件自动复位。
+- 在设置页按 `⌘ + K` 或 `Ctrl + K` 打开快速跳转，新增「记一次舒展（今日 N 次）」快捷操作，与喝水打卡、专注计时构成完整健康快捷键组合。
+- 「通用设置 → 数据与备份」支持 2.0.0 至 2.23.0 共 24 版 v1 JSON 的导出、预览和恢复。默认导出 2.23.0，2.3.0 至 2.23.0 保留全部 v1 字段。备份不含 API 密钥。
 
 ## 本机构建与校验
 
-macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.22.0`。两者均通过 `codesign --verify --deep --strict`，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 软链指向 `/Applications`。校验后已卸载。
+macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.23.0`。两者均通过 `codesign --verify --deep --strict`，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 软链指向 `/Applications`。校验后已卸载。
 
-签名后的 DMG 为 5,970,238 字节。隐私扫描覆盖 65 个普通文件，其中 `dist/` 55 个、`macos/aeri.app` 4 个、DMG 1 个、只读挂载卷 5 个。这四组均未检出本机路径、常见 API 密钥或令牌。
+签名后的 DMG 为 5,971,145 字节。隐私扫描覆盖 65 个普通文件，其中 `dist/` 55 个、`macos/aeri.app` 4 个、DMG 1 个、只读挂载卷 5 个。这四组均未检出本机路径、常见 API 密钥或令牌。
 
-另扫描了 244 个文件，涵盖前端和 Rust 源码、清单、锁文件、相关测试及本手册。逐项复核了 6 处匹配，其中 2 处为变量引用，4 处为浏览器测试使用的虚构凭据。未发现本机路径或真实凭据泄露。
-
-以下 SHA256 对应 `src-tauri/target/p48a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
+以下 SHA256 对应 `src-tauri/target/p50a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
 
 ```text
-ed0fdb66dc7619d30a14c8e40021637100999f444e8af8072ee61534b1aa3e05  dmg/aeri_2.22.0_aarch64.dmg
-867799acee8e6f4c8cd7fa63302f7fb6075d762b7c470033a20f59accb505a81  macos/aeri.app/Contents/MacOS/aeri
+d9ad60cb151ef2feca158fb62bbabf78bf65b262034c3af3861357ff99afac9a  dmg/aeri_2.23.0_aarch64.dmg
+0c6dbcdd278d80e553a4fc91c668b70c25768eda7f7706af6cb4936badcfa511  macos/aeri.app/Contents/MacOS/aeri
 ```
 
-本机离线回归共 540 条通过，0 条失败，0 条跳过。动作与逻辑测试 360 条，Chromium 浏览器测试 153 条，Rust 测试 27 条。TypeScript 检查与 Vite 生产构建通过。独立构建的 55 个前端文件与打包时的文件路径和 SHA256 一致。
+本机离线回归共 549 条通过，0 条失败，0 条跳过。动作与逻辑测试 366 条，Chromium 浏览器测试 156 条，Rust 测试 27 条。TypeScript 检查与 Vite 生产构建通过。
 
 ## 验收与发布
 
 1. 在干净的 macOS 工作区核对 npm 与 Cargo 清单、锁文件、Tauri 配置和 `src/systems/release/version.ts`。应用标识始终为 `com.maka.aeri`。离线验收前备好 Node、Rust stable、Xcode 命令行工具、锁定版本的 npm 依赖、Chromium 及 Cargo 缓存。本次使用 Node 26.0.0。
-2. 依次执行 `npm run test:motion`、`mkdir -p tmp && AERI_P48A_SHOTS=1 npm run test:room`、`npm run build`、`cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --quiet` 和 `git diff --check`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
-3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.22.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
+2. 依次执行 `npm run test:motion`、`mkdir -p tmp && AERI_P50A_SHOTS=1 npm run test:room`、`npm run build`、`cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --quiet` 和 `git diff --check`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
+3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.23.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
 4. 下载对应架构的 DMG 或应用 ZIP。下载全部附件后执行 `shasum -a 256 -c SHA256SUMS.txt`。核对发布说明，测试断网、无 Release 和有新版的提示。客户端只在主动检查时读取固定仓库的最新版本，下载交给系统浏览器。
 
-## 2.22.0 升级验收
+## 2.23.0 升级验收
 
-- 运行 `mkdir -p tmp && AERI_P48A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p48a-release-day.png`（1080×860）和夜间窄屏 `tmp/p48a-release-night-390.png`（390×844）。核对 Aeri v2.22.0、「兼容 2.0.0–2.22.0 共 23 版」及三项复制功能说明、一键「复制版本」按钮与默认选项「当前版本 2.22.0」。向下滚动到「使用帮助」，确认含 `⌘ / Ctrl + K` 快速跳转说明行，390px 下无横向溢出。截图只供本机验收，不提交 `tmp/`。
-- 在「成长手账」复制摘要，核对恰好四行。用虚构密钥和路径测试脱敏，确认未包含主人姓名。切宠后「已复制」应立即复位。
-- 在「互动行为」选「元气满屋」，让一位伙伴回小屋。核对摘要和复制文本的同屏数量从 5/5 变成 4/5。切到「安静勿扰」后应显示独宠和关闭的互动项。
-- 在「喝水提醒」选「轻松护眼」，核对每 30 分钟喝水、每 45 分钟舒展、每日 8 杯。改为 10 杯后应显示「自定义」。复制节律，核对目标和记录方式与界面一致。
-- 核对菜单栏托盘提示为「Aeri 2.22」。检查更新时，`v2.21.0` 和 `v2.22.0` 不应提示升级，`v2.22.1` 和 `v2.23.0` 应提示升级。
-- 逐一导出并导入 2.0.0 至 2.22.0 全部二十三版 v1 JSON（最大 10 MB）。核对来源版本、五宠手账与偏好。2.3.0 及以后完整保留 v1 字段。2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
-- 预览进度较少的存档，核对成长点、纪念物、长期记忆、聊天和家具的增减，展开五宠明细。确认取消预览不改存档。即使选择了兼容导出，「先备份当前存档」也应导出完整的 2.22.0。已有本机密钥时，恢复不同来源的云端配置应保留本机接口和密钥。
+- 运行 `mkdir -p tmp && AERI_P50A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p50a-release-day.png`（1080×860）和夜间窄屏 `tmp/p50a-release-night-390.png`（390×844）。核对 Aeri v2.23.0、「兼容 2.0.0–2.23.0 共 24 版」及新特性说明、一键「复制版本」按钮与默认选项「当前版本 2.23.0」。向下滚动到「使用帮助」，确认含 `⌘ / Ctrl + K` 快速跳转说明行，390px 下无横向溢出。截图只供本机验收，不提交 `tmp/`。
+- 在「记忆管理」筛选核心记忆或单宠记忆后点「复制摘要」，核对脱敏清单包含筛选标签并隐藏运行期密钥与路径，切换筛选后立即复位。
+- 在独立聊天窗按 `⌘ / Ctrl + F` 输入关键词或切换发言方后点「复制结果」，核对脱敏片段与 314px 深色布局无溢出，切换发言方后立即复位。
+- 按 `⌘ / Ctrl + K` 搜索「记一次舒展」或「伸个懒腰」回车执行，核对今日舒展次数立即 +1。
+- 核对菜单栏托盘提示为「Aeri 2.23」。检查更新时，`v2.22.0` 和 `v2.23.0` 不应提示升级，`v2.23.1` 和 `v2.24.0` 应提示升级。
+- 逐一导出并导入 2.0.0 至 2.23.0 全部二十四版 v1 JSON（最大 10 MB）。核对来源版本、五宠手账与偏好。2.3.0 及以后完整保留 v1 字段。2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
+- 预览进度较少的存档，核对成长点、纪念物、长期记忆、聊天和家具的增减，展开五宠明细。确认取消预览不改存档。即使选择了兼容导出，「先备份当前存档」也应导出完整的 2.23.0。已有本机密钥时，恢复不同来源的云端配置应保留本机接口和密钥。
 - 确认隐藏桌宠、切换到自定义形象或开始专注后，托盘抛玩入口禁用。轻音开关恢复本次运行中上次选用的声景，首次默认跟随季节。开关反映设置状态，实际发声仍受主窗口音频解锁、仅专注播放、睡眠与音量设置控制。
 - 在 260×280 桌面窗等专注自然结束。分别检查伸展动画、今日伸展次数和饮水杯数。关闭纸条、按 Escape 或超时均不应记入健康记录。
 - 在 macOS 菜单栏隐藏桌宠，切换主伙伴，再从另一块屏幕的菜单栏唤回。核对主宠不重复、留在小屋的伙伴未出场、置顶偏好未改变。检查聊天窗、设置窗和退出操作。前端构建后可用 `AERI_BROWSER=webkit node tools/browser/flock.mjs` 在模拟的多窗口环境中检查托盘事件。
@@ -68,13 +66,13 @@ ed0fdb66dc7619d30a14c8e40021637100999f444e8af8072ee61534b1aa3e05  dmg/aeri_2.22.
 
 ## 本机临时签名
 
-在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p48a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。隐私扫描检查本机路径和常见凭据格式，跳过符号链接，分组统计普通文件数。任何规则命中或读取错误都会中止脚本。
+在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p50a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。隐私扫描检查本机路径和常见凭据格式，跳过符号链接，分组统计普通文件数。任何规则命中或读取错误都会中止脚本。
 
 ```sh
 (
   set -eo pipefail
   dist_dir="$PWD/dist"
-  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p48a"
+  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p50a"
   export TMPDIR="$CARGO_TARGET_DIR/tmp" npm_config_cache="$CARGO_TARGET_DIR/npm-cache"
   mkdir -p "$TMPDIR"
   export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=/private/var/folders=/build/tmp --remap-path-prefix=/var/folders=/build/tmp"
@@ -84,8 +82,8 @@ ed0fdb66dc7619d30a14c8e40021637100999f444e8af8072ee61534b1aa3e05  dmg/aeri_2.22.
   codesign --verify --deep --strict macos/aeri.app
   test "$(lipo -archs macos/aeri.app/Contents/MacOS/aeri)" = arm64
   test "$(plutil -extract CFBundleIdentifier raw macos/aeri.app/Contents/Info.plist)" = com.maka.aeri
-  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.22.0
-  dmg=dmg/aeri_2.22.0_aarch64.dmg
+  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.23.0
+  dmg=dmg/aeri_2.23.0_aarch64.dmg
   codesign --sign - "$dmg"
   codesign -dv --verbose=4 "$dmg" 2>&1 | grep -Fx "Signature=adhoc"
   codesign --verify --deep --strict "$dmg"

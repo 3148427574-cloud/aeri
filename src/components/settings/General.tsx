@@ -126,6 +126,7 @@ const legacyHints = {
   "2.19.0": fullBackupHint,
   "2.20.0": fullBackupHint,
   "2.21.0": fullBackupHint,
+  "2.22.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
@@ -428,7 +429,7 @@ function Version() {
         </div>
       </Row>
       <p className={s.note} style={{ marginBottom: 12 }}>
-        现在可以一键复制成长手账的四行脱敏摘要、桌面互动配置和喝水护眼节律。
+        现在可以一键复制筛选后的记忆摘要与聊天结果，也可在快速跳转中直接记一次舒展。
       </p>
       {message && (
         <div className={s.notice} role="status">
