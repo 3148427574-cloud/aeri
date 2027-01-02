@@ -9,7 +9,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { chatMode, useChatStore } from "../../stores/useChatStore";
 import { activeTarget } from "../../systems/ai/connection";
-import { filterChatMessages, lastUserMessage, normalizeQuery, splitHighlight } from "../../systems/ai/chatSearch";
+import {
+  type ChatRoleFilter, filterChatMessages, isChatSearchShortcut, lastUserMessage, normalizeQuery, splitHighlight,
+} from "../../systems/ai/chatSearch";
 import { chatStarters, formatChatMarkdown, isExportableMessage } from "../../systems/ai/offlineChat";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useAudioStore } from "../../stores/useAudioStore";
@@ -19,6 +21,9 @@ import { desktop, openSettings } from "../../tauri/windows";
 import { useAvatar } from "../pet/avatars";
 import Icon from "../settings/Icon";
 import s from "./Chat.module.css";
+
+const speakers = { all: "全部", user: "我", assistant: "伙伴" };
+const roles = Object.keys(speakers) as ChatRoleFilter[];
 
 function timeLabel(timestamp: number) {
   const date = new Date(timestamp);
@@ -63,6 +68,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<ChatRoleFilter>("all");
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string>();
   const [atBottom, setAtBottom] = useState(true);
@@ -71,14 +77,24 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   const searchInput = useRef<HTMLInputElement>(null);
   const hardware = outputChannel === "hardware";
   const activeQuery = searchOpen ? normalizeQuery(query) : "";
+  const filtering = searchOpen && (activeQuery !== "" || roleFilter !== "all");
   const visibleMessages = useMemo(
-    () => (activeQuery ? filterChatMessages(messages, activeQuery) : messages),
-    [messages, activeQuery],
+    () => (filtering ? filterChatMessages(messages, activeQuery, roleFilter) : messages),
+    [messages, filtering, activeQuery, roleFilter],
   );
 
-  useEffect(() => {
-    setSearchOpen(false);
+  function clearFilters() {
     setQuery("");
+    setRoleFilter("all");
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    clearFilters();
+  }
+
+  useEffect(() => {
+    closeSearch();
     setTopicsOpen(false);
     setCopiedId(undefined);
     setAtBottom(true);
@@ -86,8 +102,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
 
   useEffect(() => {
     if (!messages.length) {
-      setSearchOpen(false);
-      setQuery("");
+      closeSearch();
       setTopicsOpen(false);
     }
   }, [messages.length]);
@@ -103,11 +118,32 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!activeQuery && feed.current) {
+    if (compact || !messages.length) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (isChatSearchShortcut(event)) {
+        event.preventDefault();
+        if (searchInput.current) {
+          searchInput.current.focus();
+          searchInput.current.select();
+        } else {
+          setSearchOpen(true);
+        }
+      } else if (searchOpen && event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        closeSearch();
+        input.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [compact, messages.length, searchOpen]);
+
+  useEffect(() => {
+    if (!filtering && feed.current) {
       feed.current.scrollTop = feed.current.scrollHeight;
       setAtBottom(true);
     }
-  }, [messages, currentReply, activeQuery]);
+  }, [messages, currentReply, filtering]);
 
   function syncBottom() {
     const el = feed.current;
@@ -148,10 +184,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     void sendMessage(message);
     if (message === text) setText("");
     setTopicsOpen(false);
-    if (searchOpen) {
-      setSearchOpen(false);
-      setQuery("");
-    }
+    closeSearch();
     if (desktop && !compact) void emitTo("main", "aeri-pet-sync");
     input.current?.focus();
   }
@@ -186,23 +219,8 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
       className={s.chat}
       data-compact={compact}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (!compact && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
-          if (messages.length) {
-            e.preventDefault();
-            setSearchOpen(true);
-            searchInput.current?.focus();
-          }
-          return;
-        }
+        if (e.nativeEvent.isComposing || searchOpen) return;
         if (e.key === "Escape") {
-          if (searchOpen) {
-            e.preventDefault();
-            setSearchOpen(false);
-            setQuery("");
-            input.current?.focus();
-            return;
-          }
           if (topicsOpen) {
             e.preventDefault();
             setTopicsOpen(false);
@@ -275,14 +293,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             aria-label="搜索聊天记录"
             aria-pressed={searchOpen}
             disabled={!messages.length}
-            onClick={() => {
-              if (searchOpen) {
-                setSearchOpen(false);
-                setQuery("");
-              } else {
-                setSearchOpen(true);
-              }
-            }}
+            onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
           >
             <Icon name="search" size={14} />
           </button>
@@ -308,7 +319,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {activeQuery && (
+          {filtering && (
             <span className={s.searchCount} role="status">
               {visibleMessages.length ? `${visibleMessages.length}/${messages.length}` : "无匹配"}
             </span>
@@ -318,13 +329,31 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             title="关闭搜索"
             aria-label="关闭搜索"
             onClick={() => {
-              setSearchOpen(false);
-              setQuery("");
+              closeSearch();
               input.current?.focus();
             }}
           >
             <Icon name="close" size={14} />
           </button>
+          <div className={s.filters}>
+            <div className={s.speakers} role="group" aria-label="按发言方筛选">
+              {roles.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  aria-pressed={roleFilter === role}
+                  onClick={() => setRoleFilter(role)}
+                >
+                  {speakers[role]}
+                </button>
+              ))}
+            </div>
+            {filtering && (
+              <button type="button" onClick={() => { clearFilters(); searchInput.current?.focus(); }}>
+                {roleFilter === "all" ? "清空搜索" : "清空筛选"}
+              </button>
+            )}
+          </div>
         </div>
       )}
       <div className={s.feedWrap}>
@@ -388,12 +417,13 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             </div>
           );
         })}
-        {activeQuery && !visibleMessages.length && (
+        {filtering && !visibleMessages.length && (
           <div className={s.searchEmpty} role="status">
-            <div>未找到包含「{query.trim()}」的聊天记录</div>
-            <button type="button" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>
-              清空搜索
-            </button>
+            {roleFilter === "all"
+              ? `未找到包含「${query.trim()}」的聊天记录`
+              : activeQuery
+                ? `${speakers[roleFilter]}的消息中未找到「${query.trim()}」`
+                : `暂无${speakers[roleFilter]}发的消息`}
           </div>
         )}
         {!messages.length && !isStreaming && (
@@ -411,7 +441,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             </div>
           </>
         )}
-        {isStreaming && (
+        {isStreaming && !filtering && (
           <div className={s.message}>
             <span>
               <img src={image} alt={petName} />
@@ -432,7 +462,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           </button>
         )}
         </div>
-        {!compact && !activeQuery && messages.length > 0 && !atBottom && (
+        {!compact && !filtering && messages.length > 0 && !atBottom && (
           <button
             type="button"
             className={s.toBottom}

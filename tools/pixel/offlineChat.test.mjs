@@ -5,7 +5,7 @@ import {
   chatStarters, formatChatMarkdown, generateOfflineReply, isOfflineChatMode,
 } from "../../src/systems/ai/offlineChat.ts";
 import {
-  filterChatMessages, lastUserMessage, normalizeQuery, splitHighlight,
+  filterChatMessages, isChatSearchShortcut, lastUserMessage, normalizeQuery, splitHighlight,
 } from "../../src/systems/ai/chatSearch.ts";
 
 test("only cloud without a nonblank key uses offline chat", () => {
@@ -120,6 +120,34 @@ test("chat search normalizes whitespace and filters case-insensitively without m
     ["早上好呀，Aeri！", "今天喝满 8 杯水，AERI 太棒了"],
   );
   assert.deepEqual(filterChatMessages(msgs, "不存在"), []);
+});
+
+test("chat search accepts Meta/Ctrl+F and ignores modified shortcuts and IME composition", () => {
+  const key = { key: "f", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+  assert.equal(isChatSearchShortcut(key), false);
+  for (const shortcut of [{ ...key, metaKey: true }, { ...key, ctrlKey: true, key: "F" }]) {
+    assert.equal(isChatSearchShortcut(shortcut), true);
+    for (const extra of [{ shiftKey: true }, { altKey: true }, { isComposing: true }, { key: "g" }]) {
+      assert.equal(isChatSearchShortcut({ ...shortcut, ...extra }), false);
+    }
+  }
+});
+
+test("chat search intersects speaker and keyword while defaulting to all roles", () => {
+  const user = { role: "user", content: "Aeri Focus 一起专注" };
+  const assistant = { role: "assistant", content: "AERI FOCUS 已开启" };
+  const other = { role: "user", content: "晚安" };
+  const legacy = { content: "aeri focus" };
+  const messages = [user, assistant, other, legacy];
+  assert.deepEqual(filterChatMessages(messages, "", "all"), messages);
+  assert.deepEqual(filterChatMessages(messages, "   ", "user"), [user, other]);
+  assert.deepEqual(filterChatMessages(messages, "", "assistant"), [assistant]);
+  const query = "  aeri   Focus ";
+  assert.deepEqual(filterChatMessages(messages, query), [user, assistant, legacy]);
+  assert.deepEqual(filterChatMessages(messages, query, "all"), [user, assistant, legacy]);
+  assert.deepEqual(filterChatMessages(messages, query, "user"), [user]);
+  assert.deepEqual(filterChatMessages(messages, query, "assistant"), [assistant]);
+  assert.deepEqual(filterChatMessages(messages, "晚安", "assistant"), []);
 });
 
 test("splitHighlight segments multiple case-insensitive hits safely without raw HTML", () => {

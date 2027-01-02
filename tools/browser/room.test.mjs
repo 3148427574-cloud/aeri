@@ -5545,6 +5545,143 @@ test("standalone chat supports history search, highlight, Escape-first close and
   await chatWidths(p);
 });
 
+for (const [width, height, night, shortcut, shot] of [
+  [420, 680, false, "Meta+f", "day"],
+  [314, 560, true, "Control+f", "night-314"],
+]) {
+  test(`standalone chat filters by speaker and keyword via ${shortcut} at ${width}px`, async (t) => {
+    const lines = [
+      "陪我专注 25 分钟吧", "冲呀！先专注 25 分钟，我来站岗。",
+      "碰杯喝水吧", "水杯拿稳，碰个杯！咕嘟一口再出发。",
+      "再来一轮专注，这次读完最后一章。", "好呀，专注读书，翻完这一章我们就去散步！",
+    ];
+    const now = Date.now();
+    const messages = lines.map((content, i) => ({
+      id: "m" + i, avatar: "puppy", role: i % 2 ? "assistant" : "user", content,
+      timestamp: now - (3 - Math.floor(i / 2)) * 1800000 + i * 1000,
+    }));
+    const p = await chatWindow(t, {
+      aeri_preferences: JSON.stringify({ state: { night }, version: 0 }),
+      aeri_chat_store: JSON.stringify({ state: { messages }, version: 0 }),
+    });
+    await p.setViewportSize({ width, height });
+    await p.locator(`html[data-night=${night}]`).waitFor();
+    const search = p.getByRole("search");
+    const field = search.getByRole("searchbox");
+    const group = search.getByRole("group", { name: "按发言方筛选" });
+    const speaker = (name) => group.getByRole("button", { name, exact: true });
+    const log = p.getByRole("log");
+    const rows = log.locator("p");
+    const marks = log.locator("mark");
+    const clear = search.getByRole("button", { name: "清空筛选" });
+    const checkLayout = async () => {
+      const overflow = await p.evaluate(() => [...document.querySelectorAll(
+        "html, body, [data-compact], header, header + div, [role=search], [role=search] div, [role=log], form, button, [role=log] p",
+      )].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.outerHTML.slice(0, 100)));
+      assert.deepEqual(overflow, [], "horizontal overflow at " + width);
+    };
+    const checkReset = async () => {
+      assert.equal(await speaker("全部").getAttribute("aria-pressed"), "true");
+      assert.equal(await field.inputValue(), "");
+      assert.equal(await search.getByRole("status").count(), 0);
+      assert.deepEqual(await rows.allTextContents(), lines);
+    };
+
+    // The initial shortcut must also work before any control has focus.
+    await p.keyboard.press(shortcut);
+    await p.waitForFunction(() => document.activeElement?.type === "search");
+    await checkReset();
+    await speaker("伙伴").click();
+    assert.equal(await speaker("伙伴").getAttribute("aria-pressed"), "true");
+    assert.equal(await speaker("全部").getAttribute("aria-pressed"), "false");
+    assert.equal(await search.getByRole("status").textContent(), "3/6");
+    assert.deepEqual(await rows.allTextContents(), [lines[1], lines[3], lines[5]]);
+    assert.equal(await marks.count(), 0);
+    await checkLayout();
+    await clear.click();
+    await checkReset();
+    await speaker("我").click();
+    assert.deepEqual(await rows.allTextContents(), [lines[0], lines[2], lines[4]]);
+    await field.fill("专注");
+    assert.deepEqual(await rows.allTextContents(), [lines[0], lines[4]]);
+    await speaker("伙伴").click();
+    assert.deepEqual(await rows.allTextContents(), [lines[1], lines[5]]);
+    if (night) await speaker("我").click();
+    assert.equal(await search.getByRole("status").textContent(), "2/6");
+    assert.deepEqual(await marks.allTextContents(), ["专注", "专注"]);
+    await checkLayout();
+    if (process.env.AERI_P43C_SHOTS === "1") {
+      await p.evaluate(() => Promise.all(Array.from(document.images, (img) => img.decode())));
+      await p.screenshot({ animations: "disabled", path: `tmp/p43c-chat-filter-${shot}.png` });
+    }
+
+    await p.getByLabel("输入消息").focus();
+    await p.keyboard.press(shortcut);
+    assert.deepEqual(await field.evaluate((el) => [
+      document.activeElement === el, el.selectionStart, el.selectionEnd,
+    ]), [true, 0, 2]);
+    await speaker("伙伴").click();
+    await field.fill("碰杯");
+    assert.equal(await search.getByRole("status").textContent(), "无匹配");
+    await log.getByText(/伙伴.*碰杯/).waitFor();
+    await clear.click();
+    await checkReset();
+    await speaker("我").click();
+    await field.fill("专注");
+    await p.keyboard.press("Escape");
+    await search.waitFor({ state: "detached" });
+    assert.equal(await p.getByLabel("输入消息").evaluate((el) => document.activeElement === el), true);
+    await p.keyboard.press(shortcut);
+    await checkReset();
+  });
+}
+
+test("standalone chat resets speaker filters on send, companion change and clearing history", async (t) => {
+  const p = await chatWindow(t);
+  const search = p.getByRole("search");
+  const input = p.getByLabel("输入消息");
+  const log = p.getByRole("log");
+  const pressFind = () => p.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", {
+    ctrlKey: true, key: "f", cancelable: true,
+  })));
+  const openSearch = async () => {
+    await search.waitFor({ state: "detached" });
+    assert.equal(await pressFind(), false, "chat should intercept Find when history exists");
+    assert.equal(await search.getByRole("button", { name: "全部" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await search.getByRole("searchbox").inputValue(), "");
+  };
+  await p.getByText("离线", { exact: true }).waitFor();
+  assert.equal(await pressFind(), true, "leave Find alone without history");
+  await input.fill("晚安");
+  await input.press("Enter");
+  await log.getByText(/明早见/).waitFor();
+  await openSearch();
+  await search.getByRole("button", { name: "伙伴" }).click();
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async (text) => { window.__copied = text; } },
+  }));
+  await log.getByRole("button", { name: "复制消息" }).click();
+  assert.equal(await p.evaluate(() => window.__copied), await log.locator("p").textContent());
+  await input.fill("早安");
+  await input.press("Enter");
+  await openSearch();
+  await search.getByRole("button", { name: "我" }).click();
+  await p.evaluate(async () => {
+    const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+    useProfileStore.getState().updateProfile({ petAvatar: "cat" });
+  });
+  await openSearch();
+  await search.getByRole("button", { name: "我" }).click();
+  await log.getByText("暂无我发的消息").waitFor();
+  await p.getByTitle("清空聊天记录").click();
+  await p.getByRole("dialog").getByRole("button", { name: "清空" }).click();
+  await search.waitFor({ state: "detached" });
+  assert.equal(await pressFind(), true);
+  await input.fill("你好");
+  await input.press("Enter");
+  await openSearch();
+});
+
 test("standalone chat opens anytime five-pet topics drawer and fits 314px dark mode", async (t) => {
   const now = Date.now();
   const p = await chatWindow(t, {
