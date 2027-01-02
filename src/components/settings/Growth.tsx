@@ -5,9 +5,12 @@ import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore"
 import type { Diary, Entry } from "../../systems/companion/presence";
 import {
   exportGrowthJournal,
+  filterMoments,
   formatMomentLine,
+  isCompanionEntry,
   journalFilename,
   recentMoments,
+  type MomentFilter,
 } from "../../systems/companion/journalExport";
 import type { Pet } from "../../systems/animation/animations";
 import { useGrowthStore } from "../../stores/useGrowthStore";
@@ -136,12 +139,21 @@ export default function Growth() {
   const pet = companion(petAvatar);
   const slot = useGrowthStore((state) => pet && state[pet]);
   const [open, setOpen] = useState(false);
+  const [momentFilter, setMomentFilter] = useState<MomentFilter>("all");
   const g = slot?.data;
   const presence = usePresenceStore((s) => pet && s.diaries[pet]);
   const diary = presence?.data;
   const recent = recentMoments(g, diary);
+  const companionCount = recent.filter(isCompanionEntry).length;
+  const interactionCount = recent.length - companionCount;
+  const showMomentFilters = (interactionCount > 0 && companionCount > 0) || momentFilter !== "all";
+  const visibleRecent = filterMoments(recent, momentFilter);
   const { rank, seed, trait, title } = pet && g ? personality(pet, g) : { rank: 0 };
   const target = thresholds[rank + 1];
+
+  useEffect(() => {
+    setMomentFilter("all");
+  }, [pet]);
   return (
     <section className={s.book} aria-label="成长手账">
       <div className={s.head}>
@@ -259,10 +271,32 @@ export default function Growth() {
               )}
               {recent.length > 0 && (
                 <>
-                  <h3>最近的互动</h3>
+                  <div className={s.momentsHead}>
+                    <h3>最近的互动</h3>
+                    {showMomentFilters && (
+                      <div className={s.momentFilters} role="group" aria-label="筛选互动记录">
+                        {(
+                          [
+                            ["all", "全部", recent.length],
+                            ["interaction", "日常互动", interactionCount],
+                            ["companion", "专注与健康", companionCount],
+                          ] as const
+                        ).map(([key, label, count]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            aria-pressed={momentFilter === key}
+                            onClick={() => setMomentFilter(key)}
+                          >
+                            {label} {count}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <ol>
-                    {recent.map((m, i) => (
-                      <li key={i}>{line(m, pet)}</li>
+                    {visibleRecent.map((m, i) => (
+                      <li key={`${m.kind}-${m.at}-${i}`}>{line(m, pet)}</li>
                     ))}
                   </ol>
                 </>

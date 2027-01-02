@@ -34,6 +34,28 @@ export function formatMomentLine(entry: Moment | Entry, pet: Pet): string {
   }
 }
 
+export type MomentFilter = "all" | "interaction" | "companion";
+
+export function isCompanionEntry(entry: Moment | Entry): boolean {
+  return (
+    entry.kind === "focus" ||
+    entry.kind === "invite" ||
+    entry.kind === "return" ||
+    entry.kind === "water" ||
+    entry.kind === "stretch"
+  );
+}
+
+export function filterMoments(
+  entries: readonly (Moment | Entry)[],
+  filter: MomentFilter,
+): (Moment | Entry)[] {
+  if (filter === "all") return [...entries];
+  return entries.filter((entry) =>
+    filter === "companion" ? isCompanionEntry(entry) : !isCompanionEntry(entry),
+  );
+}
+
 export function recentMoments(growth?: Growth, diary?: Diary) {
   return [...(growth?.recent ?? []), ...(diary?.entries ?? [])].sort((a, b) => b.at - a.at);
 }

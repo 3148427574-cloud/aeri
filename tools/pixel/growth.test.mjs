@@ -14,7 +14,13 @@ import {
   stage,
   cooldown,
 } from "../../src/systems/companion/growth.ts";
-import { exportGrowthJournal, formatMomentLine, journalFilename } from "../../src/systems/companion/journalExport.ts";
+import {
+  exportGrowthJournal,
+  filterMoments,
+  formatMomentLine,
+  isCompanionEntry,
+  journalFilename,
+} from "../../src/systems/companion/journalExport.ts";
 import { noteText } from "../../src/systems/companion/notes.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
 import { start, transition } from "../../src/systems/animation/controller.ts";
@@ -191,4 +197,19 @@ test("journal profile fields cannot expose credentials, home paths or inject Mar
   assert.doesNotMatch(md, /[\[\]<>\x60\r\u0000\u202e\u2028\\]/);
   assert.equal(md.split("## 相处统计")[0].trim().split("\n").filter(Boolean).length, 5);
   assert.deepEqual(md.match(/^#+/gm), ["#", "##", "##", "##"]);
+});
+
+test("filterMoments cleanly separates daily interactions from focus and health entries", () => {
+  const mixed = [
+    { kind: "pat", at: 500 },
+    { kind: "focus", at: 400, minutes: 25, complete: true },
+    { kind: "water", at: 300, cups: 8 },
+    { kind: "play", at: 200 },
+    { kind: "stretch", at: 100 },
+  ];
+  assert.equal(isCompanionEntry(mixed[0]), false);
+  assert.equal(isCompanionEntry(mixed[1]), true);
+  assert.deepEqual(filterMoments(mixed, "all"), mixed);
+  assert.deepEqual(filterMoments(mixed, "interaction").map((m) => m.kind), ["pat", "play"]);
+  assert.deepEqual(filterMoments(mixed, "companion").map((m) => m.kind), ["focus", "water", "stretch"]);
 });

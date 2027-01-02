@@ -229,6 +229,43 @@
   font-size: 14px;
   margin: 20px 0 6px;
 }
+.momentsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 6px;
+}
+.momentsHead h3 {
+  margin: 0;
+}
+.momentFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.entries .momentFilters button {
+  padding: 2px 9px;
+  height: 24px;
+  border-radius: 99px;
+  border: 1px solid var(--seam);
+  background: transparent;
+  color: var(--coffee);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.entries .momentFilters button:hover {
+  background: color-mix(in srgb, var(--seam) 42%, var(--paper));
+}
+.entries .momentFilters button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--seam) 62%, var(--paper));
+  border-color: var(--coffee);
+  color: var(--ink);
+  font-weight: 620;
+}
 .book ol {
   list-style: none;
   margin: 0;

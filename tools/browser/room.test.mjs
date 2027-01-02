@@ -5858,3 +5858,64 @@ test("standalone chat recalls the last user message on ArrowUp and jumps back to
     await p.screenshot({ animations: "disabled", path: "tmp/p35b-chat-night-314.png" });
   }
 });
+
+test("growth journal filters recent moments between daily interactions and focus/health entries", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(() => {
+    const now = Date.now();
+    const g = JSON.parse(localStorage.getItem("aeri_growth_v1_puppy") || "null") || {
+      version: 1, points: 2, days: 1, first: now - 3600000, last: now,
+      scores: [45, 40, 15],
+      counts: { pat: 1, play: 1, sleep: 0, wake: 0, chat: 0 },
+      recent: [],
+    };
+    g.recent = [
+      { kind: "pat", at: now - 30000 },
+      { kind: "play", at: now - 90000 },
+    ];
+    localStorage.setItem("aeri_growth_v1_puppy", JSON.stringify(g));
+    localStorage.setItem("aeri_presence_v1_puppy", JSON.stringify({
+      sessions: 1, minutes: 25, signals: [],
+      entries: [
+        { kind: "focus", at: now - 10000, minutes: 25, complete: true },
+        { kind: "stretch", at: now - 60000 },
+      ],
+    }));
+  });
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const book = p.getByRole("region", { name: "成长手账" });
+  await book.waitFor();
+  await book.getByRole("button", { name: /翻看手账/ }).click();
+  const filters = book.getByRole("group", { name: "筛选互动记录" });
+  await filters.waitFor();
+  const items = book.locator("ol li");
+  assert.equal(await items.count(), 4);
+
+  await filters.getByRole("button", { name: "日常互动 2" }).click();
+  assert.equal(await items.count(), 2);
+  await book.getByText(/你摸了摸我的头/).waitFor();
+  assert.equal(await book.getByText(/一起专注了 25 分钟/).count(), 0);
+
+  await filters.getByRole("button", { name: "专注与健康 2" }).click();
+  assert.equal(await items.count(), 2);
+  await book.getByText(/一起专注了 25 分钟/).waitFor();
+  assert.equal(await book.getByText(/你摸了摸我的头/).count(), 0);
+  await filters.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P35C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35c-growth-filter-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await filters.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P35C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35c-growth-filter-night-390.png" });
+  }
+});
