@@ -1,4 +1,4 @@
-export const appVersion = "2.19.0";
+export const appVersion = "2.20.0";
 const releases = "https://github.com/3148427574-cloud/aeri/releases";
 
 // Compare the stable installed version to a strict SemVer tag, ignoring build metadata.
