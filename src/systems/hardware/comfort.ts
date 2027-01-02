@@ -107,3 +107,37 @@ export function buildSensorCards(data: HardwareSensorData, active: boolean): Sen
     },
   ];
 }
+
+export function summarizeComfort(
+  cards: readonly SensorCard[],
+  active: boolean,
+): { tone: SensorTone; text: string } {
+  if (!active) {
+    return {
+      tone: "muted",
+      text: "连接 STC-B 开发板或点击「示例预览」，即可查看桌面温度、光照与坐姿舒适度总评。",
+    };
+  }
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c])) as Partial<Record<SensorCard["id"], SensorCard>>;
+  for (const id of ["distance", "light", "temperature"] as const) {
+    const card = byId[id];
+    if (card && (card.tone === "warm" || card.tone === "cool")) {
+      return { tone: card.tone, text: `${card.title}${card.badge}：${card.hint}` };
+    }
+  }
+  return {
+    tone: "good",
+    text: "当前桌面温度、光照与坐姿距离均处于舒适区间，适合安心陪伴。",
+  };
+}
+
+export function formatComfortSnapshot(cards: readonly SensorCard[], mode: "live" | "preview"): string {
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c])) as Partial<Record<SensorCard["id"], SensorCard>>;
+  const val = (id: SensorCard["id"]) => byId[id]?.value ?? "—";
+  const badge = (id: SensorCard["id"]) => byId[id]?.badge ?? "等待采样";
+  return [
+    `Aeri 桌面环境舒适度（${mode === "live" ? "STC-B 实时" : "离线示例"}）`,
+    `室温 ${val("temperature")}（${badge("temperature")}） · 光照 ${val("light")}（${badge("light")}） · 距离 ${val("distance")}（${badge("distance")}）`,
+    `杯垫 ${val("hall")} · 摸头 ${val("touch")} · 运行 ${val("uptime")}`,
+  ].join("\n");
+}

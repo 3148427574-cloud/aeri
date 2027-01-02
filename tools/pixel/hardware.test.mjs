@@ -7,7 +7,9 @@ import {
   describeHall,
   describeLight,
   describeTemperature,
+  formatComfortSnapshot,
   formatUptime,
+  summarizeComfort,
 } from "../../src/systems/hardware/comfort.ts";
 
 test("temperature, light, distance and hall helpers classify comfort bands cleanly", () => {
@@ -60,4 +62,35 @@ test("buildSensorCards keeps inactive state muted and renders all six tiles for 
       ["uptime", "18 分钟", "运行稳定"],
     ],
   );
+});
+
+test("summarizeComfort prioritizes posture, light, and temperature warnings and formats snapshots safely", () => {
+  const idle = buildSensorCards(demoSensorData, false);
+  assert.equal(summarizeComfort(idle, false).tone, "muted");
+
+  const good = buildSensorCards(demoSensorData, true);
+  assert.equal(summarizeComfort(good, true).tone, "good");
+  assert.match(summarizeComfort(good, true).text, /舒适区间/);
+
+  const tooClose = buildSensorCards({ ...demoSensorData, distance: 18, temperature: 31, lightLevel: 0 }, true);
+  assert.equal(summarizeComfort(tooClose, true).tone, "warm");
+  assert.match(summarizeComfort(tooClose, true).text, /超声波距离偏近/);
+
+  const dim = buildSensorCards({ ...demoSensorData, lightLevel: 0, temperature: 31 }, true);
+  assert.equal(summarizeComfort(dim, true).tone, "cool");
+  assert.match(summarizeComfort(dim, true).text, /光照偏暗/);
+
+  const hot = buildSensorCards({ ...demoSensorData, temperature: 31 }, true);
+  assert.equal(summarizeComfort(hot, true).tone, "warm");
+  assert.match(summarizeComfort(hot, true).text, /室内温度较热/);
+
+  const snapPreview = formatComfortSnapshot(good, "preview");
+  assert.deepEqual(snapPreview.split("\n"), [
+    "Aeri 桌面环境舒适度（离线示例）",
+    "室温 23.5 °C（舒适） · 光照 正常（舒适） · 距离 46 cm（适中）",
+    "杯垫 靠近 · 摸头 3 次 · 运行 18 分钟",
+  ]);
+  const snapLive = formatComfortSnapshot(good, "live");
+  assert.match(snapLive, /^Aeri 桌面环境舒适度（STC-B 实时）\n/);
+  assert.doesNotMatch(snapLive, /\/dev\/|\/Users\//);
 });

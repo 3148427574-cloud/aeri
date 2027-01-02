@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useHardwareStore } from "../../stores/useHardwareStore";
-import { buildSensorCards, demoSensorData } from "../../systems/hardware/comfort";
+import {
+  buildSensorCards,
+  demoSensorData,
+  formatComfortSnapshot,
+  summarizeComfort,
+} from "../../systems/hardware/comfort";
 import { BeepPattern, LedMode } from "../../systems/hardware/types";
 import { desktop } from "../../tauri/windows";
 import { Group, Row } from "./Controls";
@@ -12,6 +17,7 @@ export default function Hardware() {
   const hw = useHardwareStore();
   const { sensorData: data, connected, scanPorts } = hw;
   const [preview, setPreview] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (desktop && !connected) void scanPorts();
@@ -22,7 +28,30 @@ export default function Hardware() {
   }, [connected]);
 
   const active = connected || preview;
+
+  useEffect(() => {
+    if (!active) setCopied(false);
+  }, [active]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
   const cards = buildSensorCards(connected ? data : demoSensorData, active);
+  const summary = summarizeComfort(cards, active);
+
+  async function copySnapshot() {
+    if (!active) return;
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatComfortSnapshot(cards, connected ? "live" : "preview"));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
     <>
@@ -86,6 +115,21 @@ export default function Hardware() {
           <p className={h.notice} role="status">
             当前展示离线示例读数，仅用于预览仪表盘效果；连接真实 STC-B 开发板后会自动切换为实时数据。
           </p>
+        )}
+        {active && (
+          <div className={h.summary} data-tone={summary.tone}>
+            <span className={h.summaryText}>{summary.text}</span>
+            <button
+              type="button"
+              className={h.copySnapshot}
+              aria-label="复制桌面环境读数"
+              data-copied={copied}
+              onClick={copySnapshot}
+            >
+              <Icon name={copied ? "check" : "copy"} size={13} />
+              <span role="status">{copied ? "已复制" : "复制读数"}</span>
+            </button>
+          </div>
         )}
         <div className={h.grid} role="list" aria-label="传感器状态">
           {cards.map((card) => (

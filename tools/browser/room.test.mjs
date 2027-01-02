@@ -5561,3 +5561,47 @@ test("focus week copies a three-line offline report and fits 390px night mode", 
     await p.screenshot({ animations: "disabled", path: "tmp/p31a-focus-night-390.png" });
   }
 });
+
+test("hardware comfort summary shows desk takeaway and copies a three-line snapshot offline", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#chip");
+  await p.getByRole("heading", { name: "硬件连接" }).waitFor();
+  const copyBtn = p.getByRole("button", { name: "复制桌面环境读数" });
+  assert.equal(await copyBtn.count(), 0);
+
+  await p.evaluate(() => {
+    window.__copiedHw = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedHw.push(text); } },
+    });
+  });
+
+  await p.getByRole("button", { name: "示例预览" }).click();
+  await p.getByText(/当前桌面温度、光照与坐姿距离均处于舒适区间/).waitFor();
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const text = await p.evaluate(() => window.__copiedHw[0]);
+  assert.equal(
+    text,
+    "Aeri 桌面环境舒适度（离线示例）\n室温 23.5 °C（舒适） · 光照 正常（舒适） · 距离 46 cm（适中）\n杯垫 靠近 · 摸头 3 次 · 运行 18 分钟",
+  );
+  if (process.env.AERI_P31B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31b-hardware-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P31B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31b-hardware-night-390.png" });
+  }
+
+  await p.getByRole("button", { name: "退出示例" }).click();
+  assert.equal(await copyBtn.count(), 0);
+});
