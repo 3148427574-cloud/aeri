@@ -1,41 +1,41 @@
-# Aeri 2.17.0 发布手册
+# Aeri 2.18.0 发布手册
 
-## v2.17.0 亮点
+## v2.18.0 亮点
 
-- 「快速跳转（⌘ / Ctrl + K）」新增室内小屋与樱花草地场景直切：搜索「草地 / 樱花 / 室内 / 室外 / 场景 / meadow / indoors」等关键词即可一键切换场景并关闭面板，同时保持空搜索九页快捷键顺序及原有「小屋」四项精确命中。
-- 「外观装扮」主题色分组实时展示当前所选色名（如「当前：薄荷绿」），补充 `role="group"` 与无障碍色块标签；像素舞台支持焦点内按 `←` / `→` 方向键顺滑循环切换五只像素伙伴。
-- 「通用设置」新增一键「复制版本」版本与平台摘要按钮，并在「使用帮助」补齐 `⌘ / Ctrl + K` 快速跳转说明行，兼顾宽屏与 390px 夜间窄屏排版。
-- 「通用设置 → 数据与备份」支持 2.0.0 至 2.17.0 十八版 v1 JSON 的导出、预览和恢复。默认导出 2.17.0，2.3.0 至 2.17.0 保留全部 v1 字段。备份不含 API 密钥。
+- 「记忆管理 → 记忆库」新增「核心记忆」一键筛选胶囊（自动统计重要度 4–5 的高优先级记忆），支持与归属伙伴、分类、搜索关键词和排序组合联动，同步驱动 Markdown 导出与「清空筛选」复位。
+- 「小屋装修 → 商店 / 配饰」新增「仅看可兑换 (N)」余额筛选按钮，实时隐藏已拥有与暖星不足项目；全部已拥有或暂无可兑换项时呈现友好提示并支持一键「查看全部」，切宠/切页自动复位。
+- 「快速跳转（⌘ / Ctrl + K）」新增「一键全部静音 / 恢复轻柔音效」直达操作，搜索「全部静音 / 取消静音 / 免打扰 / mute / unmute」即可一键联动「夜间免打扰」与「温柔陪伴」，并保持空搜索九页与原有搜索排序不变。
+- 「通用设置 → 数据与备份」支持 2.0.0 至 2.18.0 十九版 v1 JSON 的导出、预览和恢复。默认导出 2.18.0，2.3.0 至 2.18.0 保留全部 v1 字段。备份不含 API 密钥。
 
 ## 本次本机构建
 
-macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.17.0`。两者均通过严格签名校验，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 链接指向 `/Applications`。
+macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。应用标识为 `com.maka.aeri`，版本为 `2.18.0`。两者均通过严格签名校验，DMG 通过 `hdiutil verify`。只读挂载后，卷内应用再次通过严格签名校验，`diff -qr` 无差异，`Applications` 链接指向 `/Applications`。
 
 对 `dist/`（55 个文件）、应用包（4 个文件）、签名后的 DMG 和只读挂载卷（5 个文件）共 65 个文件逐一扫描，未检出下方脚本列出的四类本机路径。
 
-以下 SHA256 对应 `src-tauri/target/p38a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
+以下 SHA256 对应 `src-tauri/target/p40a/release/bundle/` 内的签名产物。重新打包或签名后须重新计算。
 
 ```text
-5a94369567f0abe14b19fea7195d78ff2c242f0b2768a644a3b8001126c65861  dmg/aeri_2.17.0_aarch64.dmg
-49e1a83774d587339d483ad51f6cbee49f2dde353b1d21540842f25e35b3e7ea  macos/aeri.app/Contents/MacOS/aeri
+01931bdc9342b140042782d890a0eb7a6a657791cc6f60d91a33f1a8797e5d43  dmg/aeri_2.18.0_aarch64.dmg
+ae193b5eb3e7a878d4e38b1febd1ef88b9b59b801df89f6b6590b9a093e4e355  macos/aeri.app/Contents/MacOS/aeri
 ```
 
 ## 验收与发布
 
 1. 在干净的 macOS 工作区核对 npm 与 Cargo 清单、锁文件、Tauri 配置和 `src/systems/release/version.ts`。应用标识始终为 `com.maka.aeri`。离线验收前备好 Node、Rust stable、Xcode 命令行工具、锁定版本的 npm 依赖、Chromium 及 Cargo 缓存。本次使用 Node 26.0.0。
-2. 依次执行 `npm run test:motion`、`AERI_P38A_SHOTS=1 npm run test:room`、`npm run build` 和 `cargo test --locked --offline --quiet --manifest-path src-tauri/Cargo.toml`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
-3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.17.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
+2. 依次执行 `npm run test:motion`、`AERI_P40A_SHOTS=1 npm run test:room`、`npm run build` 和 `cargo test --locked --offline --quiet --manifest-path src-tauri/Cargo.toml`。在隔离用户下用测试密钥升级旧存档，确认重启后能读取、替换和清空。验证导出的 JSON 不含密钥、跨域恢复保留本机云端接口。备份包含聊天和记忆，请妥善保管。
+3. 首次启用云端发布前，请由具备 GitHub `workflow` 权限的维护者将工作流模板 `docs/release-workflow.yml` 复制到 `.github/workflows/release.yml` 并提交。随后在 Actions 的 **Aeri macOS release** 选择已审核的分支手动演练。分支运行只上传构建产物。确认版本、架构、签名和真机安装结果后，由维护者创建并推送与清单匹配的 `v2.18.0` 标签。标签运行会自动创建公开 Release。限制标签创建权限，只允许可信代码使用发布密钥。
 4. 下载对应架构的 DMG 或应用 ZIP。下载全部附件后执行 `shasum -a 256 -c SHA256SUMS.txt`。核对发布说明，测试断网、无 Release 和有新版的提示。客户端只在主动检查时读取固定仓库的最新版本，下载交给系统浏览器。
 
-## 2.17.0 升级验收
+## 2.18.0 升级验收
 
-- 运行 `AERI_P38A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p38a-general-day.png`（1080×860）和夜间窄屏 `tmp/p38a-general-night-390.png`（390×844）。核对 Aeri v2.17.0、十八版兼容提示、一键「复制版本」按钮与默认选项「当前版本 2.17.0」。向下滚动到「使用帮助」，确认含 `⌘ / Ctrl + K` 快速跳转说明行，390px 下无横向溢出。截图只供本机验收，不提交 `tmp/`。
-- 按 `⌘ / Ctrl + K` 打开「快速跳转」，输入「草地」或「室内」核对直切场景选项并回车切换；输入「小屋」核对仍精确命中原有四项。
-- 打开「外观装扮」，核对主题色标题旁显示「当前：薄荷绿」等实时色名并随点击更新；聚焦像素舞台按 `←` / `→` 方向键顺滑循环切换五只像素伙伴。
-- 打开「通用设置」，点击「复制版本」核对复制 `Aeri v2.17.0 · macOS / Web` 等版本摘要并显示「已复制」状态反馈。
-- 核对菜单栏托盘提示为「Aeri 2.17」。检查更新时，`v2.16.0` 和 `v2.17.0` 不应提示升级，`v2.17.1` 和 `v2.18.0` 应提示升级。
-- 逐一导出并导入 2.0.0 至 2.17.0 全部十八版 v1 JSON（最大 10 MB）。核对来源版本、五宠手账与偏好。2.3.0 及以后完整保留 v1 字段。2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
-- 预览进度较少的存档，核对成长点、纪念物、长期记忆、聊天和家具的增减，展开五宠明细。确认取消预览不改存档。即使选择了兼容导出，「先备份当前存档」也应导出完整的 2.17.0。已有本机密钥时，恢复不同来源的云端配置应保留本机接口和密钥。
+- 运行 `AERI_P40A_SHOTS=1 npm run test:room`，检查日间宽屏 `tmp/p40a-general-day.png`（1080×860）和夜间窄屏 `tmp/p40a-general-night-390.png`（390×844）。核对 Aeri v2.18.0、十九版兼容提示、一键「复制版本」按钮与默认选项「当前版本 2.18.0」。向下滚动到「使用帮助」，确认含 `⌘ / Ctrl + K` 快速跳转说明行，390px 下无横向溢出。截图只供本机验收，不提交 `tmp/`。
+- 打开「记忆管理」，点击「核心记忆」筛选胶囊核对仅显示重要度 4–5 的记忆并与归属/分类/导出联动，点击「清空筛选」正常复位。
+- 打开「外观装扮 → 布置小屋 → 商店 / 配饰」，点击「仅看可兑换」核对仅保留未拥有且当前暖星足够兑换的项目，无可兑换项时显示空态提示并可点「查看全部」恢复。
+- 按 `⌘ / Ctrl + K` 打开「快速跳转」，输入「全部静音」回车核对进入「夜间免打扰」；再次打开输入「取消静音」核对恢复「温柔陪伴」，原有「声音」与「小屋」检索顺序不受影响。
+- 核对菜单栏托盘提示为「Aeri 2.18」。检查更新时，`v2.17.0` 和 `v2.18.0` 不应提示升级，`v2.18.1` 和 `v2.19.0` 应提示升级。
+- 逐一导出并导入 2.0.0 至 2.18.0 全部十九版 v1 JSON（最大 10 MB）。核对来源版本、五宠手账与偏好。2.3.0 及以后完整保留 v1 字段。2.2.0 及更早版本保留当前深浅色，省略自动昼夜和主人生日。2.1.0 及更早版本还省略环境轻音设置，2.0.0 另省略交互音效、饰品、健康记录及桌宠显示偏好。
+- 预览进度较少的存档，核对成长点、纪念物、长期记忆、聊天和家具的增减，展开五宠明细。确认取消预览不改存档。即使选择了兼容导出，「先备份当前存档」也应导出完整的 2.18.0。已有本机密钥时，恢复不同来源的云端配置应保留本机接口和密钥。
 - 确认隐藏桌宠、切换到自定义形象或开始专注后，托盘抛玩入口禁用。轻音开关恢复本次运行中上次选用的声景，首次默认跟随季节。开关反映设置状态，实际发声仍受主窗口音频解锁、仅专注播放、睡眠与音量设置控制。
 - 在 260×280 桌面窗等专注自然结束。分别检查伸展动画、今日伸展次数和饮水杯数。关闭纸条、按 Escape 或超时均不应记入健康记录。
 - 在 macOS 菜单栏隐藏桌宠，切换主伙伴，再从另一块屏幕的菜单栏唤回。核对主宠不重复、留在小屋的伙伴未出场、置顶偏好未改变。检查聊天窗、设置窗和退出操作。前端构建后可用 `AERI_BROWSER=webkit node tools/browser/flock.mjs` 在模拟的多窗口环境中检查托盘事件。
@@ -64,13 +64,13 @@ macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。
 
 ## 本机临时签名
 
-在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p38a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。路径扫描跳过符号链接，预期无命中。
+在未设置 Apple 发布凭据的 shell 中，从项目根目录执行以下命令。构建会刷新 `p40a` 输出目录，请先另存需要保留的同版本安装包。脚本映射 Rust 编译路径，只读挂载签名后的 DMG，比对应用并在退出时卸载。路径扫描跳过符号链接，预期无命中。
 
 ```sh
 (
   set -eo pipefail
   dist_dir="$PWD/dist"
-  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p38a"
+  export CARGO_TARGET_DIR="$PWD/src-tauri/target/p40a"
   export TMPDIR="$CARGO_TARGET_DIR/tmp" npm_config_cache="$CARGO_TARGET_DIR/npm-cache"
   mkdir -p "$TMPDIR"
   export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=/private/var/folders=/build/tmp --remap-path-prefix=/var/folders=/build/tmp"
@@ -80,8 +80,8 @@ macOS arm64 应用和 DMG 均采用 ad-hoc 临时签名，未经 Apple 公证。
   codesign --verify --deep --strict macos/aeri.app
   test "$(lipo -archs macos/aeri.app/Contents/MacOS/aeri)" = arm64
   test "$(plutil -extract CFBundleIdentifier raw macos/aeri.app/Contents/Info.plist)" = com.maka.aeri
-  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.17.0
-  dmg=dmg/aeri_2.17.0_aarch64.dmg
+  test "$(plutil -extract CFBundleShortVersionString raw macos/aeri.app/Contents/Info.plist)" = 2.18.0
+  dmg=dmg/aeri_2.18.0_aarch64.dmg
   codesign --sign - "$dmg"
   codesign -dv --verbose=4 "$dmg" 2>&1 | grep -Fx "Signature=adhoc"
   codesign --verify --deep --strict "$dmg"
