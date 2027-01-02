@@ -10,7 +10,7 @@ import { checkCloud, isLoopbackUrl, publicConnection, type Connection } from "..
 import { appVersion } from "./version.ts";
 
 export const maxBytes = 10 * 1024 * 1024;
-export const legacyVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0"] as const;
+export const legacyVersions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0", "2.13.0"] as const;
 export const backupVersions = [...legacyVersions, appVersion];
 export type BackupTarget = "current" | (typeof legacyVersions)[number];
 type Data = Record<string, unknown>;
