@@ -6221,3 +6221,38 @@ test("quick jump mutes all audio and restores gentle sound directly via search",
   const cozyPreset = p.getByRole("button", { name: /温柔陪伴/ });
   assert.equal(await cozyPreset.getAttribute("aria-pressed"), "true");
 });
+
+test("companion panel copies a two-line offline mood snapshot and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  await p.evaluate(() => {
+    window.__copiedMood = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedMood.push(text); } },
+    });
+  });
+
+  const panel = p.getByRole("region", { name: "和桌宠互动" });
+  const copyBtn = panel.getByRole("button", { name: "复制当前心情" });
+  await copyBtn.click();
+  await copyBtn.getByText("已复制").waitFor();
+  const copied = await p.evaluate(() => window.__copiedMood[0]);
+  assert.match(copied, /^.+\s·\s.+（快乐 \d+% · 活力 \d+% · 好感 \d+%）\n「.+」$/);
+  if (process.env.AERI_P41A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41a-mood-copy-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await panel.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P41A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41a-mood-copy-night-390.png" });
+  }
+});

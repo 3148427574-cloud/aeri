@@ -119,3 +119,22 @@ export function moodWhisper(
   if (emotion.affection >= 0.75) return "和你在一起就很安心，随时等你互动。";
   return "状态平平稳稳，摸摸、逗玩或哄睡都可以哦。";
 }
+
+/** 格式化当前伙伴的离线心情卡片（两行纯文本，便于一键复制分享） */
+export function formatMoodSnapshot(
+  name: string,
+  emotion: EmotionState,
+  status: string,
+  whisper: string,
+): string {
+  const cleanName = name.replace(/[\r\n]+/g, " ").trim() || "Aeri";
+  const cleanStatus = status.replace(/[\r\n]+/g, " ").trim() || "陪伴中";
+  const cleanWhisper = whisper.replace(/[\r\n]+/g, " ").trim();
+  const joy = Math.round(clamp(emotion.joy) * 100);
+  const energy = energyPercent(clamp(emotion.energy));
+  const affection = Math.round(clamp(emotion.affection) * 100);
+  return [
+    `${cleanName} · ${cleanStatus}（快乐 ${joy}% · 活力 ${energy}% · 好感 ${affection}%）`,
+    `「${cleanWhisper}」`,
+  ].join("\n");
+}

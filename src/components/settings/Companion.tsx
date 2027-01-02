@@ -1,8 +1,8 @@
-import { energyPercent, moodWhisper, needsRest } from "../../systems/emotion/engine";
+import { energyPercent, formatMoodSnapshot, moodWhisper, needsRest } from "../../systems/emotion/engine";
 import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import { useSettingsStore } from "../../stores/useSettingsStore";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { usePetStore } from "../../stores/usePetStore";
 import { CLIPS, petId } from "../../systems/animation/animations";
@@ -15,6 +15,7 @@ import { useToyPlay } from "../pet/ToyOverlay";
 import { usePresenceStore } from "../../stores/usePresenceStore";
 import { companion } from "../../systems/companion/growth";
 import { canTossToy } from "../../systems/companion/toy";
+import Icon from "./Icon";
 import s from "./Studio.module.css";
 
 const labels = { pat: "摸摸", play: "逗玩", sleep: "哄睡", wake: "叫醒" };
@@ -36,6 +37,15 @@ export default function Companion() {
   const ready = canTossToy({ pet: companion(petAvatar), state, energy: emotion.energy, focus });
   const count = usePetStore((p) => p.interactionId);
   const [error, setError] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    setCopied(false);
+  }, [petAvatar]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const sleeping = state === "SLEEPING";
   const busy = !canInteract(state);
   const tired = needsRest(emotion.energy);
@@ -58,6 +68,15 @@ export default function Companion() {
       await requestInteraction(gesture, target);
     } catch {
       setError(true);
+    }
+  }
+  async function copyMood() {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatMoodSnapshot(petName, emotion, status, whisper));
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
   return (
@@ -95,6 +114,16 @@ export default function Companion() {
         <div className={s.petTitle}>
           <h2>{petName}</h2>
           <span role="status">{status}</span>
+          <button
+            type="button"
+            className={s.copyMood}
+            aria-label="复制当前心情"
+            data-copied={copied}
+            onClick={copyMood}
+          >
+            <Icon name={copied ? "check" : "copy"} size={13} />
+            {copied ? "已复制" : "复制心情"}
+          </button>
         </div>
         <div className={s.meters}>
           {meters.map(([key, label, color]) => {

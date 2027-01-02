@@ -8,6 +8,7 @@ import {
   applyEmotionEvent,
   createDefaultEmotion,
   energyPercent,
+  formatMoodSnapshot,
   getDominantEmotion,
   moodWhisper,
   needsRest,
@@ -107,4 +108,19 @@ test("moodWhisper maps sleeping, focus, fatigue, joy, energy, boredom and calm s
   assert.equal(lines.size, 9);
   // Sleeping takes precedence over focus and low energy.
   assert.equal(moodWhisper({ ...mood, energy: 0.1 }, { sleeping: true, focus: true }), moodWhisper(mood, { sleeping: true }));
+});
+
+test("formatMoodSnapshot builds a two-line offline mood card with clamped meters", () => {
+  const card = formatMoodSnapshot(
+    "小边牧",
+    { ...mood, joy: 0.82, energy: 0.249, affection: 0.75 },
+    "累啦，先哄睡",
+    "眼皮有点打架啦，先哄它睡一会儿补充活力吧。",
+  );
+  assert.equal(
+    card,
+    "小边牧 · 累啦，先哄睡（快乐 82% · 活力 24% · 好感 75%）\n「眼皮有点打架啦，先哄它睡一会儿补充活力吧。」",
+  );
+  const sanitized = formatMoodSnapshot(" \n ", { ...mood, joy: 1.5, energy: -0.2, affection: 0.5 }, "陪伴\n中", "心情不错");
+  assert.equal(sanitized, "Aeri · 陪伴 中（快乐 100% · 活力 0% · 好感 50%）\n「心情不错」");
 });
