@@ -1043,7 +1043,7 @@ test("focus week shows all five diaries, aligned bars and readable day and narro
         return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
       }
       const minimum = selector => Math.min(...Array.from(el.querySelectorAll(selector), ratio));
-      return { text: minimum("header > *, li b, li span:last-child"), bars: minimum("li i") };
+      return { text: minimum("header > *, [role=group] button, li b, li span:last-child"), bars: minimum("li i") };
     });
     assert.ok(contrast.text >= 4.5 && contrast.bars >= 3, JSON.stringify(contrast));
     if (process.env.AERI_P15B_SHOTS)
@@ -1070,11 +1070,100 @@ test("focus week shows all five diaries, aligned bars and readable day and narro
   assert.equal(await days.last().locator("b").innerText(), "3m");
 });
 
+test("focus week filters by partner, copies the selected report and resets an expired scope", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.clock.install({ time: new Date(2027, 0, 1, 23, 59) });
+  await p.evaluate(() => {
+    const diaries = {
+      puppy: [[2, 15], [0, 25]], cat: [[4, 15], [2, 15], [1, 25], [0, 15]],
+      bunny: [[3, 45]], panda: [[5, 30]], chick: [[6, 10]],
+    };
+    for (const [pet, sessions] of Object.entries(diaries)) {
+      const entries = sessions.map(([age, minutes]) => ({
+        kind: "focus", at: +new Date(2027, 0, 1 - age, 12), minutes, complete: minutes >= 15,
+      }));
+      localStorage.setItem("aeri_presence_v1_" + pet, JSON.stringify({
+        entries, signals: [], sessions: entries.length, minutes: entries.reduce((sum, e) => sum + e.minutes, 0),
+      }));
+    }
+  });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { writeText: async text => { window.__copiedFocus = text; } },
+    });
+  });
+  const week = p.getByRole("region", { name: "近 7 天专注" });
+  const filters = week.getByRole("group", { name: "按伙伴筛选近 7 天专注" });
+  const selected = filters.getByRole("button", { pressed: true });
+  const days = week.getByRole("listitem");
+  const heights = () => days.evaluateAll(items => items.map(el => el.querySelector("i")?.offsetHeight ?? 0));
+  const copy = week.getByRole("button", { name: "复制近 7 天专注周报" });
+  await filters.waitFor();
+  assert.deepEqual(await filters.getByRole("button").allTextContents(),
+    ["全部", "橘子猫 70m", "雪团兔 45m", "小边牧 40m", "小熊猫 30m", "小黄鸡 10m"]);
+  assert.equal(await selected.innerText(), "全部");
+  await week.getByText("共 195 分钟 · 9 次 · 7 天").waitFor();
+  await filters.getByRole("button", { name: /橘子猫/ }).click();
+  assert.equal(await selected.innerText(), "橘子猫 70m");
+  await week.getByText("共 70 分钟 · 4 次 · 4 天").waitFor();
+  await week.getByText("连伴 3 天").waitFor();
+  assert.doesNotMatch(await week.innerText(), /最常相伴/);
+  assert.deepEqual(await days.locator("b").allTextContents(), ["", "", "15m", "", "15m", "25m", "15m"]);
+  assert.deepEqual(await heights(), [0, 0, 23, 0, 23, 38, 23]);
+  assert.match(await days.nth(3).getAttribute("title"), /未专注/);
+  assert.match(await days.last().getAttribute("title"), /今天.*专注 15 分钟，1 次/);
+
+  async function layout(file) {
+    await p.mouse.move(0, 0);
+    await week.evaluate(el => el.scrollIntoView({ block: "center" }));
+    assert.ok(await week.evaluate(el => {
+      const nodes = [document.documentElement, el.closest("main"), el, ...el.querySelectorAll("*")];
+      return nodes.every(node => !node.clientWidth || node.scrollWidth <= node.clientWidth);
+    }), file + " horizontal overflow");
+    if (process.env.AERI_P45A_SHOTS === "1")
+      await p.screenshot({ animations: "disabled", path: "tmp/p45a-focus-scope-" + file + ".png" });
+  }
+  await layout("day");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await layout("night-390");
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.equal(await p.evaluate(() => window.__copiedFocus),
+    "Aeri 近 7 天专注周报（橘子猫）\n共 70 分钟 · 4 次 · 活跃 4 天 · 连伴 3 天\n今日 15 分钟");
+  await filters.getByRole("button", { name: "全部" }).click();
+  assert.equal(await selected.innerText(), "全部");
+  await week.getByText("共 195 分钟 · 9 次 · 7 天").waitFor();
+  await week.getByText("连伴 7 天").waitFor();
+  await week.getByText("最常相伴：橘子猫（70 分钟）").waitFor();
+  assert.deepEqual(await heights(), [8, 25, 13, 38, 25, 21, 34]);
+  await copy.getByText("复制周报").waitFor();
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.equal(await p.evaluate(() => window.__copiedFocus),
+    "Aeri 近 7 天专注陪伴\n共 195 分钟 · 9 次 · 活跃 7 天 · 连伴 7 天\n最常相伴：橘子猫（70 分钟） · 今日 40 分钟");
+
+  await filters.getByRole("button", { name: /小黄鸡/ }).click();
+  await week.getByText("共 10 分钟 · 1 次 · 1 天").waitFor();
+  await p.clock.fastForward(61000);
+  await week.getByText("共 185 分钟 · 8 次 · 6 天").waitFor();
+  assert.equal(await selected.innerText(), "全部");
+  assert.equal(await filters.getByRole("button", { name: /小黄鸡/ }).count(), 0);
+});
+
 test("empty focus week offers a gentle hint without zero labels, streak or owner", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#paw");
   const week = p.getByRole("region", { name: "近 7 天专注" });
   await week.getByText("近 7 天还没有记录，满 3 分钟即会点亮").waitFor();
+  assert.equal(await week.getByRole("group").count(), 0);
   assert.equal(await week.getByRole("listitem", { name: /未专注/ }).count(), 7);
   assert.doesNotMatch(await week.innerText(), /连伴|最常相伴|0m/);
   assert.equal(await week.locator("li i").count(), 0);
@@ -5924,6 +6013,7 @@ test("focus week copies a three-line offline report and fits 390px night mode", 
   });
 
   await copyBtn.waitFor();
+  assert.equal(await week.getByRole("group", { name: "按伙伴筛选近 7 天专注" }).count(), 0);
   await copyBtn.click();
   await copyBtn.getByText("已复制", { exact: true }).waitFor();
   const copied = await p.evaluate(() => window.__copiedFocus[0]);

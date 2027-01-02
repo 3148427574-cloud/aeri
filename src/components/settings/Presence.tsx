@@ -5,8 +5,8 @@ import Icon from "./Icon";
 import { useEffect, useState } from "react";
 import { pets, type Pet } from "../../systems/animation/animations";
 import {
-  durations, familiarTime, focusTagLabels, focusTags, focusWeekSummary, formatFocusWeekReport,
-  type Diary, type FocusTag,
+  durations, familiarTime, focusTagLabels, focusTags, focusWeekPetTotals, focusWeekSummaryForScope,
+  formatFocusWeekReport, todayFocusSummary, type Diary, type FocusTag, type FocusWeekScope,
 } from "../../systems/companion/presence";
 import { companion, species } from "../../systems/companion/growth";
 import { useGrowthStore } from "../../stores/useGrowthStore";
@@ -24,8 +24,7 @@ const calendarDate = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "UTC", month: "long", day: "numeric", weekday: "short",
 });
 
-function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
-  const { days, totalMinutes, totalSessions, activeDays, peakMinutes, streak, topPet } = week;
+function CopyWeek({ report }: { report: string }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -35,15 +34,38 @@ function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
   }, [copied]);
 
   async function copyReport() {
-    if (!totalSessions) return;
     try {
       if (!navigator.clipboard?.writeText) return;
-      await navigator.clipboard.writeText(formatFocusWeekReport(week));
+      await navigator.clipboard.writeText(report);
       setCopied(true);
     } catch {
       setCopied(false);
     }
   }
+
+  return (
+    <button
+      type="button"
+      className={s.copyWeek}
+      aria-label="复制近 7 天专注周报"
+      data-copied={copied}
+      onClick={copyReport}
+    >
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      <span role="status">{copied ? "已复制" : "复制周报"}</span>
+    </button>
+  );
+}
+
+function FocusWeek({ diaries, now }: { diaries: Record<Pet, Diary>; now: number }) {
+  const [scope, setScope] = useState<FocusWeekScope>("all");
+  const petTotals = focusWeekPetTotals(diaries, now);
+  const canFilter = petTotals.length >= 2;
+  if (scope !== "all" && (!canFilter || !petTotals.some(({ pet }) => pet === scope))) {
+    setScope("all");
+  }
+  const week = focusWeekSummaryForScope(diaries, now, scope);
+  const { days, totalMinutes, totalSessions, activeDays, peakMinutes, streak, topPet } = week;
 
   return (
     <section className={s.week} aria-label="近 7 天专注">
@@ -55,20 +77,21 @@ function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
             : "近 7 天还没有记录，满 3 分钟即会点亮"}
         </span>
         {streak >= 2 && <span className={s.streak}>连伴 {streak} 天</span>}
-        {topPet && <span className={s.owner}>最常相伴：{species[topPet.pet]}（{topPet.minutes} 分钟）</span>}
-        {totalSessions > 0 && (
-          <button
-            type="button"
-            className={s.copyWeek}
-            aria-label="复制近 7 天专注周报"
-            data-copied={copied}
-            onClick={copyReport}
-          >
-            <Icon name={copied ? "check" : "copy"} size={13} />
-            <span role="status">{copied ? "已复制" : "复制周报"}</span>
-          </button>
+        {scope === "all" && topPet && (
+          <span className={s.owner}>最常相伴：{species[topPet.pet]}（{topPet.minutes} 分钟）</span>
         )}
+        {totalSessions > 0 && <CopyWeek key={scope} report={formatFocusWeekReport(week, scope)} />}
       </header>
+      {canFilter && (
+        <div className={s.scopes} role="group" aria-label="按伙伴筛选近 7 天专注">
+          <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>全部</button>
+          {petTotals.map(({ pet, minutes }) => (
+            <button key={pet} type="button" aria-pressed={scope === pet} onClick={() => setScope(pet)}>
+              {species[pet]} {minutes}m
+            </button>
+          ))}
+        </div>
+      )}
       <ol>
         {days.map(({ day, label, minutes, sessions, today }) => {
           const date = calendarDate.format(day * 86400000);
@@ -93,7 +116,7 @@ export default function Presence() {
   const { proactive, frequency, focusMinutes, update } = useSettingsStore();
   const pet = useProfileStore((s) => companion(s.petAvatar));
   const focus = usePresenceStore((s) => s.focus);
-  const diaries = usePresenceStore((s) => s.diaries);
+  const records = usePresenceStore((s) => s.diaries);
   const growth = useGrowthStore((s) => pet && s[pet].data);
   const mode = useAudioStore((s) => s.ambientMode);
   const lastMode = useAudioStore((s) => s.lastAmbientMode);
@@ -102,11 +125,8 @@ export default function Presence() {
   const [error, setError] = useState(false);
   const [tag, setTag] = useState<FocusTag>();
   const now = Date.now();
-  const week = focusWeekSummary(
-    Object.fromEntries(pets.map((id) => [id, diaries[id].data])) as Record<Pet, Diary>,
-    now,
-  );
-  const today = week.days[6];
+  const diaries = Object.fromEntries(pets.map((id) => [id, records[id].data])) as Record<Pet, Diary>;
+  const today = todayFocusSummary(diaries, now);
   const hint = !pet
     ? "选择内置伙伴后，就能一起专注和收集回忆。"
     : frequency === "off"
@@ -190,7 +210,7 @@ export default function Presence() {
         </div>
       </div>
       {error && <p role="alert">暂时联系不上桌宠，请重试。</p>}
-      <FocusWeek week={week} />
+      <FocusWeek diaries={diaries} now={now} />
       <DeskTasks pet={pet} />
     </Group>
   );

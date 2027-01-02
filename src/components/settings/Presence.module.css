@@ -197,6 +197,33 @@
   color: #7ee3bf;
   background: #1a3b37;
 }
+.scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.week .scopes button {
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--pale);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: none;
+}
+.week .scopes button:hover {
+  background: var(--wash);
+}
+.week .scopes button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 50%, var(--ink));
+  color: white;
+}
+:root[data-night="true"] .week .scopes button[aria-pressed="true"] {
+  background: var(--deep);
+  color: #191a2a;
+}
 .week ol {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

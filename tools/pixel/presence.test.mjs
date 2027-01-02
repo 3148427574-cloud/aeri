@@ -12,7 +12,9 @@ import {
   focusTags,
   isFocusTag,
   todayFocusSummary,
+  focusWeekPetTotals,
   focusWeekSummary,
+  focusWeekSummaryForScope,
   formatFocusWeekReport,
   recordEntry,
   period,
@@ -87,6 +89,56 @@ test("empty weeks have no leader and equal minutes always prefer the earlier pet
     assert.deepEqual(focusWeekSummary(diaries, noon).topPet, { pet, minutes: 45, sessions: 1 });
     diaries[pet].entries = [focus(noon, 25), focus(noon, 20)];
   }
+});
+
+test("focus week pet totals rank positive minutes in pet order and ignore inactive diaries", () => {
+  const diaries = blankDiaries();
+  assert.deepEqual(focusWeekPetTotals(diaries, noon), []);
+  diaries.puppy.entries = [focus(noon, 25)];
+  diaries.cat.entries = [focus(noon, 15), { ...focus(noon - hour, 10), complete: false }];
+  diaries.bunny.entries = [focus(noon - 24 * hour, 45)];
+  diaries.panda.entries = [focus(noon, 0), { kind: "stretch", at: noon }];
+  diaries.chick.entries = [focus(noon - 7 * 24 * hour), focus(noon + 1), focus(noon, NaN)];
+  assert.deepEqual(focusWeekPetTotals(diaries, noon), [
+    { pet: "bunny", minutes: 45, sessions: 1 },
+    { pet: "puppy", minutes: 25, sessions: 1 },
+    { pet: "cat", minutes: 25, sessions: 2 },
+  ]);
+});
+
+test("focus week scope rolls over at local midnight with its own peak, streak and sessions", () => {
+  const diaries = blankDiaries();
+  const midnight = +new Date(2027, 0, 1);
+  const start = +new Date(2026, 11, 26);
+  diaries.cat.entries = [
+    focus(start - 1, 45), focus(start, 15), focus(midnight - hour, 5),
+    focus(midnight - 1, 15), focus(midnight, 10), focus(midnight + 1, 45),
+  ];
+  diaries.puppy.entries = [focus(midnight - 25 * hour, 45), focus(midnight, 45)];
+  const before = focusWeekSummaryForScope(diaries, midnight - 1, "cat");
+  assert.deepEqual(before.days.map(d => d.minutes), [45, 15, 0, 0, 0, 0, 20]);
+  const week = focusWeekSummaryForScope(diaries, midnight, "cat");
+  assert.deepEqual(week.days.map(d => d.minutes), [15, 0, 0, 0, 0, 20, 10]);
+  assert.deepEqual(week.days.map(d => d.sessions), [1, 0, 0, 0, 0, 2, 1]);
+  assert.deepEqual([week.totalMinutes, week.totalSessions, week.activeDays, week.peakMinutes, week.streak],
+    [45, 4, 3, 20, 2]);
+  assert.deepEqual(week.topPet, { pet: "cat", minutes: 45, sessions: 4 });
+  assert.equal(focusWeekSummaryForScope(diaries, midnight, "chick").topPet, null);
+  assert.deepEqual(focusWeekSummaryForScope(diaries, midnight, "all"), focusWeekSummary(diaries, midnight));
+});
+
+test("focus week report names the selected pet once and keeps the default all-pet text", () => {
+  const diaries = blankDiaries();
+  diaries.cat.entries = [focus(noon - 24 * hour, 25), focus(noon - 48 * hour, 45)];
+  diaries.puppy.entries = [focus(noon, 15)];
+  const cat = focusWeekSummaryForScope(diaries, noon, "cat");
+  assert.deepEqual(formatFocusWeekReport(cat, "cat").split("\n"), [
+    "Aeri 近 7 天专注周报（橘子猫）",
+    "共 70 分钟 · 2 次 · 活跃 2 天 · 连伴 2 天",
+    "单日最高 45 分钟",
+  ]);
+  const all = focusWeekSummary(diaries, noon);
+  assert.equal(formatFocusWeekReport(all, "all"), formatFocusWeekReport(all));
 });
 
 test("formatFocusWeekReport builds a three-line offline summary for empty and active weeks", () => {

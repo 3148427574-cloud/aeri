@@ -85,7 +85,10 @@ export function focusFinishText(minutes: number, tag?: FocusTag) {
   return "陪你" + (tag ? focusTagLabels[tag] : "专注") + "了" + minutes + "分钟，松松肩吧。";
 }
 
-export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
+export type FocusWeekScope = "all" | Pet;
+type FocusPetTotal = { pet: Pet; minutes: number; sessions: number };
+
+function collectFocusWeek(diaries: Record<Pet, Diary>, now: number, scope: FocusWeekScope) {
   const end = new Date(now);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (6 - i));
@@ -97,8 +100,8 @@ export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
     };
   });
   const byDay = new Map(days.map((day) => [day.day, day]));
-  let topPet: { pet: Pet; minutes: number; sessions: number } | undefined;
-  for (const pet of pets) {
+  const petTotals: FocusPetTotal[] = [];
+  for (const pet of scope === "all" ? pets : [scope]) {
     let minutes = 0;
     let sessions = 0;
     for (const entry of diaries[pet].entries) {
@@ -111,8 +114,18 @@ export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
       minutes += entry.minutes;
       sessions++;
     }
-    if (minutes > (topPet?.minutes ?? 0)) topPet = { pet, minutes, sessions };
+    if (minutes > 0) petTotals.push({ pet, minutes, sessions });
   }
+  // Stable sort preserves pets order for ties, including the all-pet leader.
+  petTotals.sort((a, b) => b.minutes - a.minutes);
+  return { days, petTotals };
+}
+
+export function focusWeekPetTotals(diaries: Record<Pet, Diary>, now: number) {
+  return collectFocusWeek(diaries, now, "all").petTotals;
+}
+
+function summarizeFocusWeek({ days, petTotals }: ReturnType<typeof collectFocusWeek>) {
   // Leave today open until the first session, so mornings keep yesterday's streak.
   let streak = 0;
   for (let i = days[6].sessions ? 6 : 5; i >= 0 && days[i].sessions; i--) streak++;
@@ -123,8 +136,18 @@ export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
     activeDays: days.filter((day) => day.sessions > 0).length,
     peakMinutes: Math.max(...days.map((day) => day.minutes)),
     streak,
-    topPet,
+    topPet: petTotals.length ? petTotals[0] : undefined,
   };
+}
+
+export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
+  return summarizeFocusWeek(collectFocusWeek(diaries, now, "all"));
+}
+
+export function focusWeekSummaryForScope(diaries: Record<Pet, Diary>, now: number, scope: FocusWeekScope) {
+  if (scope === "all") return focusWeekSummary(diaries, now);
+  const week = summarizeFocusWeek(collectFocusWeek(diaries, now, scope));
+  return { ...week, topPet: week.topPet ?? null };
 }
 
 export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
@@ -132,8 +155,8 @@ export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
   return { minutes, sessions };
 }
 
-export function formatFocusWeekReport(week: ReturnType<typeof focusWeekSummary>) {
-  const title = "Aeri 近 7 天专注陪伴";
+export function formatFocusWeekReport(week: ReturnType<typeof focusWeekSummaryForScope>, scope: FocusWeekScope = "all") {
+  const title = scope === "all" ? "Aeri 近 7 天专注陪伴" : `Aeri 近 7 天专注周报（${species[scope]}）`;
   if (!week.totalSessions) {
     return [
       title,
@@ -145,7 +168,7 @@ export function formatFocusWeekReport(week: ReturnType<typeof focusWeekSummary>)
   const stats = `共 ${week.totalMinutes} 分钟 · ${week.totalSessions} 次 · 活跃 ${week.activeDays} 天${streak}`;
   const todayMinutes = week.days[6]?.minutes ?? 0;
   const tail = todayMinutes > 0 ? `今日 ${todayMinutes} 分钟` : `单日最高 ${week.peakMinutes} 分钟`;
-  const partner = week.topPet
+  const partner = scope === "all" && week.topPet
     ? `最常相伴：${species[week.topPet.pet]}（${week.topPet.minutes} 分钟） · ${tail}`
     : tail;
   return [title, stats, partner].join("\n");
