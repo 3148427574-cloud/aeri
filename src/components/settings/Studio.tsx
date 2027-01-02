@@ -51,6 +51,7 @@ export default function Studio() {
   const petAvatar = useProfileStore((p) => p.petAvatar);
   const updateProfile = useProfileStore((p) => p.updateProfile);
   const night = useSettingsStore((st) => st.night);
+  const autoDayNight = useSettingsStore((st) => st.autoDayNight);
   const indoors = useSettingsStore((st) => st.indoors);
   const focusMinutes = useSettingsStore((st) => st.focusMinutes);
   const focusing = usePresenceStore((s) => !!s.focus);
@@ -189,7 +190,7 @@ export default function Studio() {
           night={night}
           indoors={indoors}
           muted={allMuted}
-          quick={{ cupsToday, dailyGoal, stretchToday, canFocus, focusing, focusMinutes }}
+          quick={{ cupsToday, dailyGoal, stretchToday, autoDayNight, canFocus, focusing, focusMinutes }}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
@@ -198,6 +199,11 @@ export default function Studio() {
           }}
           onToggleNight={() => {
             updateSettings({ night: !night });
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onToggleAutoDaylight={() => {
+            updateSettings({ autoDayNight: !autoDayNight });
             setJumpOpen(false);
             setOpen(false);
           }}

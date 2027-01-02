@@ -7575,6 +7575,53 @@ test("quick jump logs a stretch in desktop day and 390px night", async (t) => {
   await p.getByText("已舒展 2 次", { exact: true }).waitFor();
 });
 
+test("quick jump toggles automatic daylight schedule in desktop day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+  async function checkOverflow(file) {
+    await p.mouse.move(0, 0);
+    const overflow = await dialog.evaluate((panel) => {
+      const nodes = [document.documentElement, document.querySelector("main"), panel, ...panel.querySelectorAll("*")];
+      return nodes.filter((el) => {
+        if (!el.clientWidth) return false;
+        const box = el.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth;
+      }).map((el) => el.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(overflow, [], file + " horizontal overflow");
+    if (process.env.AERI_P53B_SHOTS === "1") {
+      await p.screenshot({ animations: "disabled", path: "tmp/p53b-quickjump-daylight-" + file + ".png" });
+    }
+  }
+
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.clock.install({ time: +new Date(2026, 11, 31, 10, 0) });
+  await p.goto(origin + "/#gear");
+  const autoToggle = p.getByRole("switch", { name: "按时间自动切换昼夜" });
+  await autoToggle.waitFor();
+  assert.equal(await autoToggle.getAttribute("aria-checked"), "false");
+
+  await p.keyboard.press("Meta+k");
+  await input.fill("开启自动昼夜");
+  await dialog.getByRole("option", { selected: true }).getByText("开启按时间自动昼夜", { exact: true }).waitFor();
+  await checkOverflow("day");
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await autoToggle.getAttribute("aria-checked"), "true");
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.clock.fastForward(10 * 3600 * 1000);
+  await p.locator("html[data-night=true]").waitFor();
+  await p.keyboard.press("Control+k");
+  await input.fill("暂停自动昼夜");
+  await dialog.getByRole("option", { selected: true }).getByText("暂停按时间自动昼夜", { exact: true }).waitFor();
+  await checkOverflow("night-390");
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await autoToggle.getAttribute("aria-checked"), "false");
+});
+
 test("companion panel copies a two-line offline mood snapshot and fits 390px night mode", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });

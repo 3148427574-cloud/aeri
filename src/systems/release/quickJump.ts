@@ -70,6 +70,13 @@ export type QuickJumpAction =
       keywords: string;
     }
   | {
+      action: "toggle-auto-daylight";
+      icon: "sun" | "moon";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
       action: "toggle-indoors";
       icon: "home";
       title: string;
@@ -119,6 +126,7 @@ export type QuickJumpContext = {
   cupsToday: number;
   dailyGoal: number;
   stretchToday?: number;
+  autoDayNight?: boolean;
   canFocus: boolean;
   focusing: boolean;
   focusMinutes: number;
@@ -185,6 +193,16 @@ export function quickJumpStretchAction(stretchToday: number): QuickJumpAction {
   };
 }
 
+export function quickJumpAutoDaylightAction(autoDayNight: boolean): QuickJumpAction {
+  return {
+    action: "toggle-auto-daylight",
+    icon: autoDayNight ? "moon" : "sun",
+    title: autoDayNight ? "暂停按时间自动昼夜" : "开启按时间自动昼夜",
+    section: "快捷操作",
+    keywords: "自动昼夜 按时间昼夜 昼夜自动切换 开启自动昼夜 暂停自动昼夜 auto daylight schedule",
+  };
+}
+
 export function quickJumpFocusAction(focusing: boolean, minutes: number): QuickJumpAction {
   return {
     action: "toggle-focus",
@@ -241,6 +259,7 @@ export function searchQuickJumpItems(
     ...(typeof indoors === "boolean" ? [quickJumpSceneAction(indoors)] : []),
     ...(typeof muted === "boolean" ? [quickJumpMuteAction(muted)] : []),
     ...(quick ? [quickJumpDrinkAction(quick.cupsToday, quick.dailyGoal), quickJumpStretchAction(quick.stretchToday ?? 0)] : []),
+    ...(typeof quick?.autoDayNight === "boolean" ? [quickJumpAutoDaylightAction(quick.autoDayNight)] : []),
     ...(quick?.canFocus ? [quickJumpFocusAction(quick.focusing, quick.focusMinutes)] : []),
     ...quickJumpPetActions(currentPet),
     ...quickJumpEntries,

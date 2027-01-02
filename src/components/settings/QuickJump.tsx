@@ -16,6 +16,7 @@ type Props = {
   onClose: () => void;
   onJump: (page: PageKey) => void;
   onToggleNight: () => void;
+  onToggleAutoDaylight: () => void;
   onToggleIndoors: () => void;
   onToggleMute: () => void;
   onLogDrink: () => void;
@@ -34,6 +35,7 @@ export default function QuickJump({
   onClose,
   onJump,
   onToggleNight,
+  onToggleAutoDaylight,
   onToggleIndoors,
   onToggleMute,
   onLogDrink,
@@ -67,6 +69,7 @@ export default function QuickJump({
   function activate(item: QuickJumpResult) {
     if ("action" in item) {
       if (item.action === "toggle-night") onToggleNight();
+      else if (item.action === "toggle-auto-daylight") onToggleAutoDaylight();
       else if (item.action === "toggle-indoors") onToggleIndoors();
       else if (item.action === "toggle-mute") onToggleMute();
       else if (item.action === "log-drink") onLogDrink();

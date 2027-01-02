@@ -26,6 +26,7 @@ import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/dayli
 import {
   isQuickJumpShortcut,
   quickJumpActions,
+  quickJumpAutoDaylightAction,
   quickJumpDrinkAction,
   quickJumpEntries,
   quickJumpFocusAction,
@@ -165,15 +166,24 @@ test("quick jump drink and focus actions reflect today's counts and current time
   });
   assert.equal(quickJumpStretchAction(-3).title, "记一次舒展（今日 0 次）");
   assert.equal(quickJumpStretchAction(Number.NaN).title, "记一次舒展（今日 0 次）");
+  assert.deepEqual(quickJumpAutoDaylightAction(true), {
+    action: "toggle-auto-daylight", icon: "moon", title: "暂停按时间自动昼夜", section: "快捷操作",
+    keywords: "自动昼夜 按时间昼夜 昼夜自动切换 开启自动昼夜 暂停自动昼夜 auto daylight schedule",
+  });
+  assert.equal(quickJumpAutoDaylightAction(false).title, "开启按时间自动昼夜");
+  assert.equal(quickJumpAutoDaylightAction(false).icon, "sun");
 });
 
 test("quick jump only offers focus for supported companions and preserves page matches", () => {
-  const quick = { cupsToday: 2, dailyGoal: 8, stretchToday: 3, canFocus: true, focusing: false, focusMinutes: 15 };
+  const quick = { cupsToday: 2, dailyGoal: 8, stretchToday: 3, autoDayNight: true, canFocus: true, focusing: false, focusMinutes: 15 };
   const search = (query, overrides) =>
     searchQuickJumpItems(query, false, "puppy", true, false, { ...quick, ...overrides });
   assert.deepEqual(search("记一杯"), [quickJumpDrinkAction(2, 8)]);
   assert.deepEqual(search("记一次舒展"), [quickJumpStretchAction(3)]);
   assert.deepEqual(search("伸个懒腰", { canFocus: false }), [quickJumpStretchAction(3)]);
+  assert.deepEqual(search("暂停自动昼夜"), [quickJumpAutoDaylightAction(true)]);
+  assert.deepEqual(search("开启自动昼夜", { autoDayNight: false }), [quickJumpAutoDaylightAction(false)]);
+  assert.equal(search("自动昼夜")[0].action, "toggle-auto-daylight");
   assert.deepEqual(search("开始专注"), [quickJumpFocusAction(false, 15)]);
   assert.deepEqual(search("结束专注", { focusing: true }), [quickJumpFocusAction(true, 15)]);
   assert.deepEqual(search("开始专注", { canFocus: false }), []);
