@@ -8,6 +8,20 @@ export const memorySortLabels: Record<MemorySort, string> = {
   oldest: "最早记录",
 };
 
+export const CORE_MEMORY_IMPORTANCE = 4;
+
+export function isCoreMemory(item: Pick<MemoryItem, "importance">): boolean {
+  return Number.isFinite(item.importance) && item.importance >= CORE_MEMORY_IMPORTANCE;
+}
+
+export function countCoreMemories(items: readonly Pick<MemoryItem, "importance">[]): number {
+  let count = 0;
+  for (const item of items) {
+    if (isCoreMemory(item)) count++;
+  }
+  return count;
+}
+
 export function memoryCategoryCounts(
   items: readonly Pick<MemoryItem, "category">[],
 ): Record<MemoryCategory, number> {

@@ -52,7 +52,7 @@ export const quickJumpEntries = [
   entry("paw", "今日三件小事", "任务 清单 待办 复制 today tasks todo checklist copy 灵感 模板 撤销 starter template undo"),
   entry("chat", "云端测试与脱敏诊断", "连接 模型 本地 密钥 风格 放弃 草稿 cloud test diagnostics model api ollama deepseek style discard"),
   entry("sound", "一键声音情景", "静音 免打扰 音效 环境音 声景 专注 音色 语速 音调 试听 sound presets mute ambient tts sfx pitch rate voice preview"),
-  entry("memory", "记忆排序与快捷模板", "记忆库 重要性 分类 分布 复制 分类统计 memory sort templates distribution copy"),
+  entry("memory", "记忆排序与快捷模板", "记忆库 重要性 重要度 核心 分类 分布 复制 分类统计 memory sort templates distribution copy core important"),
   entry("water", "7 天喝水洞察与伸懒腰", "喝水 7天 补水 拉伸 统计 water hydration week insights stretch 情景 节律 护眼 办公 免扰 周报 复制 presets rhythm care work quiet report copy"),
   entry("chip", "传感器舒适度预览", "温度 湿度 温湿度 stc-b sensor comfort temperature humidity 总评 复制 读数 summary copy snapshot"),
   entry("gear", "数据备份与自动昼夜", "导出 导入 恢复 差异 对比 预览 深色模式 夜间 白天 backup restore json diff compare auto day night"),

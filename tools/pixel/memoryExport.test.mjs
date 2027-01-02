@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatMemoriesMarkdown, memoryScopeCounts } from "../../src/systems/memory/export.ts";
-import { memoryCategoryCounts, memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
+import { countCoreMemories, isCoreMemory, memoryCategoryCounts, memorySortLabels, memoryTemplates, sortMemories } from "../../src/systems/memory/organize.ts";
 import { CATEGORY_LABELS, maxMemories } from "../../src/systems/memory/types.ts";
 
 const now = new Date(2026, 0, 2, 0, 3);
@@ -45,6 +45,21 @@ test("memory category counts summarize all five categories and ignore unknown ke
   assert.deepEqual(memoryCategoryCounts(sample), {
     profile: 1, preference: 2, habit: 1, fact: 1, interaction: 3,
   });
+});
+
+test("core memory helpers identify importance 4 and 5 only and ignore non-finite values", () => {
+  assert.equal(countCoreMemories([]), 0);
+  const sample = Object.freeze([
+    { importance: 1 },
+    { importance: 3 },
+    { importance: 3.9 },
+    { importance: 4 },
+    { importance: 5 },
+    { importance: Number.NaN },
+    { importance: Number.POSITIVE_INFINITY },
+  ]);
+  assert.deepEqual(sample.map(isCoreMemory), [false, false, false, true, true, false, false]);
+  assert.equal(countCoreMemories(sample), 2);
 });
 
 test("memory templates are distinct, editable drafts with valid categories and importance", () => {

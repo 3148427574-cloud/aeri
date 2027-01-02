@@ -6038,3 +6038,66 @@ test("General copies version summary offline and lists QuickJump shortcut in hel
     await p.screenshot({ animations: "disabled", path: "tmp/p37c-general-version-night-390.png" });
   }
 });
+
+test("memory core filter narrows to importance 4-5 entries and resets with clear filters", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  const now = Date.now();
+  await p.evaluate((ts) => {
+    localStorage.setItem("aeri_memory_palace", JSON.stringify({
+      state: {
+        enabled: true,
+        autoExtract: false,
+        maxInjectCount: 5,
+        memories: [
+          {
+            id: "m-core-1", category: "habit", importance: 5, source: "manual", avatar: "puppy",
+            content: "工作日十一点半准备休息", createdAt: ts - 3000, updatedAt: ts - 3000, lastAccessedAt: ts - 3000, accessCount: 1,
+          },
+          {
+            id: "m-core-2", category: "preference", importance: 4, source: "manual",
+            content: "平时喜欢喝温水或热茶", createdAt: ts - 2000, updatedAt: ts - 2000, lastAccessedAt: ts - 2000, accessCount: 1,
+          },
+          {
+            id: "m-normal-1", category: "fact", importance: 2, source: "manual", avatar: "cat",
+            content: "周末阳台晒太阳很舒服", createdAt: ts - 1000, updatedAt: ts - 1000, lastAccessedAt: ts - 1000, accessCount: 1,
+          },
+        ],
+      },
+      version: 0,
+    }));
+  }, now);
+  await p.goto(origin + "/#memory");
+  await p.reload();
+
+  const coreBtn = p.getByRole("button", { name: /核心记忆\s*2/ });
+  await coreBtn.waitFor();
+  assert.equal(await coreBtn.getAttribute("aria-pressed"), "false");
+
+  await coreBtn.click();
+  assert.equal(await coreBtn.getAttribute("aria-pressed"), "true");
+  await p.getByText("已筛选 2 / 3 条").waitFor();
+  await p.getByText("工作日十一点半准备休息").waitFor();
+  await p.getByText("平时喜欢喝温水或热茶").waitFor();
+  assert.equal(await p.getByText("周末阳台晒太阳很舒服").count(), 0);
+  await coreBtn.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P39A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39a-memory-core-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await coreBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P39A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39a-memory-core-night-390.png" });
+  }
+
+  await p.getByRole("button", { name: "清空筛选" }).click();
+  assert.equal(await coreBtn.getAttribute("aria-pressed"), "false");
+  await p.getByText("周末阳台晒太阳很舒服").waitFor();
+});

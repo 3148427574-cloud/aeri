@@ -3,6 +3,8 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { formatMemoriesMarkdown, memoryOwner, memoryScopeCounts } from "../../systems/memory/export";
 import {
+  countCoreMemories,
+  isCoreMemory,
   memoryCategoryCounts,
   memorySortLabels,
   memoryTemplates,
@@ -26,6 +28,7 @@ export default function Memory() {
   const [filter, setFilter] = useState("");
   const current = useProfileStore((p) => p.petAvatar);
   const [scope, setScope] = useState("");
+  const [coreOnly, setCoreOnly] = useState(false);
   const [sortBy, setSortBy] = useState<MemorySort>("recent");
   const [copiedId, setCopiedId] = useState("");
   const [notice, setNotice] = useState<{ message: string; deleted?: MemoryItem }>();
@@ -47,10 +50,14 @@ export default function Memory() {
     ? memory.memories.filter((m) => memoryOwner(m) === scope)
     : memory.memories;
   const categoryCounts = memoryCategoryCounts(scopedMemories);
+  const coreCount = countCoreMemories(scopedMemories);
   const activeCategories = categories.filter((k) => categoryCounts[k] > 0 || filter === k);
   const query = search.trim().toLowerCase();
   const matches = scopedMemories.filter(
-    (m) => (!filter || m.category === filter) && m.content.toLowerCase().includes(query),
+    (m) =>
+      (!filter || m.category === filter) &&
+      (!coreOnly || isCoreMemory(m)) &&
+      m.content.toLowerCase().includes(query),
   );
   const visible = sortMemories(matches, sortBy);
 
@@ -80,6 +87,7 @@ export default function Memory() {
     setScope("");
     setSearch("");
     setFilter("");
+    setCoreOnly(false);
   }
 
   function startDraft(template?: typeof memoryTemplates[number]) {
@@ -279,20 +287,37 @@ export default function Memory() {
                 </button>
               ))}
             </div>
-            {activeCategories.length > 0 && (
-              <div className={s.pills + " " + s.memoryCats} role="group" aria-label="按分类速览">
-                {activeCategories.map((k) => (
+            {(activeCategories.length > 0 || coreCount > 0 || coreOnly) && (
+              <div className={s.pills + " " + s.memoryCats}>
+                {(coreCount > 0 || coreOnly) && (
                   <button
-                    key={k}
-                    aria-pressed={filter === k}
-                    onClick={() => setFilter(filter === k ? "" : k)}
+                    type="button"
+                    aria-pressed={coreOnly}
+                    title="仅看重要度 4–5 的核心记忆"
+                    onClick={() => setCoreOnly((v) => !v)}
                   >
                     <span>
-                      {CATEGORY_LABELS[k].name}
-                      <small> {categoryCounts[k]}</small>
+                      核心记忆
+                      <small> {coreCount}</small>
                     </span>
                   </button>
-                ))}
+                )}
+                {activeCategories.length > 0 && (
+                  <div className={s.pills} role="group" aria-label="按分类速览">
+                    {activeCategories.map((k) => (
+                      <button
+                        key={k}
+                        aria-pressed={filter === k}
+                        onClick={() => setFilter(filter === k ? "" : k)}
+                      >
+                        <span>
+                          {CATEGORY_LABELS[k].name}
+                          <small> {categoryCounts[k]}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <div className={s.row + " " + s.memoryFilters}>
@@ -318,7 +343,7 @@ export default function Memory() {
                 ))}
               </select>
             </div>
-            {(scope || filter || query) && (
+            {(scope || filter || query || coreOnly) && (
               <div className={s.memorySummary}>
                 <span aria-live="polite">已筛选 {visible.length} / {total} 条</span>
                 <button className={s.link} onClick={clearFilters}>清空筛选</button>
