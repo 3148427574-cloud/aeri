@@ -1,7 +1,9 @@
 import { ambientLabels, type AmbientMode } from "../../systems/audio/ambient";
 import {
-  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, type AudioSnapshot,
+  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, capturePcVoice,
+  isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine, type AudioSnapshot, type PcVoiceSettings,
 } from "../../systems/audio/presets";
+import { companion } from "../../systems/companion/growth";
 import { requestAmbientPreview } from "../../tauri/companion";
 import { previewMs } from "../../tauri/ambient";
 import { desktop } from "../../tauri/windows";
@@ -25,7 +27,12 @@ export default function Voice() {
   const seasonal = useSeasonSound();
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState<Notice>();
+  const [voiceUndo, setVoiceUndo] = useState<{ snapshot: PcVoiceSettings; expires: number }>();
+  const pet = useProfileStore((p) => companion(p.petAvatar));
+  const petName = useProfileStore((p) => p.petName);
+  const previewText = voicePreviewLine(pet, petName);
   const active = activeAudioPreset(audio);
+  const pcDefault = isPcVoiceDefault(audio);
   useEffect(() => {
     if (!notice) return;
     const clear = () => setNotice(undefined);
@@ -39,6 +46,32 @@ export default function Voice() {
       unsubscribe();
     };
   }, [notice]);
+
+  useEffect(() => {
+    if (!voiceUndo) return;
+    const clear = () => setVoiceUndo(undefined);
+    const timer = window.setTimeout(clear, voiceUndo.expires - Date.now());
+    const unsubscribe = useAudioStore.subscribe((next, prev) => {
+      if (!shallow(capturePcVoice(next), capturePcVoice(prev))) clear();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [voiceUndo]);
+
+  function resetPcVoice() {
+    if (pcDefault) return;
+    const snapshot = capturePcVoice(audio);
+    useAudioStore.setState(pcVoiceDefaults);
+    setVoiceUndo({ snapshot, expires: Date.now() + 6000 });
+  }
+
+  function undoPcVoice() {
+    if (!voiceUndo || Date.now() >= voiceUndo.expires) return setVoiceUndo(undefined);
+    useAudioStore.setState(voiceUndo.snapshot);
+    setVoiceUndo(undefined);
+  }
 
   function apply(patch: Partial<AudioSnapshot>) {
     setPreview(false);
@@ -165,24 +198,21 @@ export default function Voice() {
         <Row
           title="试听声音"
           hint={
-            !available &&
-            (pc ? (
+            available ? (
+              previewText
+            ) : pc ? (
               "当前环境不支持语音合成"
             ) : (
               <a href="#chip" className={s.link}>
                 先连接 STC-B 开发板
               </a>
-            ))
+            )
           }
         >
           <button
             className={s.secondary}
             disabled={!available || !audio.ttsEnabled || (!pc && audio.isSpeaking)}
-            onClick={() =>
-              audio.isSpeaking
-                ? audio.stop()
-                : audio.speak("你好呀，我是" + useProfileStore.getState().petName + "，很高兴见到你！")
-            }
+            onClick={() => (audio.isSpeaking ? audio.stop() : audio.speak(previewText))}
           >
             <Icon name="sound" size={17} />
             {audio.isSpeaking ? (pc ? "停止" : "播放中") : "试听"}
@@ -190,7 +220,28 @@ export default function Voice() {
         </Row>
       </Group>
       {pc && (
-        <Group title="电脑音色">
+        <Group
+          title="电脑音色"
+          action={
+            voiceUndo ? (
+              <button type="button" className={s.secondary} onClick={undoPcVoice}>
+                <Icon name="reset" size={16} />
+                撤销恢复
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={s.secondary}
+                aria-label="恢复默认电脑音色"
+                disabled={pcDefault}
+                onClick={resetPcVoice}
+              >
+                <Icon name="reset" size={16} />
+                恢复默认
+              </button>
+            )
+          }
+        >
           <Row title="声音">
             <select
               aria-label="声音"

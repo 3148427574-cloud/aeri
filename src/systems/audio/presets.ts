@@ -1,3 +1,4 @@
+import type { Pet } from "../animation/animations";
 import type { AmbientPreferences } from "./ambient";
 
 export type AudioSnapshot = AmbientPreferences & {
@@ -5,6 +6,52 @@ export type AudioSnapshot = AmbientPreferences & {
   sfxVolume: number;
   ttsEnabled: boolean;
 };
+
+export type PcVoiceSettings = {
+  voiceURI: string;
+  volume: number;
+  rate: number;
+  pitch: number;
+};
+
+export const pcVoiceDefaults: PcVoiceSettings = {
+  voiceURI: "",
+  volume: 1.0,
+  rate: 1.08,
+  pitch: 1.3,
+};
+
+export function capturePcVoice(state: PcVoiceSettings): PcVoiceSettings {
+  const { voiceURI, volume, rate, pitch } = state;
+  return { voiceURI, volume, rate, pitch };
+}
+
+export function isPcVoiceDefault(state: PcVoiceSettings): boolean {
+  return (
+    state.voiceURI === pcVoiceDefaults.voiceURI &&
+    Math.abs(state.volume - pcVoiceDefaults.volume) <= 0.005 + Number.EPSILON &&
+    Math.abs(state.rate - pcVoiceDefaults.rate) <= 0.005 + Number.EPSILON &&
+    Math.abs(state.pitch - pcVoiceDefaults.pitch) <= 0.005 + Number.EPSILON
+  );
+}
+
+const previewLines: Record<Pet | "custom", (name: string) => string> = {
+  puppy: (name) => `汪！你好呀，我是${name}，尾巴摇得啪啪响，随时陪你出发！`,
+  cat: (name) => `喵～我是${name}，窗台晒得刚刚好，今天也慢慢来吧。`,
+  bunny: (name) => `竖起长耳朵啦！我是${name}，你说的每件小事我都会认真听。`,
+  panda: (name) => `唔，我是${name}，嚼一口甜竹笋，稳稳陪你度过今天。`,
+  chick: (name) => `啾啾！我是${name}，扑扑小翅膀，给你送来元气好心情！`,
+  custom: (name) => `你好呀，我是${name}，很高兴见到你！`,
+};
+
+export function voicePreviewLine(pet: Pet | undefined, petName: string): string {
+  const clean = petName
+    .replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\u200b\u206a-\u206f\ufeff]/gu, "")
+    .trim();
+  const chars = Array.from(clean);
+  const name = chars.length ? chars.slice(0, 16).join("") : "Aeri";
+  return previewLines[pet ?? "custom"](name);
+}
 
 export const audioPresets = [
   {

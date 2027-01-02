@@ -3052,6 +3052,76 @@ test("audio presets fit desktop day and 390px night with readable text and selec
   }
 });
 
+test("pc voice defaults reset with 6s undo and five-pet TTS preview speaks pet line", async (t) => {
+  const { p } = await studio(t);
+  await p.evaluate(async () => {
+    const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+    const { useAudioStore } = await import("/src/stores/useAudioStore.ts");
+    useProfileStore.getState().updateProfile({ petName: "团团", petAvatar: "cat" });
+    useAudioStore.setState({
+      outputChannel: "pc", ttsEnabled: true, voiceURI: "",
+      volume: 0.72, rate: 1.45, pitch: 0.85,
+      sfxEnabled: true, sfxVolume: 0.35, ambientMode: "off", ambientVolume: 0.35, ambientFocusOnly: false,
+    });
+  });
+  await p.goto(origin + "/#sound");
+  await p.reload();
+  await p.evaluate(() => {
+    window.__spoken = [];
+    speechSynthesis.cancel = () => {};
+    speechSynthesis.speak = (u) => {
+      window.__spoken.push(u.text);
+      u.onstart?.();
+      u.onend?.();
+    };
+  });
+  await p.getByText("喵～我是团团，窗台晒得刚刚好，今天也慢慢来吧。").waitFor();
+  const previewBtn = p.getByRole("button", { name: "试听", exact: true });
+  await previewBtn.click();
+  assert.deepEqual(await p.evaluate(() => window.__spoken), ["喵～我是团团，窗台晒得刚刚好，今天也慢慢来吧。"]);
+
+  await p.clock.install();
+  const rateSlider = p.getByRole("slider", { name: "语速" });
+  const pitchSlider = p.getByRole("slider", { name: "音调" });
+  assert.equal(await rateSlider.inputValue(), "1.45");
+  assert.equal(await pitchSlider.inputValue(), "0.85");
+
+  const resetBtn = p.getByRole("button", { name: "恢复默认电脑音色" });
+  assert.equal(await resetBtn.isDisabled(), false);
+  await resetBtn.click();
+  const undoBtn = p.getByRole("button", { name: "撤销恢复" });
+  await undoBtn.waitFor();
+  assert.equal(await rateSlider.inputValue(), "1.08");
+  assert.equal(await pitchSlider.inputValue(), "1.3");
+  if (process.env.AERI_P27A_SHOTS === "1") {
+    await p.setViewportSize({ width: 1080, height: 860 });
+    await p.getByRole("heading", { name: "电脑音色" }).scrollIntoViewIfNeeded();
+    await p.screenshot({ animations: "disabled", path: "tmp/p27a-voice-day.png" });
+  }
+  await undoBtn.click();
+  assert.equal(await rateSlider.inputValue(), "1.45");
+  assert.equal(await pitchSlider.inputValue(), "0.85");
+  assert.equal(await undoBtn.count(), 0);
+
+  await resetBtn.click();
+  await undoBtn.waitFor();
+  await p.clock.runFor(6100);
+  assert.equal(await undoBtn.count(), 0);
+  assert.equal(await resetBtn.isDisabled(), true);
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.getByRole("heading", { name: "电脑音色" }).scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.AERI_P27A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p27a-voice-night-390.png" });
+  }
+});
+
 test("ambient preview follows summer daylight, stops on demand or after four seconds and persists", async (t) => {
   const { p } = await studio(t);
   await p.evaluate(() => localStorage.setItem("aeri_decor_v1",

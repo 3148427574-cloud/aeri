@@ -4,7 +4,8 @@ import {
   ambientDefaults, ambientLabels, createAmbient, resolveAmbientScene,
 } from "../../src/systems/audio/ambient.ts";
 import {
-  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot,
+  activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, capturePcVoice,
+  isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine,
 } from "../../src/systems/audio/presets.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { appVersion } from "../../src/systems/release/version.ts";
@@ -51,6 +52,24 @@ test("audio preset detection respects inclusive volume bounds and ignores inacti
   for (const ambientVolume of [.264, .296]) assert.equal(activeAudioPreset({ ...focus, ambientVolume }), null);
   assert.equal(activeAudioPreset({ ...focus, ambientFocusOnly: false }), null);
   assert.equal(activeAudioPreset({ ...focus, ...patches.silent, ambientVolume: 1 }), "silent");
+});
+
+test("pc voice defaults detect custom sliders, capture four fields and format pet preview lines", () => {
+  assert.equal(isPcVoiceDefault(pcVoiceDefaults), true);
+  assert.deepEqual(capturePcVoice({ ...pcVoiceDefaults, ...customAudio }), pcVoiceDefaults);
+  assert.equal(isPcVoiceDefault({ ...pcVoiceDefaults, voiceURI: "Tingting" }), false);
+  assert.equal(isPcVoiceDefault({ ...pcVoiceDefaults, volume: 0.7 }), false);
+  assert.equal(isPcVoiceDefault({ ...pcVoiceDefaults, rate: 1.5 }), false);
+  assert.equal(isPcVoiceDefault({ ...pcVoiceDefaults, pitch: 0.8 }), false);
+  const seen = new Set();
+  for (const pet of ["puppy", "cat", "bunny", "panda", "chick", undefined]) {
+    const line = voicePreviewLine(pet, "小团子");
+    assert.ok(line.includes("小团子"));
+    seen.add(line);
+  }
+  assert.equal(seen.size, 6);
+  assert.ok(voicePreviewLine("puppy", "   \u200b\n").includes("Aeri"));
+  assert.equal(voicePreviewLine("cat", "一二三四五六七八九十甲乙丙丁戊己庚辛").includes("庚"), false);
 });
 
 test("ambient scene matrix covers 48 mode, season and daylight combinations", () => {
