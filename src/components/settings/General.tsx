@@ -125,6 +125,7 @@ const legacyHints = {
   "2.18.0": fullBackupHint,
   "2.19.0": fullBackupHint,
   "2.20.0": fullBackupHint,
+  "2.21.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
@@ -292,7 +293,7 @@ function Archive() {
         </button>
       </Row>
       <Row title="恢复存档" hint={
-        <>兼容 {backupVersions.join(" / ")} · <span style={{ whiteSpace: "nowrap" }}>JSON ≤ 10 MB</span></>
+        <>兼容 {backupVersions[0]}–{appVersion} <span style={{ whiteSpace: "nowrap" }}>共 {backupVersions.length} 版</span> · <span style={{ whiteSpace: "nowrap" }}>JSON ≤ 10 MB</span></>
       }>
         <input
           type="file"
@@ -426,6 +427,9 @@ function Version() {
           </button>
         </div>
       </Row>
+      <p className={s.note} style={{ marginBottom: 12 }}>
+        现在可以一键复制成长手账的四行脱敏摘要、桌面互动配置和喝水护眼节律。
+      </p>
       {message && (
         <div className={s.notice} role="status">
           {message}

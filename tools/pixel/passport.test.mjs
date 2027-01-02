@@ -71,8 +71,10 @@ test("family portrait filename and owner redaction stay deterministic and secret
   assert.equal(passportCardSpec.height, 560);
   assert.equal(cleanPassportOwner("   "), "主人");
   assert.equal(cleanPassportOwner("一二三四五六七八九十十一十二十三"), "一二三四五六七八九十十一十…");
-  const safe = cleanPassportOwner("小雨 sk-secret-123 /Users/alice/docs", "myKey999");
-  assert.doesNotMatch(safe, /sk-secret|alice|myKey999/);
+  for (const root of ["/Users", "/home"]) {
+    const safe = cleanPassportOwner(`小雨 sk-secret-123 ${root}/alice/docs`, "myKey999");
+    assert.doesNotMatch(safe, /sk-secret|alice|myKey999/);
+  }
   assert.equal(cleanPassportOwner("myKey999", "myKey999"), "【已隐藏】");
 });
 
@@ -224,7 +226,7 @@ for (const version of backupVersions) {
     restoreBackup(dest, backup);
     assert.deepEqual(dest.profile(), expected);
     const upgraded = parseBackup(exportBackup(dest));
-    assert.equal(upgraded.appVersion, "2.21.0");
+    assert.equal(upgraded.appVersion, "2.22.0");
     assert.deepEqual(upgraded.data[key].state, expected);
     assert.deepEqual(parseBackup(exportBackup(dest, "", target)).data, backup.data);
     const old = parseBackup(exportBackup(disk(), "", target));

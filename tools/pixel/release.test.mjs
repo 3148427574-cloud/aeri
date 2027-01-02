@@ -270,7 +270,7 @@ test("complete archive covers the five journals, focus, furniture and both memor
 });
 test("backup comparison is read-only and exposes just counts, known avatars and safe connection flags", () => {
   const db = fixture();
-  db.save("aeri_user_profile", { petAvatar: "custom", userAvatar: "/Users/private/avatar.png" });
+  db.save("aeri_user_profile", { petAvatar: "custom", userAvatar: "~/private/avatar.png" });
   const backup = parseBackup(exportBackup(db));
   const { data } = backup;
   data.aeri_user_profile.state.petAvatar = "cat";
@@ -382,7 +382,7 @@ test("missing, unreadable and malformed local slots default independently withou
   assert.equal(compareBackup(db, backup).points.current, 42);
 });
 
-const versions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0", "2.13.0", "2.14.0", "2.15.0", "2.16.0", "2.17.0", "2.18.0", "2.19.0", "2.20.0", "2.21.0"];
+const versions = ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.10.0", "2.11.0", "2.12.0", "2.13.0", "2.14.0", "2.15.0", "2.16.0", "2.17.0", "2.18.0", "2.19.0", "2.20.0", "2.21.0", "2.22.0"];
 for (const version of versions) {
   test(`v1 backup from Aeri ${version} restores and re-exports with the installed version`, () => {
     const original = fixture();
@@ -408,7 +408,7 @@ for (const version of versions) {
     assert.equal(db.state("aeri_preferences").autoDayNight, supportsAuto);
     assert.equal(db.state("aeri_preferences").night, true);
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.21.0");
+    assert.equal(upgraded.appVersion, "2.22.0");
     assert.deepEqual(parseBackup(exportBackup(db, "", target)).data, source.data);
     if (supportsAuto) assert.deepEqual(upgraded.data, source.data);
     assert.equal(upgraded.data.aeri_preferences.state.autoDayNight, supportsAuto);
@@ -450,7 +450,8 @@ test("malformed, oversized UTF-8, wrong version and unknown keys never reach sto
     (b) => (b.appVersion = "2.19.1"),
     (b) => (b.appVersion = "2.20.1"),
     (b) => (b.appVersion = "2.21.1"),
-    (b) => (b.appVersion = "2.22.0"),
+    (b) => (b.appVersion = "2.22.1"),
+    (b) => (b.appVersion = "2.23.0"),
     (b) => (b.format = "other"),
     (b) => (b.exportedAt = "?"),
     (b) => (b.data.aeri_growth_v1_unknown = {}),
@@ -503,16 +504,16 @@ test("quota failure rolls back every affected slot including removals", () => {
   assert.deepEqual(target.entries, before);
 });
 test("SemVer compares double-digit minor versions numerically", () => {
-  assert.equal(newer("v2.20.0"), false);
   assert.equal(newer("v2.21.0"), false);
-  assert.equal(newer("v2.21.1"), true);
-  assert.equal(newer("v2.22.0"), true);
+  assert.equal(newer("v2.22.0"), false);
+  assert.equal(newer("v2.22.1"), true);
+  assert.equal(newer("v2.23.0"), true);
 });
 test("strict SemVer precedence and consistent application versions", () => {
-  assert.equal(appVersion, "2.21.0");
+  assert.equal(appVersion, "2.22.0");
   assert.deepEqual(backupVersions, versions);
-  for (const tag of ["2.21.1", "2.22.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
-  for (const tag of ["2.20.0", "2.20.1", "2.21.0", "2.21.0-beta.1", "2.21.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
+  for (const tag of ["2.22.1", "2.23.0+foo", "3.0.0-beta.1"]) assert.ok(newer(tag));
+  for (const tag of ["2.21.0", "2.21.1", "2.22.0", "2.22.0-beta.1", "2.22.0+build", "1.9.9", "2.01.0", "3.0", "3.0.0-01", "v3.0.0\n"])
     assert.ok(!newer(tag));
   for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"])
     assert.equal(JSON.parse(readFileSync(file)).version, appVersion);
@@ -520,7 +521,7 @@ test("strict SemVer precedence and consistent application versions", () => {
   assert.equal(JSON.parse(readFileSync("package-lock.json")).packages[""].version, appVersion);
   assert.equal(readFileSync("src-tauri/Cargo.lock", "utf8").match(/name = "aeri"\nversion = "([^"]+)"/)[1], appVersion);
   assert.equal(JSON.parse(readFileSync("src-tauri/tauri.conf.json")).identifier, "com.maka.aeri");
-  assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.21")'));
+  assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.22")'));
   assert.ok(readFileSync("docs/RELEASE.md", "utf8").startsWith("# Aeri " + appVersion + " "));
   const desktopSummary = formatVersionSummary("desktop", `2.0.0–${appVersion}`);
   assert.equal(desktopSummary, `Aeri v${appVersion}（桌面端 · 备份兼容 2.0.0–${appVersion}）`);
