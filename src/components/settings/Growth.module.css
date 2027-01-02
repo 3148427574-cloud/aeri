@@ -164,6 +164,7 @@
   width: 100%;
 }
 .prints .download,
+.prints .copy,
 .prints > span {
   display: inline-flex;
   align-items: center;
@@ -175,16 +176,28 @@
   font-size: 13px;
   font-weight: 550;
 }
-.prints .download {
+.prints .download,
+.prints .copy {
   padding: 5px 12px;
   border: 1px solid var(--seam);
   border-radius: 10px;
   background: color-mix(in srgb, var(--seam) 45%, var(--paper));
 }
-.prints .download:hover:enabled {
+.prints .copy {
+  transition: none;
+}
+.prints .copy span {
+  min-width: 4em;
+}
+.prints .download:hover:enabled,
+.prints .copy:hover:enabled {
   background: var(--seam);
 }
-.prints button.download:disabled {
+.prints .copy[data-copied="true"] {
+  border-color: var(--coffee);
+}
+.prints button.download:disabled,
+.prints button.copy:disabled {
   opacity: 1;
   background: transparent;
   border-style: dashed;
@@ -334,6 +347,7 @@
     justify-content: center;
   }
   .book .prints > button {
+    flex-basis: calc(50% - 4px);
     padding-inline: 8px;
     white-space: nowrap;
   }

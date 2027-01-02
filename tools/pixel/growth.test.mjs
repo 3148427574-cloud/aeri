@@ -17,6 +17,7 @@ import {
 import {
   exportGrowthJournal,
   filterMoments,
+  formatGrowthSummaryText,
   formatMomentLine,
   isCompanionEntry,
   journalFilename,
@@ -197,6 +198,61 @@ test("journal profile fields cannot expose credentials, home paths or inject Mar
   assert.doesNotMatch(md, /[\[\]<>\x60\r\u0000\u202e\u2028\\]/);
   assert.equal(md.split("## 相处统计")[0].trim().split("\n").filter(Boolean).length, 5);
   assert.deepEqual(md.match(/^#+/gm), ["#", "##", "##", "##"]);
+});
+
+test("empty growth summaries fit four lines and collapse blank or matching pet names", () => {
+  for (const petName of ["糯米", " 橘子猫 ", " #\n"]) {
+    const text = formatGrowthSummaryText({ pet: "cat", petName, growth: newGrowth("cat") });
+    assert.deepEqual(text.split("\n"), [
+      petName === "糯米" ? "糯米（橘子猫 · 初识）" : "橘子猫 · 初识",
+      "性格：傲娇 · 慵懒｜相伴 0 天 · 成长点 0",
+      "纪念物 0/3 · 专注 0 分钟（0 次）",
+      "最近回忆：还没有记录，去摸摸它写下第一段回忆吧。",
+    ]);
+  }
+});
+
+test("growth summaries count distinct keepsakes and pick the newest moment across both records", () => {
+  const growth = train(newGrowth("puppy"), "pat", 6);
+  growth.wish = { ...dailyWish("puppy", growth, localDay(now)), counts: [3, 0, 1] };
+  const diary = {
+    sessions: 2, minutes: 45, signals: ["private-signal"],
+    entries: [
+      { kind: "focus", minutes: 20, complete: true, at: now },
+      { kind: "focus", minutes: 25, complete: true, at: now + 7 * cooldown },
+    ],
+  };
+  const input = { pet: "puppy", petName: "豆豆", growth, diary };
+  const before = structuredClone(input);
+  assert.deepEqual(formatGrowthSummaryText(input).split("\n"), [
+    "豆豆（小边牧 · 熟稔）",
+    "性格：贴心跟班 · 黏人｜相伴 1 天 · 成长点 6",
+    "纪念物 2/3 · 专注 45 分钟（2 次）",
+    "最近回忆：一起专注了 25 分钟。",
+  ]);
+  assert.deepEqual(input, before);
+  const later = grow(growth, "play", now + 8 * cooldown);
+  assert.equal(formatGrowthSummaryText({ ...input, growth: later }).split("\n")[3], "最近回忆：我们一起玩了一会儿。");
+});
+
+test("growth summaries redact keys, paths and control characters before sharing", () => {
+  const petName = [
+    "团团 localKey42 local\u200bKey42 Bearer abc123 sk-other",
+    "/Users/alice/My Documents/diary", "/home/bob/notes", "C:\\Users\\carol\\private",
+    "/var/tmp/draft", "D:\\Work\\project", "~/Desktop/photo", "../secret.txt",
+    "file:///Users/alice/My Archive/notes", "//server/share/Top Secret.txt", "folder/file.txt",
+    "\u0000\u202e\u0085# 新标题\u2028[链接](https://leak.invalid)",
+  ].join("\r\n");
+  const text = formatGrowthSummaryText({ pet: "panda", petName, growth: newGrowth("panda"), apiKey: " localKey42 " });
+  assert.equal(text.split("\n").length, 4);
+  assert.match(text, /^团团 【已隐藏】.*（小熊猫 · 初识）\n/);
+  assert.doesNotMatch(text, /localKey42|bearer|abc123|sk-|alice|bob|carol|documents|draft|project|photo|secret|leak|archive|folder/i);
+  assert.doesNotMatch(text.replaceAll("\n", ""), /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\\]/u);
+  assert.doesNotMatch(text.split("\n")[0], /\//);
+  const flattened = formatGrowthSummaryText({
+    pet: "cat", petName: "豆豆 private#key", growth: newGrowth("cat"), apiKey: "private key",
+  });
+  assert.doesNotMatch(flattened, /private key/);
 });
 
 test("filterMoments cleanly separates daily interactions from focus and health entries", () => {

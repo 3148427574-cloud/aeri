@@ -3794,14 +3794,18 @@ test("growth journal tools fit day and narrow night paper and confirm a successf
       const { left, right, top, bottom, height } = b.getBoundingClientRect();
       return { text: b.textContent.trim(), left, right, top, bottom, height };
     }));
-    assert.deepEqual(buttons.map(b => b.text), ["生成陪伴明信片", "抽一支今日小签", "导出手账"]);
+    assert.deepEqual(buttons.map(b => b.text), ["生成陪伴明信片", "抽一支今日小签", "复制摘要", "导出手账"]);
     assert.ok(buttons.every(b => b.left >= 0 && b.right <= width && b.top > 0 && b.bottom <= height && b.height === 34));
     assert.equal(buttons[1].top, buttons[0].top);
     assert.ok(buttons[0].right < buttons[1].left);
+    assert.equal(buttons[3].top, buttons[2].top);
+    assert.ok(buttons[2].right < buttons[3].left);
     if (width === 390) {
       assert.ok(buttons[2].top > buttons[1].bottom);
       assert.equal(buttons[2].left, buttons[0].left);
-      assert.equal(buttons[2].right, buttons[1].right);
+      assert.equal(buttons[2].right, buttons[0].right);
+      assert.equal(buttons[3].left, buttons[1].left);
+      assert.equal(buttons[3].right, buttons[1].right);
     } else {
       assert.equal(buttons[2].top, buttons[1].top);
       assert.ok(buttons[1].right < buttons[2].left);
@@ -3825,6 +3829,80 @@ test("growth journal tools fit day and narrow night paper and confirm a successf
   await layout(390, 900, "night-390");
 });
 
+test("growth journal copies a four-line offline summary and resets feedback on timeout or pet change", async (t) => {
+  const { p, book, download } = await openGrowthJournal(t);
+  await p.clock.pauseAt(await p.evaluate(() => Date.now() + 10000));
+  await p.evaluate(async () => {
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+    useConnectionStore.setState(({ config }) => ({ config: { ...config, apiKey: "journalSecret" } }));
+    useProfileStore.getState().updateProfile({ petName: "豆豆 journalSecret", userName: "私人昵称" });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.summaryText = text; } },
+    });
+  });
+  const copy = book.getByRole("button", { name: "复制成长手账摘要", exact: true });
+  async function checkLayout(width, height, theme) {
+    await p.setViewportSize({ width, height });
+    await book.evaluate(el => {
+      el.scrollIntoView({ block: "start" });
+      el.closest("main").scrollBy(0, -16);
+    });
+    assert.ok(await book.evaluate(el =>
+      [document.documentElement, el.closest("main"), el, ...el.querySelectorAll("*")].every(
+        node => !node.clientWidth || node.scrollWidth <= node.clientWidth)));
+    const a = await copy.boundingBox();
+    const b = await download.boundingBox();
+    assert.equal(a.y, b.y);
+    assert.equal(a.height, b.height);
+    assert.ok(a.x >= 0 && a.x + a.width < b.x && b.x + b.width <= width && a.y > 0 && a.y + a.height <= height);
+    if (process.env.AERI_P47A_SHOTS === "1")
+      await p.screenshot({ animations: "disabled", path: `tmp/p47a-growth-summary-${theme}.png` });
+  }
+
+  assert.equal(await copy.innerText(), "复制摘要");
+  assert.equal(await copy.getByRole("status").count(), 0);
+  await checkLayout(1080, 860, "day");
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.equal(await copy.getAttribute("data-copied"), "true");
+  assert.deepEqual(await p.evaluate(() => window.summaryText.split("\n")), [
+    "豆豆 【已隐藏】（小边牧 · 熟稔）",
+    "性格：贴心跟班 · 黏人｜相伴 1 天 · 成长点 6",
+    "纪念物 3/3 · 专注 25 分钟（1 次）",
+    "最近回忆：一起专注了 25 分钟。",
+  ]);
+  await p.clock.fastForward(1999);
+  assert.equal(await copy.innerText(), "已复制");
+  await p.clock.fastForward(1);
+  await copy.getByText("复制摘要").waitFor();
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  await checkLayout(390, 844, "night-390");
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  assert.equal(await copy.innerText(), "复制摘要");
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.deepEqual(await p.evaluate(() => window.summaryText.split("\n")), [
+    "豆豆 【已隐藏】（橘子猫 · 初识）",
+    "性格：傲娇 · 慵懒｜相伴 1 天 · 成长点 1",
+    "纪念物 1/3 · 专注 15 分钟（1 次）",
+    "最近回忆：一起专注了 15 分钟。",
+  ]);
+  await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("denied"); }; });
+  await copy.click();
+  await copy.getByText("无法复制").waitFor();
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+});
+
 test("growth journal guards Keychain access and revokes the URL after a blocked download", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#paw");
@@ -3838,6 +3916,7 @@ test("growth journal guards Keychain access and revokes the URL after a blocked 
     }, status);
     await book.getByRole(status === "loading" ? "status" : "alert").filter({ hasText: "钥匙串" }).waitFor();
     assert.equal(await download.isDisabled(), true);
+    assert.equal(await book.getByRole("button", { name: "复制成长手账摘要" }).isDisabled(), true);
   }
   await p.evaluate(async () => {
     const { useKeyStatus } = await import("/src/stores/useSettingsStore.ts");

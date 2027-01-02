@@ -6,6 +6,7 @@ import type { Diary, Entry } from "../../systems/companion/presence";
 import {
   exportGrowthJournal,
   filterMoments,
+  formatGrowthSummaryText,
   formatMomentLine,
   isCompanionEntry,
   journalFilename,
@@ -81,7 +82,42 @@ function line(m: Moment | Entry, pet: Pet) {
   );
 }
 
-function JournalDownload({ pet, growth, diary }: { pet: Pet; growth: GrowthData; diary?: Diary }) {
+type JournalProps = { pet: Pet; growth: GrowthData; diary?: Diary };
+
+function CopySummary({ pet, growth, diary }: JournalProps) {
+  const keyStatus = useKeyStatus((state) => state.status);
+  const blocked = keyStatus === "loading" || keyStatus === "failed";
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      const { petName } = useProfileStore.getState();
+      const { apiKey } = useConnectionStore.getState().config;
+      await navigator.clipboard.writeText(formatGrowthSummaryText({ pet, petName, growth, diary, apiKey }));
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button type="button" className={s.copy} aria-label="复制成长手账摘要" data-copied={copied}
+      disabled={blocked || status === "writing"} onClick={copy}>
+      <Icon name={copied ? "check" : "copy"} size={16} />
+      <span>{copied ? "已复制" : status === "failed" ? "无法复制" : "复制摘要"}</span>
+    </button>
+  );
+}
+
+function JournalDownload({ pet, growth, diary }: JournalProps) {
   const keyStatus = useKeyStatus((state) => state.status);
   const [result, setResult] = useState<"idle" | "saved" | "failed">("idle");
   const blocked = keyStatus === "loading" || keyStatus === "failed";
@@ -251,6 +287,7 @@ export default function Growth() {
               <div className={s.prints}>
                 <Postcard pet={pet} growth={g} diary={diary} />
                 <Fortune pet={pet} />
+                <CopySummary key={`summary-${pet}`} pet={pet} growth={g} diary={diary} />
                 <JournalDownload key={pet} pet={pet} growth={g} diary={diary} />
               </div>
               {!!g.notes?.length && (

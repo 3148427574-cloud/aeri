@@ -65,14 +65,38 @@ function timestamp(date: Date) {
 }
 
 function safeName(value: string, key: string) {
-  // Paths may contain spaces. Remove the rest of that line before flattening the name.
-  return redact(value, key)
-    .replace(/(?:[a-z]:)?[\\/]+(?:users|home)[\\/].*/gi, "【已隐藏】")
+  // Hide paths through end of line before URL redaction can leave a filename after a space.
+  const withoutPaths = value.replace(/(^|\s)\S*[\\/].*/g, "$1【已隐藏】");
+  const clean = redact(withoutPaths, key)
     .replace(/(?:bearer\b|sk[-_])\s*\S*/gi, "【已隐藏】")
     .replace(/\]\([^\n)]*\)?/g, " ")
     .replace(/[\[\]`<>#*~|\\]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  // Flattening Markdown and whitespace can reassemble a literal key.
+  return redact(clean, key);
+}
+
+export function formatGrowthSummaryText({
+  pet, petName, growth, diary, apiKey = "",
+}: {
+  pet: Pet;
+  petName: string;
+  growth: Growth;
+  diary?: Diary;
+  apiKey?: string;
+}): string {
+  const name = safeName(petName, apiKey.trim()) || species[pet];
+  const { rank, title, seed, trait } = personality(pet, growth);
+  const heading = `${species[pet]} · ${stages[rank]}`;
+  const keepsakeCount = growth.wish?.counts.filter(Boolean).length ?? 0;
+  const [latest] = recentMoments(growth, diary);
+  return [
+    name === species[pet] ? heading : `${name}（${heading}）`,
+    `性格：${rank ? title : seed} · ${trait}｜相伴 ${growth.days} 天 · 成长点 ${growth.points}`,
+    `纪念物 ${keepsakeCount}/3 · 专注 ${diary?.minutes ?? 0} 分钟（${diary?.sessions ?? 0} 次）`,
+    `最近回忆：${latest ? formatMomentLine(latest, pet) : "还没有记录，去摸摸它写下第一段回忆吧。"}`,
+  ].join("\n");
 }
 
 type JournalInput = {
