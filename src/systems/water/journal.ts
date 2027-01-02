@@ -39,6 +39,19 @@ export function week(day: string) {
   return Array.from({ length: 7 }, (_, i) => dateKey(end + i - 6));
 }
 
+export function hydrationProgress(count: number, dailyGoal: number) {
+  const safeGoal = Math.max(1, Math.floor(Number.isFinite(dailyGoal) ? dailyGoal : 1));
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  const remaining = Math.max(0, safeGoal - safeCount);
+  const reached = safeCount >= safeGoal;
+  return {
+    percent: Math.min(100, Math.round((safeCount / safeGoal) * 100)),
+    remaining,
+    reached,
+    label: reached ? "今日已达标 · +6 暖星" : `还差 ${remaining} 杯达标 · +6 暖星`,
+  };
+}
+
 export function hydrationSummary(journal: Journal) {
   const days = week(journal.day);
   const weekTotal = days.reduce((total, day) => total + (journal.history[day] ?? 0), 0);

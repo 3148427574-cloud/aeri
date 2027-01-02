@@ -6,7 +6,8 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useWaterStore } from "../../stores/useWaterStore";
 import { companion } from "../../systems/companion/growth";
 import {
-  formatHydrationWeekReport, goals, hydrationSummary, hydrationTip, intervals, stretchIntervals, todayKey, week, type Journal,
+  formatHydrationWeekReport, goals, hydrationProgress, hydrationSummary, hydrationTip, intervals,
+  stretchIntervals, todayKey, week, type Journal,
 } from "../../systems/water/journal";
 import {
   applyWaterPreset, detectWaterPreset, snapshotWaterPreset, waterPresets,
@@ -250,6 +251,7 @@ export default function Water() {
   const { journal, error, filteredDistance, secondsSinceLastDrink, cupPresent, wasDrinking } = useWaterStore();
   const { day, history, dailyGoal, stretchToday } = journal;
   const count = history[day] ?? 0;
+  const progress = hydrationProgress(count, dailyGoal);
   const avatar = useAvatar();
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const { drink, undo } = useDrinkUndo();
@@ -266,8 +268,25 @@ export default function Water() {
           <Glass cups={count} goal={dailyGoal} />
           <div className={w.progress}>
             <h2 aria-live="polite">今日饮水 <strong>{count}</strong> / {dailyGoal} 杯</h2>
-            <div>{!water.enabled ? "饮水提醒已暂停" : left ? "下次提醒 " + timer : "该喝水啦"}
+            <div className={w.reminder}>{!water.enabled ? "饮水提醒已暂停" : left ? "下次提醒 " + timer : "该喝水啦"}
               <span aria-live="polite">已舒展 {stretchToday} 次</span>
+            </div>
+            <div className={w.meter} role="progressbar" aria-label="今日饮水目标进度"
+              aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(count, dailyGoal)}
+              data-reached={progress.reached}>
+              <i style={{ width: `${progress.percent}%` }} />
+            </div>
+            <div className={w.reward}>
+              <span>
+                {progress.reached && (
+                  <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" shapeRendering="crispEdges">
+                    <path fill="#b2662e" d="M6 0h4v3h1v2h5v4h-2v2h-2v5H9v-2H7v2H4v-5H2V9H0V5h5V3h1z" />
+                    <path fill="#ffc24b" d="M7 1h2v3h1v2h5v2h-2v2h-2v4H9v-1H7v1H5v-4H3V8H1V6h5V4h1z" />
+                  </svg>
+                )}
+                {progress.label}
+              </span>
+              <b>{progress.percent}%</b>
             </div>
           </div>
           <div className={w.actions}>

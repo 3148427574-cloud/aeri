@@ -6,8 +6,8 @@ import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/rele
 import { evaluateDistance, evaluateVibrationWithCup } from "../../src/systems/water/engine.ts";
 import { applyWaterPreset, detectWaterPreset, snapshotWaterPreset } from "../../src/systems/water/presets.ts";
 import {
-  allowHealth, checkIn, formatHydrationWeekReport, hydrationSummary, hydrationTip, reminders, rollJournal, undoDrink, validJournal,
-  waterDefaults, waterKey, waterPreferences, week,
+  allowHealth, checkIn, formatHydrationWeekReport, hydrationProgress, hydrationSummary, hydrationTip, reminders,
+  rollJournal, undoDrink, validJournal, waterDefaults, waterKey, waterPreferences, week,
 } from "../../src/systems/water/journal.ts";
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -46,6 +46,36 @@ test("water undo snapshots include only the five rhythm preferences", () => {
   assert.deepEqual(snapshotWaterPreset(custom, 10), {
     enabled: false, intervalSeconds: 900, stretchEnabled: true, stretchIntervalSeconds: 5400, dailyGoal: 10,
   });
+});
+
+test("hydrationProgress shows remaining cups and rounds partial percentages", () => {
+  assert.deepEqual(hydrationProgress(0, 8), {
+    percent: 0, remaining: 8, reached: false, label: "还差 8 杯达标 · +6 暖星",
+  });
+  assert.deepEqual(hydrationProgress(3, 8), {
+    percent: 38, remaining: 5, reached: false, label: "还差 5 杯达标 · +6 暖星",
+  });
+});
+
+test("hydrationProgress caps the reward and percentage at the goal", () => {
+  const met = { percent: 100, remaining: 0, reached: true, label: "今日已达标 · +6 暖星" };
+  assert.deepEqual(hydrationProgress(8, 8), met);
+  assert.deepEqual(hydrationProgress(11, 8), met);
+});
+
+test("hydrationProgress floors fractions and handles invalid counts and goals", () => {
+  assert.deepEqual(hydrationProgress(2.9, 6.9), {
+    percent: 33, remaining: 4, reached: false, label: "还差 4 杯达标 · +6 暖星",
+  });
+  for (const count of [-2, NaN, Infinity]) {
+    assert.deepEqual(hydrationProgress(count, 6), hydrationProgress(0, 6));
+  }
+  for (const goal of [0, -2, NaN, Infinity]) {
+    assert.deepEqual(hydrationProgress(0, goal), {
+      percent: 0, remaining: 1, reached: false, label: "还差 1 杯达标 · +6 暖星",
+    });
+    assert.equal(hydrationProgress(1, goal).reached, true);
+  }
 });
 
 test("seven-day totals include empty days and keep yesterday's streak until midnight", () => {

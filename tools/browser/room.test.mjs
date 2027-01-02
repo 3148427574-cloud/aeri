@@ -2456,6 +2456,62 @@ test("water presets fit desktop day and 390px night with readable text and selec
   }
 });
 
+test("water goal progress follows each cup and fits desktop day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#water");
+  await p.locator("html[data-night=false]").waitFor();
+  const bar = p.getByRole("progressbar", { name: "今日饮水目标进度" });
+  const add = p.getByRole("button", { name: "喝了一杯" });
+  assert.equal(await bar.getAttribute("aria-valuemin"), "0");
+
+  async function check(cups, percent, goal = 8) {
+    await p.getByText(`今日饮水 ${cups} / ${goal} 杯`, { exact: true }).waitFor();
+    assert.equal(await bar.getAttribute("aria-valuemax"), String(goal));
+    assert.equal(await bar.getAttribute("aria-valuenow"), String(Math.min(cups, goal)));
+    assert.equal(await bar.getAttribute("data-reached"), String(cups >= goal));
+    const label = cups >= goal ? "今日已达标 · +6 暖星" : `还差 ${goal - cups} 杯达标 · +6 暖星`;
+    await p.getByText(label, { exact: true }).waitFor();
+    await p.getByText(percent + "%", { exact: true }).waitFor();
+    const fill = await bar.evaluate(el =>
+      el.firstElementChild.getBoundingClientRect().width / el.getBoundingClientRect().width);
+    assert.ok(Math.abs(100 * fill - percent) < 0.1);
+  }
+
+  async function layout(file) {
+    await p.mouse.move(0, 0);
+    const overflow = await p.getByRole("main").evaluate(main => {
+      main.scrollTop = 0;
+      return [document.documentElement, main, ...main.querySelectorAll("*")]
+        .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
+        .map(node => node.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(overflow, [], file + " horizontal overflow");
+    if (process.env.AERI_P45B_SHOTS === "1")
+      await p.screenshot({ animations: "disabled", path: "tmp/p45b-water-progress-" + file + ".png" });
+  }
+
+  await check(0, 0);
+  const percentages = [13, 25, 38, 50, 63, 75, 88, 100];
+  for (const [index, percent] of percentages.entries()) {
+    await add.click();
+    await check(index + 1, percent);
+    if (percent === 50) await layout("day");
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await check(8, 100);
+  await layout("night-390");
+  await add.click();
+  await check(9, 100);
+  await p.getByLabel("每日目标").selectOption("10");
+  await check(9, 90, 10);
+});
+
 test("water undo removes only the last cup and expires at six seconds, midnight or reload", async (t) => {
   const { p } = await studio(t);
   await p.clock.install({ time: new Date(2026, 11, 31, 23, 59) });
