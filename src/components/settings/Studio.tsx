@@ -46,6 +46,7 @@ export default function Studio() {
   const petAvatar = useProfileStore((p) => p.petAvatar);
   const updateProfile = useProfileStore((p) => p.updateProfile);
   const night = useSettingsStore((st) => st.night);
+  const indoors = useSettingsStore((st) => st.indoors);
   const updateSettings = useSettingsStore((st) => st.update);
   const title = pageTitles[page];
   const View = pages[page];
@@ -168,6 +169,7 @@ export default function Studio() {
           currentPage={page}
           currentPet={petAvatar}
           night={night}
+          indoors={indoors}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
@@ -176,6 +178,11 @@ export default function Studio() {
           }}
           onToggleNight={() => {
             updateSettings({ night: !night });
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onToggleIndoors={() => {
+            updateSettings({ indoors: !indoors });
             setJumpOpen(false);
             setOpen(false);
           }}

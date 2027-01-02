@@ -24,6 +24,7 @@ import {
   quickJumpActions,
   quickJumpEntries,
   quickJumpPetActions,
+  quickJumpSceneAction,
   searchQuickJump,
   searchQuickJumpItems,
 } from "../../src/systems/release/quickJump.ts";
@@ -118,6 +119,15 @@ test("quick jump search items include instant theme toggle without altering empt
   assert.equal(searchQuickJumpItems("小边牧", false, "puppy").length, 0);
   const switchHits = searchQuickJumpItems("切宠", false, "cat").filter((i) => "action" in i);
   assert.equal(switchHits.length, 4);
+  assert.equal(quickJumpSceneAction(true).title, "切换到樱花草地");
+  assert.equal(quickJumpSceneAction(false).title, "切换到室内场景");
+  const meadowHit = searchQuickJumpItems("草地", false, "puppy", true);
+  assert.equal(meadowHit[0].action, "toggle-indoors");
+  assert.equal(meadowHit[0].title, "切换到樱花草地");
+  const roomHit = searchQuickJumpItems("室内", false, "puppy", false);
+  assert.equal(roomHit[0].action, "toggle-indoors");
+  assert.equal(roomHit[0].title, "切换到室内场景");
+  assert.equal(searchQuickJumpItems("小屋", false, "puppy", true).length, 4);
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {

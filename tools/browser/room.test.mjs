@@ -5923,3 +5923,43 @@ test("growth journal filters recent moments between daily interactions and focus
     await p.screenshot({ animations: "disabled", path: "tmp/p35c-growth-filter-night-390.png" });
   }
 });
+
+test("quick jump toggles indoor room and sakura meadow scene directly via search", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#shirt");
+  await p.locator('[data-indoors="true"]').waitFor();
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+
+  await p.keyboard.press("Meta+k");
+  await input.waitFor();
+  await input.fill("草地");
+  const toMeadow = dialog.getByRole("option", { name: /切换到樱花草地/ });
+  await toMeadow.waitFor();
+  if (process.env.AERI_P37A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37a-quickjump-scene-day.png" });
+  }
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.locator('[data-indoors="false"]').waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.keyboard.press("Control+k");
+  await input.waitFor();
+  await input.fill("室内");
+  const toRoom = dialog.getByRole("option", { name: /切换到室内场景/ });
+  await toRoom.waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P37A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37a-quickjump-scene-night-390.png" });
+  }
+  await toRoom.click();
+  await dialog.waitFor({ state: "hidden" });
+  await p.locator('[data-indoors="true"]').waitFor();
+});

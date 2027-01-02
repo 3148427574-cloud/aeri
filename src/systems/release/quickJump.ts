@@ -70,6 +70,13 @@ export type QuickJumpAction =
       keywords: string;
     }
   | {
+      action: "toggle-indoors";
+      icon: "home";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
       action: "switch-pet";
       pet: Pet;
       icon: "paw";
@@ -98,6 +105,16 @@ export function quickJumpActions(night: boolean): QuickJumpAction[] {
       keywords: "深色 浅色 夜间 白天 暗黑 亮色 主题 切换 dark light night day theme toggle",
     },
   ];
+}
+
+export function quickJumpSceneAction(indoors: boolean): QuickJumpAction {
+  return {
+    action: "toggle-indoors",
+    icon: "home",
+    title: indoors ? "切换到樱花草地" : "切换到室内场景",
+    section: "快捷操作",
+    keywords: "草地 樱花 场景 室内 室外 户外 meadow outdoors indoors scene",
+  };
 }
 
 export function quickJumpPetActions(currentPet?: string): QuickJumpAction[] {
@@ -129,13 +146,19 @@ export function searchQuickJump(query: string) {
   return matches.sort((a, b) => b.score - a.score).map(({ item }) => item);
 }
 
-export function searchQuickJumpItems(query: string, night: boolean, currentPet?: string): QuickJumpResult[] {
+export function searchQuickJumpItems(
+  query: string,
+  night: boolean,
+  currentPet?: string,
+  indoors?: boolean,
+): QuickJumpResult[] {
   const text = query.trim().toLowerCase();
   if (!text) return quickJumpEntries.filter((item) => item.primary);
 
   const words = text.split(/\s+/);
   const pool: QuickJumpResult[] = [
     ...quickJumpActions(night),
+    ...(typeof indoors === "boolean" ? [quickJumpSceneAction(indoors)] : []),
     ...quickJumpPetActions(currentPet),
     ...quickJumpEntries,
   ];
