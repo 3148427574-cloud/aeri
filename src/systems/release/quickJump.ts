@@ -46,7 +46,7 @@ export const quickJumpEntries = [
   entry("shirt", "暖星账本与商店", "小屋 余额 收支 兑换 商城 star ledger shop store"),
   entry("shirt", "保存小屋合影", "拍照 照片 导出 截图 room snapshot photo png"),
   entry("paw", "成长手账与明信片", "日记 纪念物 相册 growth journal diary postcard 小签 运势 签文 复制 寄语 换一句 fortune slip copy quote"),
-  entry("paw", "专注陪伴与近 7 天节奏", "番茄钟 计时 统计 近7天 专注节奏 focus timer pomodoro week"),
+  entry("paw", "专注陪伴与近 7 天节奏", "番茄钟 计时 统计 近7天 专注节奏 周报 复制 focus timer pomodoro week report copy"),
   entry("paw", "今日三件小事", "任务 清单 待办 today tasks todo checklist 灵感 模板 撤销 starter template undo"),
   entry("chat", "云端测试与脱敏诊断", "连接 模型 本地 密钥 风格 放弃 草稿 cloud test diagnostics model api ollama deepseek style discard"),
   entry("sound", "一键声音情景", "静音 免打扰 音效 环境音 声景 专注 音色 语速 音调 试听 sound presets mute ambient tts sfx pitch rate voice preview"),

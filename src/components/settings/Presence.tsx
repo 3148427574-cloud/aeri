@@ -2,10 +2,11 @@ import { useAudioStore } from "../../stores/useAudioStore";
 import { ambientLabels } from "../../systems/audio/ambient";
 import { useSeasonSound } from "./useSeasonSound";
 import Icon from "./Icon";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { pets, type Pet } from "../../systems/animation/animations";
 import {
-  durations, familiarTime, focusTagLabels, focusTags, focusWeekSummary, type Diary, type FocusTag,
+  durations, familiarTime, focusTagLabels, focusTags, focusWeekSummary, formatFocusWeekReport,
+  type Diary, type FocusTag,
 } from "../../systems/companion/presence";
 import { companion, species } from "../../systems/companion/growth";
 import { useGrowthStore } from "../../stores/useGrowthStore";
@@ -25,6 +26,25 @@ const calendarDate = new Intl.DateTimeFormat("zh-CN", {
 
 function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
   const { days, totalMinutes, totalSessions, activeDays, peakMinutes, streak, topPet } = week;
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyReport() {
+    if (!totalSessions) return;
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatFocusWeekReport(week));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
     <section className={s.week} aria-label="近 7 天专注">
       <header>
@@ -36,6 +56,18 @@ function FocusWeek({ week }: { week: ReturnType<typeof focusWeekSummary> }) {
         </span>
         {streak >= 2 && <span className={s.streak}>连伴 {streak} 天</span>}
         {topPet && <span className={s.owner}>最常相伴：{species[topPet.pet]}（{topPet.minutes} 分钟）</span>}
+        {totalSessions > 0 && (
+          <button
+            type="button"
+            className={s.copyWeek}
+            aria-label="复制近 7 天专注周报"
+            data-copied={copied}
+            onClick={copyReport}
+          >
+            <Icon name={copied ? "check" : "copy"} size={13} />
+            <span role="status">{copied ? "已复制" : "复制周报"}</span>
+          </button>
+        )}
       </header>
       <ol>
         {days.map(({ day, label, minutes, sessions, today }) => {

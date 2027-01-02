@@ -1,7 +1,7 @@
 import { goals } from "../water/journal.ts";
 import { pets, type Action, type Pet } from "../animation/animations.ts";
 import type { EmotionState } from "../emotion/types";
-import type { Growth } from "./growth";
+import { species, type Growth } from "./growth.ts";
 import { keepsakes, localDay } from "./wishes.ts";
 
 export const minute = 60_000;
@@ -130,6 +130,25 @@ export function focusWeekSummary(diaries: Record<Pet, Diary>, now: number) {
 export function todayFocusSummary(diaries: Record<Pet, Diary>, now: number) {
   const { minutes, sessions } = focusWeekSummary(diaries, now).days[6];
   return { minutes, sessions };
+}
+
+export function formatFocusWeekReport(week: ReturnType<typeof focusWeekSummary>) {
+  const title = "Aeri 近 7 天专注陪伴";
+  if (!week.totalSessions) {
+    return [
+      title,
+      "近 7 天暂无专注记录，选个时长一起静静吧。",
+      "满 3 分钟即会自动点亮手账节奏。",
+    ].join("\n");
+  }
+  const streak = week.streak >= 2 ? ` · 连伴 ${week.streak} 天` : "";
+  const stats = `共 ${week.totalMinutes} 分钟 · ${week.totalSessions} 次 · 活跃 ${week.activeDays} 天${streak}`;
+  const todayMinutes = week.days[6]?.minutes ?? 0;
+  const tail = todayMinutes > 0 ? `今日 ${todayMinutes} 分钟` : `单日最高 ${week.peakMinutes} 分钟`;
+  const partner = week.topPet
+    ? `最常相伴：${species[week.topPet.pet]}（${week.topPet.minutes} 分钟） · ${tail}`
+    : tail;
+  return [title, stats, partner].join("\n");
 }
 
 export function focusEntry(focus: Focus, now: number): Entry | undefined {

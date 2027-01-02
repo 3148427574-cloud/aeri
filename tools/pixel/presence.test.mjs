@@ -13,6 +13,7 @@ import {
   isFocusTag,
   todayFocusSummary,
   focusWeekSummary,
+  formatFocusWeekReport,
   recordEntry,
   period,
   familiarTime,
@@ -86,6 +87,31 @@ test("empty weeks have no leader and equal minutes always prefer the earlier pet
     assert.deepEqual(focusWeekSummary(diaries, noon).topPet, { pet, minutes: 45, sessions: 1 });
     diaries[pet].entries = [focus(noon, 25), focus(noon, 20)];
   }
+});
+
+test("formatFocusWeekReport builds a three-line offline summary for empty and active weeks", () => {
+  const empty = formatFocusWeekReport(focusWeekSummary(blankDiaries(), noon));
+  assert.equal(empty.split("\n").length, 3);
+  assert.match(empty, /^Aeri 近 7 天专注陪伴\n近 7 天暂无专注记录/);
+
+  const diaries = blankDiaries();
+  diaries.puppy.entries = [focus(noon - 24 * hour, 25), focus(noon, 45)];
+  diaries.cat.entries = [focus(noon - 48 * hour, 15)];
+  const active = formatFocusWeekReport(focusWeekSummary(diaries, noon));
+  assert.deepEqual(active.split("\n"), [
+    "Aeri 近 7 天专注陪伴",
+    "共 85 分钟 · 3 次 · 活跃 3 天 · 连伴 3 天",
+    "最常相伴：小边牧（70 分钟） · 今日 45 分钟",
+  ]);
+
+  const past = blankDiaries();
+  past.panda.entries = [focus(noon - 24 * hour, 30)];
+  const noToday = formatFocusWeekReport(focusWeekSummary(past, noon));
+  assert.deepEqual(noToday.split("\n"), [
+    "Aeri 近 7 天专注陪伴",
+    "共 30 分钟 · 1 次 · 活跃 1 天",
+    "最常相伴：小熊猫（30 分钟） · 单日最高 30 分钟",
+  ]);
 });
 
 test("focus streak keeps yesterday's run until today starts and stops at a gap or the week boundary", () => {

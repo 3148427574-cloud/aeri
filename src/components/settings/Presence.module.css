@@ -169,6 +169,33 @@
 .owner {
   margin-left: auto;
 }
+.week .copyWeek {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  height: 25px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  background: var(--pale);
+  color: var(--deep);
+  font-size: 11.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.week .copyWeek:hover {
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.week .copyWeek[data-copied="true"] {
+  color: #157756;
+  background: #e4f7ef;
+  border-color: transparent;
+}
+:root[data-night="true"] .week .copyWeek[data-copied="true"] {
+  color: #7ee3bf;
+  background: #1a3b37;
+}
 .week ol {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

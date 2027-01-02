@@ -5507,3 +5507,57 @@ test("quick jump marks the current page and toggles dark mode instantly via sear
   await dialog.waitFor({ state: "hidden" });
   await p.locator("html[data-night=false]").waitFor();
 });
+
+test("focus week copies a three-line offline report and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  const week = p.locator("section[aria-label='近 7 天专注']");
+  await week.waitFor();
+  const copyBtn = week.getByRole("button", { name: "复制近 7 天专注周报" });
+  assert.equal(await copyBtn.count(), 0);
+
+  await p.evaluate(() => {
+    const now = Date.now();
+    const day = 86400000;
+    const entries = [
+      { kind: "focus", at: now - 60000, minutes: 25, complete: true },
+      { kind: "focus", at: now - day, minutes: 45, complete: true },
+      { kind: "focus", at: now - 2 * day, minutes: 25, complete: true },
+    ];
+    localStorage.setItem("aeri_presence_v1_puppy", JSON.stringify({
+      entries, signals: [], sessions: 3, minutes: 95,
+    }));
+  });
+  await p.reload();
+  await week.waitFor();
+  await p.evaluate(() => {
+    window.__copiedFocus = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedFocus.push(text); } },
+    });
+  });
+
+  await copyBtn.waitFor();
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const copied = await p.evaluate(() => window.__copiedFocus[0]);
+  assert.match(copied, /^Aeri 近 7 天专注陪伴\n共 95 分钟 · 3 次 · 活跃 3 天 · 连伴 3 天\n最常相伴：小边牧（95 分钟） · 今日 25 分钟$/);
+  await week.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P31A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31a-focus-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await week.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P31A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31a-focus-night-390.png" });
+  }
+});
