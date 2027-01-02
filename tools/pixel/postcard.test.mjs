@@ -2,10 +2,56 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actions, pets, sequence } from "../../src/systems/animation/animations.ts";
 import { newGrowth, species } from "../../src/systems/companion/growth.ts";
-import { buildPostcard, formatPostcardText, postcardFilename } from "../../src/systems/companion/postcard.ts";
+import {
+  buildPostcard, formatPostcardText, postcardFilename, postcardPalettes, postcardThemes,
+  resolvePostcardTheme, sanitizePostcardQuote,
+} from "../../src/systems/companion/postcard.ts";
 
 const now = new Date(2026, 11, 31, 0, 1);
 const input = (pet) => ({ pet, petName: "Aeri", userName: "小满", growth: newGrowth(pet), now, season: "auto", night: false });
+
+test("auto and omitted paper follow the room while explicit themes stay fixed", () => {
+  assert.deepEqual(postcardThemes.map(({ id }) => id), ["auto", "cream", "sakura", "starry"]);
+  for (const night of [false, true]) {
+    const source = { ...input("cat"), night };
+    const expected = night ? "starry" : "cream";
+    assert.equal(resolvePostcardTheme("auto", night), expected);
+    assert.equal(buildPostcard(source).paperTheme, expected);
+    assert.deepEqual(buildPostcard(source), buildPostcard({ ...source, theme: "auto" }));
+    for (const theme of ["cream", "sakura", "starry"]) {
+      assert.equal(resolvePostcardTheme(theme, night), theme);
+      assert.equal(buildPostcard({ ...source, theme }).paperTheme, theme);
+    }
+  }
+});
+
+test("sakura lettering has at least 4.5:1 contrast on the paper and stamp", () => {
+  const { ink, soft, sealText, paper, tint } = postcardPalettes.sakura;
+  function luminance(hex) {
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255)
+      .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  for (const [text, background] of [[ink, paper], [soft, paper], [sealText, paper], [sealText, tint]]) {
+    assert.ok((luminance(background) + 0.05) / (luminance(text) + 0.05) >= 4.5);
+  }
+});
+
+test("custom quotes remove controls and bidi marks, flatten lines and cap at 36 Unicode code points", () => {
+  assert.equal(sanitizePostcardQuote(" \t\u0000\u007f\u009f\u202e\u2069\n "), "");
+  assert.equal(sanitizePostcardQuote(" 你\u061c\u200e\u200f好\u202a呀\u202c\u2066！\u2069 "), "你好呀！");
+  assert.equal(sanitizePostcardQuote("春\r\n夏\r秋\n冬\u2028风\u2029雪"), "春 夏 秋 冬 风 雪");
+  assert.equal(sanitizePostcardQuote("  " + "春".repeat(37)), "春".repeat(36));
+  assert.equal(sanitizePostcardQuote("🐾".repeat(35) + "🌸尾"), "🐾".repeat(35) + "🌸");
+});
+
+test("a clean custom quote overrides rotation and blank input falls back to the current greeting", () => {
+  const source = { ...input("bunny"), quoteOffset: 2 };
+  const card = buildPostcard({ ...source, customQuote: "  和你\u202e\n看月亮🌙  " });
+  assert.equal(card.quote, "和你 看月亮🌙");
+  assert.equal(formatPostcardText(card).split("\n")[2], "“和你 看月亮🌙”");
+  assert.deepEqual(buildPostcard({ ...source, customQuote: " \n\u2066\t " }), buildPostcard(source));
+});
 
 test("five distinct voices, local postmarks and filenames without private fields", () => {
   const quotes = new Set();

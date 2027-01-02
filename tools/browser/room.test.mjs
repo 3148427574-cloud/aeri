@@ -3955,7 +3955,7 @@ test("postcard paints local stats, original sprites and independent paper, then 
   assert.deepEqual(png.data, PNG.sync.read(Buffer.from(preview, "base64")).data);
   if (process.env.AERI_P7C_SHOTS) await file.saveAs("tmp/p7c-postcard-export.png");
 
-  await card.getByText("切换夜间纸色").click();
+  await card.getByRole("button", { name: "星夜绒蓝" }).click();
   const night = await pixels();
   assert.deepEqual(night.paper, [35, 33, 54, 255]);
   assert.notDeepEqual(night.room, day.room);
@@ -3965,6 +3965,7 @@ test("postcard paints local stats, original sprites and independent paper, then 
   await pick("cat");
   assert.match(await canvas.getAttribute("aria-label"), /橘子猫 · 冬，相伴 5 天，近7日互动 10 次，专注 125 分钟/);
   const cat = await pixels();
+  assert.deepEqual(cat.paper, day.paper);
   assert.notDeepEqual(cat.pet, night.pet);
   assert.deepEqual(cat.clip, [255, 182, 206, 255]);
   const appearance = await p.context().newPage();
@@ -4032,9 +4033,7 @@ test("postcard cancels late images on pet switch or collapse and handles failed 
   assert.equal(await card.count(), 0);
 });
 
-test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mode", async (t) => {
-  const { p } = await studio(t);
-  await p.goto(origin + "/#paw");
+async function mockPostcardClipboard(p) {
   await p.evaluate(() => {
     window.__copied = [];
     Object.defineProperty(navigator, "clipboard", {
@@ -4042,6 +4041,12 @@ test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mod
       value: { writeText: async (text) => { window.__copied.push(text); } },
     });
   });
+}
+
+test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mode", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  await mockPostcardClipboard(p);
   const book = p.getByRole("region", { name: "成长手账" });
   await book.getByRole("button", { expanded: false }).click();
   await book.getByRole("button", { name: /生成陪伴明信片/ }).click();
@@ -4082,6 +4087,111 @@ test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mod
   if (process.env.AERI_P27B_SHOTS === "1") {
     await p.screenshot({ animations: "disabled", path: "tmp/p27b-postcard-night-390.png" });
   }
+});
+
+test("postcard paper and custom quote match preview, clipboard and PNG at 1080px day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  await mockPostcardClipboard(p);
+  const book = p.getByRole("region", { name: "成长手账" });
+  await book.getByText("翻看手账").click();
+  const open = book.getByRole("button", { name: "生成陪伴明信片" });
+  await open.click();
+  const card = book.getByRole("region", { name: "陪伴明信片" });
+  const canvas = card.locator('canvas[role=img][aria-busy=false]');
+  const group = card.getByRole("group", { name: "明信片纸张画风" });
+  const selected = group.getByRole("button", { pressed: true });
+  const input = card.getByRole("textbox", { name: "自定义明信片寄语" });
+  const clear = card.getByRole("button", { name: "清空" });
+  const label = () => canvas.getAttribute("aria-label");
+  const scene = () => canvas.evaluate(el => [...el.getContext("2d").getImageData(70, 60, 1, 1).data]);
+  const preview = async () => PNG.sync.read(Buffer.from(await canvas.evaluate(el => el.toDataURL().split(",")[1]), "base64"));
+  assert.deepEqual(await group.getByRole("button").allTextContents(), ["跟随昼夜", "奶油手账", "樱花和纸", "星夜绒蓝"]);
+  assert.equal(await selected.textContent(), "跟随昼夜");
+  assert.equal(await input.getAttribute("maxlength"), "36");
+  const first = await label();
+  const day = await scene();
+  const cream = await preview();
+  await group.getByText("奶油手账").click();
+  assert.ok(cream.data.equals((await preview()).data));
+  await input.fill("春".repeat(36));
+  await card.getByText("36/36").waitFor();
+  assert.ok((await label()).endsWith("春".repeat(36)));
+  const fullLine = await preview();
+  await input.fill("春".repeat(35) + "夏");
+  assert.ok(!fullLine.data.equals((await preview()).data), "the last character is visible on the canvas");
+  await clear.click();
+  assert.equal(await label(), first);
+  assert.equal(await clear.count(), 0);
+
+  for (const night of [false, true]) {
+    if (night) {
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+      await p.locator("html[data-night=true]").waitFor();
+      assert.deepEqual(await scene(), day, "sakura stays light when the app turns dark");
+    }
+    const theme = night ? "星夜绒蓝" : "樱花和纸";
+    const quote = night ? "晚安，明天也一起散步吧。" : "把今天的小欢喜，寄给明天的我们。🌸";
+    await group.getByText(theme).click();
+    assert.equal(await selected.textContent(), theme);
+    const before = await preview();
+    if (night) assert.notDeepEqual(await scene(), day);
+    else assert.deepEqual(await scene(), day);
+    await input.fill(quote);
+    await card.getByText(Array.from(quote).length + "/36").waitFor();
+    assert.ok((await label()).endsWith(quote));
+    const painted = await preview();
+    const quoteArea = png => png.data.subarray(400 * 840 * 4, 460 * 840 * 4);
+    assert.ok(!quoteArea(painted).equals(quoteArea(before)));
+    assert.equal(painted.data.readUInt32BE(0), night ? 0x232136ff : 0xfff5f7ff);
+    await input.blur();
+    await card.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const layout = await card.evaluate(el => {
+      const nodes = [document.documentElement, el.closest("main"), el, ...el.querySelectorAll("*")];
+      const overflow = nodes.filter(node => node.clientWidth && node.scrollWidth > node.clientWidth);
+      const blocked = [...el.querySelectorAll("button, input")].filter(node => {
+        const r = node.getBoundingClientRect();
+        return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
+          !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      return [...overflow, ...blocked].map(node => node.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(layout, [], theme);
+    if (process.env.AERI_P43A_SHOTS === "1") await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p43a-postcard-night-390.png" : "tmp/p43a-postcard-day.png",
+    });
+    await card.getByRole("button", { name: "复制明信片寄语" }).click();
+    await card.getByText("已复制").waitFor();
+    assert.equal(await p.evaluate(() => window.__copied.at(-1).split("\n").at(-1)), `“${quote}”`);
+    const download = p.waitForEvent("download");
+    await card.getByText("保存 PNG").click();
+    const png = PNG.sync.read(readFileSync(await (await download).path()));
+    assert.deepEqual([png.width, png.height], [840, 520]);
+    assert.ok(png.data.equals(painted.data));
+    await card.getByText("换一句寄语").click();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await clear.count(), 0);
+    const next = await label();
+    assert.ok(!next.includes(quote));
+    assert.notEqual(next, first);
+  }
+  await input.fill("只给小边牧");
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  assert.equal(await selected.textContent(), "跟随昼夜");
+  assert.equal(await input.inputValue(), "");
+  await group.getByText("奶油手账").click();
+  assert.deepEqual(await scene(), day);
+  await input.fill("只写一次");
+  await card.getByText("收起").click();
+  await open.click();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await selected.textContent(), "跟随昼夜");
+  assert.notDeepEqual(await scene(), day);
 });
 
 test("companion panel shows live mood whisper and switches all five pets inline", async (t) => {

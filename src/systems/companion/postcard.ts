@@ -6,6 +6,43 @@ import { personality, species, stages, type Growth } from "./growth.ts";
 import type { Diary } from "./presence";
 import { localDay } from "./wishes.ts";
 
+export type PostcardTheme = "auto" | "cream" | "sakura" | "starry";
+type PaperTheme = Exclude<PostcardTheme, "auto">;
+export const postcardThemes = [
+  { id: "auto", label: "跟随昼夜" },
+  { id: "cream", label: "奶油手账" },
+  { id: "sakura", label: "樱花和纸" },
+  { id: "starry", label: "星夜绒蓝" },
+] as const satisfies readonly { id: PostcardTheme; label: string }[];
+
+type Palette = {
+  paper: string; line: string; ink: string; soft: string; seal: string; tint: string; sealText?: string;
+};
+export const postcardPalettes: Record<PaperTheme, Palette> = {
+  cream: {
+    paper: "#fdf8f0", line: "#e8dcc8", ink: "#493631", soft: "#795f52", seal: "#b64c42", tint: "#fae8d9",
+  },
+  sakura: {
+    paper: "#fff5f7", line: "#f0d4dc", ink: "#4d2e3a", soft: "#845d6d", seal: "#c74b6c", tint: "#fde2ea",
+    // The decorative seal needs darker lettering for 4.5:1 contrast on both pink backgrounds.
+    sealText: "#b43759",
+  },
+  starry: {
+    paper: "#232136", line: "#3b3759", ink: "#fff3df", soft: "#c9bfd9", seal: "#ffa995", tint: "#422f43",
+  },
+};
+
+export function resolvePostcardTheme(theme: PostcardTheme, night: boolean): PaperTheme {
+  if (theme === "auto") return night ? "starry" : "cream";
+  return theme;
+}
+
+export const postcardQuoteLimit = 36;
+export function sanitizePostcardQuote(raw: string): string {
+  const line = raw.replace(/[\r\n\u0085\u2028\u2029]+/gu, " ").replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
+  return Array.from(line).slice(0, postcardQuoteLimit).join("");
+}
+
 export type PostcardInput = {
   pet: Pet;
   petName: string;
@@ -17,6 +54,8 @@ export type PostcardInput = {
   night: boolean;
   accessoryId?: Accessory;
   quoteOffset?: number;
+  customQuote?: string;
+  theme?: PostcardTheme;
   now: Date;
 };
 
@@ -26,6 +65,7 @@ export type PostcardData = {
   userName: string;
   season: Exclude<Season, "auto">;
   night: boolean;
+  paperTheme: PaperTheme;
   accessoryId?: Accessory;
   days: number;
   points: number;
@@ -109,6 +149,7 @@ export function buildPostcard(input: PostcardInput): PostcardData {
     userName: name(input.userName, "你"),
     season,
     night: input.night,
+    paperTheme: resolvePostcardTheme(input.theme ?? "auto", input.night),
     accessoryId: input.accessoryId,
     days: growth.days,
     points: growth.points,
@@ -121,7 +162,7 @@ export function buildPostcard(input: PostcardInput): PostcardData {
     keepsakeCount: unlockedKeepsakes.length,
     unlockedKeepsakes,
     stamp: { title: "AERI POST", date: date.replace(/-/g, "."), seasonLabel: seasons[season] },
-    quote: pool[offset % pool.length],
+    quote: sanitizePostcardQuote(input.customQuote ?? "") || pool[offset % pool.length],
   };
 }
 

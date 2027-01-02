@@ -2,7 +2,13 @@
 button.entry {
   margin-top: 18px;
 }
+.card {
+  min-width: 0;
+  container-type: inline-size;
+  scroll-margin-block: 16px;
+}
 button.entry,
+.themes button,
 .actions button {
   display: inline-flex;
   align-items: center;
@@ -17,6 +23,7 @@ button.entry,
   font-weight: 550;
 }
 button.entry:hover,
+.themes button:hover,
 .actions button:hover:enabled {
   background: var(--seam);
 }
@@ -31,11 +38,57 @@ button.entry:hover,
 .preview[aria-busy="true"] {
   visibility: hidden;
 }
+.themes,
+.quote,
 .actions {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
   margin-top: 12px;
+}
+.themes,
+.actions {
+  flex-wrap: wrap;
+}
+.themes button {
+  min-height: 32px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.themes i {
+  width: 13px;
+  height: 13px;
+  border: 1px solid;
+  border-radius: 50%;
+}
+.themes button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--coffee) 10%, var(--paper));
+  border-color: var(--coffee);
+  font-weight: 650;
+}
+.quote input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.quote input::placeholder,
+.quote span {
+  color: var(--soft);
+}
+.quote span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.quote button {
+  min-height: 34px;
+  padding: 0 4px;
+  color: var(--coffee);
+  font-size: 13px;
+  font-weight: 600;
+}
+.quote button:hover {
+  text-decoration: underline;
 }
 .actions button:first-child {
   background: var(--coffee);
@@ -59,9 +112,26 @@ button.entry:hover,
   background: #204843;
   border-color: #467e73;
 }
-@media (max-width: 530px) {
+@container (max-width: 440px) {
+  .themes,
+  .actions {
+    gap: 6px;
+  }
+  .themes button,
   .actions button {
-    padding: 5px 8px;
+    flex: 1 0 auto;
+    gap: 4px;
+    padding: 5px 6px;
     font-size: 12px;
+  }
+}
+@container (max-width: 340px) {
+  .themes,
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .actions button:last-child {
+    margin-left: 0;
   }
 }

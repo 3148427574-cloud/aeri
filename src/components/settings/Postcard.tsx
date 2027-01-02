@@ -8,7 +8,8 @@ import { cell } from "../../systems/animation/animations";
 import { puppySize } from "../../systems/animation/puppy";
 import { species } from "../../systems/companion/growth";
 import {
-  buildPostcard, formatPostcardText, postcardFilename, type PostcardData, type PostcardInput,
+  buildPostcard, formatPostcardText, postcardFilename, postcardPalettes, postcardQuoteLimit, postcardThemes,
+  type PostcardData, type PostcardInput, type PostcardTheme,
 } from "../../systems/companion/postcard";
 import { drawKeepsake } from "../pet/Keepsake";
 import PetAccessory from "../pet/PetAccessory";
@@ -17,13 +18,8 @@ import Icon from "./Icon";
 import s from "./Postcard.module.css";
 
 type Context = CanvasRenderingContext2D;
-const dayPaper = {
-  paper: "#fdf8f0", line: "#e8dcc8", ink: "#493631", soft: "#795f52", seal: "#b64c42", tint: "#fae8d9",
-};
-const nightPaper = {
-  paper: "#232136", line: "#3b3759", ink: "#fff3df", soft: "#c9bfd9", seal: "#ffa995", tint: "#422f43",
-};
 const face = '"Avenir Next", "PingFang SC", system-ui, sans-serif';
+const sceneError = "小屋暂时没画好，收起后再试一次吧。";
 
 function fit(ctx: Context, text: string, width: number) {
   if (ctx.measureText(text).width <= width) return text;
@@ -49,7 +45,8 @@ function scene(
   ctx.restore();
 }
 
-function stamp(ctx: Context, data: PostcardData, colors: typeof dayPaper) {
+function stamp(ctx: Context, data: PostcardData) {
+  const colors = postcardPalettes[data.paperTheme];
   ctx.save();
   ctx.translate(736, 94);
   ctx.fillStyle = colors.tint;
@@ -59,7 +56,8 @@ function stamp(ctx: Context, data: PostcardData, colors: typeof dayPaper) {
     for (let x = -63; x <= 63; x += 12) ctx.fillRect(x, sign * 54 - 4, 6, 8);
     for (let y = -51; y <= 51; y += 12) ctx.fillRect(sign * 66 - 4, y, 8, 6);
   }
-  ctx.strokeStyle = ctx.fillStyle = colors.seal;
+  ctx.strokeStyle = colors.seal;
+  ctx.fillStyle = colors.sealText ?? colors.seal;
   ctx.lineWidth = 2;
   ctx.strokeRect(-57, -45, 114, 90);
   ctx.textAlign = "center";
@@ -69,6 +67,7 @@ function stamp(ctx: Context, data: PostcardData, colors: typeof dayPaper) {
   ctx.fillText(data.stamp.date, 0, 35);
   ctx.font = "700 28px " + face;
   ctx.fillText(data.stamp.seasonLabel, 0, 11);
+  ctx.fillStyle = colors.seal;
   for (const sign of [-1, 1]) {
     const x = sign * 36;
     ctx.fillRect(x - 9, -2, 18, 4);
@@ -90,7 +89,7 @@ function draw(
   accessory?: HTMLCanvasElement,
 ) {
   const ctx = canvas.getContext("2d")!;
-  const colors = data.night ? nightPaper : dayPaper;
+  const colors = postcardPalettes[data.paperTheme];
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = colors.paper;
   ctx.fillRect(0, 0, 840, 520);
@@ -98,7 +97,7 @@ function draw(
   ctx.lineWidth = 2;
   ctx.strokeRect(11, 11, 818, 498);
   scene(ctx, data, room, pet, accessory);
-  stamp(ctx, data, colors);
+  stamp(ctx, data);
 
   ctx.textAlign = "left";
   ctx.fillStyle = colors.ink;
@@ -139,9 +138,12 @@ function draw(
     ctx.fillText(unit, x + numberWidth + 7, y + 47);
   });
 
-  ctx.fillStyle = colors.seal;
+  ctx.fillStyle = colors.sealText ?? colors.seal;
+  const quote = "“" + data.quote + "”";
   ctx.font = "600 27px " + face;
-  ctx.fillText("“" + data.quote + "”", 32, 448);
+  const width = ctx.measureText(quote).width;
+  if (width > 776) ctx.font = `600 ${Math.floor(27 * 776 / width)}px ` + face;
+  ctx.fillText(quote, 32, 448, 776);
   ctx.textAlign = "right";
   ctx.fillStyle = colors.soft;
   ctx.font = "500 21px " + face;
@@ -157,26 +159,28 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
   const season = useDecorStore((state) => state.data.season);
   const accessoryId = useDecorStore((state) => state.data.wearing?.[pet]);
   const waterDays = useWaterStore((state) => state.journal.history);
-  const globalNight = useSettingsStore((state) => state.night);
-  const [paper, setPaper] = useState<boolean>();
+  const night = useSettingsStore((state) => state.night);
+  const [theme, setTheme] = useState<PostcardTheme>("auto");
+  const [customQuote, setCustomQuote] = useState("");
   const [quoteOffset, setQuoteOffset] = useState(0);
   const [copyStatus, setCopyStatus] = useState<"writing" | "copied" | "failed">();
-  const night = paper ?? globalNight;
-  const lit = useSettingsStore((state) => night ? state.nightLamp : state.dayLamp);
   const data = useMemo(() => buildPostcard({
-    pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, now,
-  }), [pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, now]);
+    pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, customQuote, theme, now,
+  }), [pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, customQuote, theme, now]);
+  const nightScene = data.paperTheme === "starry";
+  const lit = useSettingsStore((state) => nightScene ? state.nightLamp : state.dayLamp);
+  const roomUrl = roomSource(data.season, nightScene, lit);
   const card = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [art, setArt] = useState<{ roomUrl: string; room: HTMLImageElement; sprite: HTMLImageElement }>();
+  const ready = !!art && art.roomUrl === roomUrl;
   const [error, setError] = useState("");
   const copied = copyStatus === "copied";
 
   useLayoutEffect(() => {
-    setQuoteOffset(0);
     setCopyStatus(undefined);
-  }, [pet]);
+  }, [data.quote]);
 
   useEffect(() => {
     if (copyStatus !== "copied" && copyStatus !== "failed") return;
@@ -199,27 +203,36 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
   }, []);
 
   useLayoutEffect(() => {
-    const target = canvas.current!;
     const room = new Image();
     const sprite = new Image();
     let cancelled = false;
-    setReady(false);
+    setArt(undefined);
     setError("");
-    room.src = roomSource(data.season, data.night, lit);
-    sprite.src = petSource(data.pet);
+    room.src = roomUrl;
+    sprite.src = petSource(pet);
     Promise.all([room.decode(), sprite.decode()]).then(() => {
-      if (cancelled) return;
-      draw(target, data, room, sprite, overlay.current?.querySelector("canvas") ?? undefined);
-      setReady(true);
+      if (!cancelled) setArt({ roomUrl, room, sprite });
     }).catch(() => {
-      if (!cancelled) setError("小屋暂时没画好，收起后再试一次吧。");
+      if (!cancelled) setError(sceneError);
     });
     return () => {
       cancelled = true;
       room.removeAttribute("src");
       sprite.removeAttribute("src");
     };
-  }, [data, lit]);
+  }, [roomUrl, pet]);
+
+  // Typing and changing light papers reuse the decoded scene.
+  useLayoutEffect(() => {
+    if (!ready) return;
+    try {
+      draw(canvas.current!, data, art.room, art.sprite, overlay.current?.querySelector("canvas") ?? undefined);
+      setError("");
+    } catch {
+      setArt(undefined);
+      setError(sceneError);
+    }
+  }, [ready, art, data]);
 
   function save() {
     const target = canvas.current!;
@@ -256,15 +269,31 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
       )}
       <canvas className={s.preview} ref={canvas} width={840} height={520} role="img" hidden={!ready && !!error}
         aria-label={`${data.petName} · ${species[pet]} · ${data.stamp.seasonLabel}，${summary}。${data.quote}`}
-        aria-busy={!ready} data-night={night} />
+        aria-busy={!ready} data-night={nightScene} />
       {error && <p role="alert">{error}</p>}
+      <div className={s.themes} role="group" aria-label="明信片纸张画风">
+        {postcardThemes.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
+            {id === "auto" ? <Icon name={night ? "moon" : "sun"} size={14} /> : (
+              <i aria-hidden="true" style={{ background: postcardPalettes[id].tint, borderColor: postcardPalettes[id].seal }} />
+            )}
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className={s.quote}>
+        <input type="text" aria-label="自定义明信片寄语" maxLength={postcardQuoteLimit}
+          placeholder="写一句想印在明信片上的话（留空用伙伴寄语）"
+          value={customQuote} onChange={(event) => setCustomQuote(event.target.value)} />
+        <span>{Array.from(customQuote).length}/{postcardQuoteLimit}</span>
+        {customQuote && <button type="button" onClick={() => setCustomQuote("")}>清空</button>}
+      </div>
       <div className={s.actions}>
         <button type="button" onClick={save} disabled={!ready}>保存 PNG</button>
-        <button type="button" onClick={() => setPaper(!night)}>
-          <Icon name={night ? "sun" : "moon"} size={15} />
-          {night ? "切换日间纸色" : "切换夜间纸色"}
-        </button>
-        <button type="button" disabled={!ready} onClick={() => setQuoteOffset((n) => n + 1)}>
+        <button type="button" disabled={!ready} onClick={() => {
+          setCustomQuote("");
+          setQuoteOffset((n) => n + 1);
+        }}>
           <Icon name="swap" size={15} />
           换一句寄语
         </button>
@@ -287,7 +316,7 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
 
 export default function Postcard(props: Props) {
   const [open, setOpen] = useState(false);
-  return open ? <Preview {...props} close={() => setOpen(false)} /> : (
+  return open ? <Preview key={props.pet} {...props} close={() => setOpen(false)} /> : (
     <button type="button" className={s.entry} onClick={() => setOpen(true)}>
       <Icon name="heart" size={16} /> 生成陪伴明信片
     </button>
