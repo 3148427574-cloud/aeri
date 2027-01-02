@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pets } from "../../src/systems/animation/animations.ts";
-import { drawDailyFortune, isDrawnToday, readDrawnDay } from "../../src/systems/companion/fortune.ts";
+import { drawDailyFortune, formatFortuneText, isDrawnToday, readDrawnDay } from "../../src/systems/companion/fortune.ts";
+import { species } from "../../src/systems/companion/growth.ts";
 import { keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
 
 const morning = +new Date(2027, 0, 1);
@@ -34,6 +35,35 @@ test("switching companions changes only the voice, with four distinct lines per 
     }
   }
   assert.equal(voices.size, 4 * pets.length);
+});
+
+test("shared fortunes contain exactly six public lines and no private metadata", () => {
+  const slip = {
+    ...drawDailyFortune("puppy", morning),
+    nickname: "私密昵称",
+    apiKey: "sk-private",
+    path: "/Users/example/notes",
+  };
+  const text = formatFortuneText("puppy", slip);
+  assert.deepEqual(text.split("\n"), [
+    "Aeri 今日小签 · 2027.01.01",
+    `【${slip.tier}】${slip.subtitle}`,
+    `宜：${slip.goodFor}`,
+    `忌：${slip.avoid}`,
+    `幸运物：${keepsakes[slip.luckyPet][slip.luckyItemIndex]}（${species[slip.luckyPet]}）`,
+    `小边牧寄语：“${slip.petBlessing}”`,
+  ]);
+  assert.doesNotMatch(text, /私密昵称|sk-private|\/Users\/|[A-Z]:\\/i);
+});
+
+test("only the final line of a shared slip follows the active companion", () => {
+  const shared = formatFortuneText("puppy", drawDailyFortune("puppy", morning)).split("\n").slice(0, 5);
+  for (const pet of pets) {
+    const slip = drawDailyFortune(pet, morning);
+    assert.deepEqual(formatFortuneText(pet, slip).split("\n"), [
+      ...shared, `${species[pet]}寄语：“${slip.petBlessing}”`,
+    ]);
+  }
 });
 
 test("365 local dates give only warm tiers and valid pixel items across the whole collection", () => {

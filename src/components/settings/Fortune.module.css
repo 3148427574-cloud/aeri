@@ -34,6 +34,8 @@ button.entry:hover {
   --muted: #795f52;
   --seal: #b64c42;
   --tint: #fae8d9;
+  --mint-ink: #17664e;
+  --mint: #dbf3e9;
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-areas: "title item" "advice item" "voice voice";
@@ -55,6 +57,8 @@ button.entry:hover {
   --muted: #c9bfd9;
   --seal: #ffa995;
   --tint: #422f43;
+  --mint-ink: #97f1cf;
+  --mint: #204843;
 }
 .card header,
 .card footer,
@@ -110,6 +114,14 @@ button.entry:hover {
   gap: 5px;
   padding: 4px 12px 4px 30px;
   border-left: 1px dashed var(--rule);
+  white-space: nowrap;
+}
+.lucky .luckyBadge {
+  padding: 1px 9px;
+  border-radius: 12px;
+  background: var(--tint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .card footer {
   grid-area: voice;
@@ -123,15 +135,37 @@ button.entry:hover {
   height: 28px;
   object-fit: contain;
 }
-.card footer button {
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
-  padding: 6px;
-  border-radius: 6px;
-  font-size: 12px;
+}
+.actions button {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 550;
   white-space: nowrap;
 }
-.card footer button:hover {
+.actions .copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 94px;
+  border: 1px solid var(--rule);
+  background: var(--tint);
+  color: var(--print);
+}
+.actions button:hover {
   background: var(--rule);
+}
+.luckyBadge[data-collected="true"],
+.actions .copy[data-copied="true"] {
+  color: var(--mint-ink);
+  background: var(--mint);
 }
 @media (max-width: 800px) {
   .card {
@@ -146,11 +180,20 @@ button.entry:hover {
   }
   .lucky {
     flex-direction: row;
+    flex-wrap: wrap;
     padding: 0;
     gap: 10px;
     border: 0;
   }
+  .luckyBadge {
+    margin-left: auto;
+  }
   .card footer {
+    display: grid;
+    grid-template-columns: auto 1fr;
     gap: 6px;
+  }
+  .actions {
+    grid-column: 1 / -1;
   }
 }

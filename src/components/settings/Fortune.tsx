@@ -1,12 +1,16 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { playSfx } from "../../stores/useAudioStore";
+import { useGrowthStore } from "../../stores/useGrowthStore";
 import type { Pet } from "../../systems/animation/animations";
-import { drawDailyFortune, isDrawnToday, readDrawnDay } from "../../systems/companion/fortune";
+import {
+  drawDailyFortune, formatFortuneText, isDrawnToday, readDrawnDay, type FortuneSlip,
+} from "../../systems/companion/fortune";
 import { species } from "../../systems/companion/growth";
 import { keepsakes } from "../../systems/companion/wishes";
 import { useAvatar } from "../pet/avatars";
 import Keepsake from "../pet/Keepsake";
 import { useLocalDay } from "../pet/useLocalDay";
+import Icon from "./Icon";
 import s from "./Fortune.module.css";
 
 const storageKey = "aeri_fortune_day_v1";
@@ -36,6 +40,35 @@ export default function Fortune({ pet }: { pet: Pet }) {
   return <DailySlip key={day} pet={pet} />;
 }
 
+function CopyFortune({ pet, slip }: { pet: Pet; slip: FortuneSlip }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      await navigator.clipboard.writeText(formatFortuneText(pet, slip));
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button type="button" className={s.copy} aria-label="复制今日小签" data-copied={copied}
+      disabled={status === "writing"} onClick={copy}>
+      <Icon name={copied ? "check" : "copy"} size={15} />
+      <span role="status">{copied ? "已复制" : status === "failed" ? "无法复制" : "复制签文"}</span>
+    </button>
+  );
+}
+
 function DailySlip({ pet }: { pet: Pet }) {
   const [phase, setPhase] = useState<"fresh" | "shaking" | "open" | "closed">(
     () => alreadyDrawn() ? "closed" : "fresh",
@@ -45,6 +78,7 @@ function DailySlip({ pet }: { pet: Pet }) {
   const wasOpen = useRef(false);
   const avatar = useAvatar();
   const slip = drawDailyFortune(pet, Date.now());
+  const luckyCount = useGrowthStore((state) => state[slip.luckyPet].data.wish?.counts[slip.luckyItemIndex] ?? 0);
   const label = phase === "closed" ? "查看今日小签 · " + slip.tier : "抽一支今日小签";
 
   useLayoutEffect(() => {
@@ -104,13 +138,19 @@ function DailySlip({ pet }: { pet: Pet }) {
         <span>幸运物</span>
         <Keepsake pet={slip.luckyPet} index={slip.luckyItemIndex} size={20} />
         <b>{keepsakes[slip.luckyPet][slip.luckyItemIndex]}</b>
+        <span className={s.luckyBadge} data-collected={luckyCount > 0}>
+          {luckyCount > 0 ? `已收藏 ×${luckyCount}` : "待收集"}
+        </span>
       </div>
       <footer>
         <img src={avatar} alt={species[pet]} />
         <span>“{slip.petBlessing}”</span>
-        <button type="button" aria-label="收起今日小签" aria-expanded={true} onClick={() => setPhase("closed")}>
-          收起
-        </button>
+        <div className={s.actions}>
+          <CopyFortune key={pet} pet={pet} slip={slip} />
+          <button type="button" aria-label="收起今日小签" aria-expanded={true} onClick={() => setPhase("closed")}>
+            收起
+          </button>
+        </div>
       </footer>
     </section>
   );

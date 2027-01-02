@@ -1,5 +1,6 @@
 import { pets, type Pet } from "../animation/animations.ts";
-import { localDay } from "./wishes.ts";
+import { species } from "./growth.ts";
+import { keepsakes, localDay } from "./wishes.ts";
 
 const tiers = ["大吉", "中吉", "小吉", "暖吉"] as const;
 export type FortuneTier = (typeof tiers)[number];
@@ -84,6 +85,17 @@ export function drawDailyFortune(pet: Pet, now: number): FortuneSlip {
     luckyItemIndex: ([0, 1, 2] as const)[(hash >>> 24) % 3],
     petBlessing: lines[((day + pets.indexOf(pet)) >>> 0) % lines.length],
   };
+}
+
+export function formatFortuneText(pet: Pet, slip: FortuneSlip): string {
+  return [
+    `Aeri 今日小签 · ${slip.dateLabel}`,
+    `【${slip.tier}】${slip.subtitle}`,
+    `宜：${slip.goodFor}`,
+    `忌：${slip.avoid}`,
+    `幸运物：${keepsakes[slip.luckyPet][slip.luckyItemIndex]}（${species[slip.luckyPet]}）`,
+    `${species[pet]}寄语：“${slip.petBlessing}”`,
+  ].join("\n");
 }
 
 export function readDrawnDay(raw: string | null): number | null {

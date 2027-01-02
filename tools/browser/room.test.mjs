@@ -8,7 +8,7 @@ import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { pets } from "../../src/systems/animation/animations.ts";
 import { validDecor } from "../../src/systems/companion/decor.ts";
-import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
+import { drawDailyFortune, formatFortuneText } from "../../src/systems/companion/fortune.ts";
 import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
 import { TASKS_STORAGE_KEY, taskCheer } from "../../src/systems/companion/tasks.ts";
@@ -3673,6 +3673,100 @@ test("daily fortune draws once, survives reload and changes only the speaker on 
   await p.bringToFront();
   await p.setViewportSize({ width: 390, height: 1020 });
   await check("cat", true);
+});
+
+test("daily fortune follows the lucky item's journal and copies only the current six lines", async (t) => {
+  const { p } = await studio(t);
+  const now = +new Date(2027, 0, 1, 10);
+  const slip = drawDailyFortune("puppy", now);
+  assert.notEqual(slip.luckyPet, "puppy");
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.clock.install({ time: now });
+  await p.goto(origin + "/#paw");
+  await p.reload();
+  const other = await p.context().newPage();
+  await other.goto(origin + "/#shirt");
+  const setCount = (count) => other.evaluate(({ key, index, count }) => {
+    const growth = JSON.parse(localStorage.getItem(key));
+    delete growth.wish.completedAt;
+    growth.wish.counts[index] = count;
+    localStorage.setItem(key, JSON.stringify(growth));
+  }, { key: "aeri_growth_v1_" + slip.luckyPet, index: slip.luckyItemIndex, count });
+  await setCount(0);
+  await p.bringToFront();
+  await p.clock.pauseAt(now + 10000);
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.copiedFortune = text; } },
+    });
+  });
+  const book = p.getByRole("region", { name: "成长手账" });
+  const card = book.getByRole("region", { name: "今日小签" });
+  const copy = card.getByRole("button", { name: "复制今日小签" });
+  const close = card.getByRole("button", { name: "收起今日小签" });
+  const badge = card.getByText("已收藏 ×3", { exact: true });
+  await book.getByText("翻看手账").click();
+  await book.getByRole("button", { name: "抽一支今日小签" }).click();
+  await card.getByText("待收集", { exact: true }).waitFor();
+  await setCount(3);
+  await badge.waitFor();
+
+  async function checkLayout(night) {
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    assert.ok(await card.evaluate((el) => [el, ...el.querySelectorAll("*"), el.closest("main"), document.documentElement]
+      .every((node) => !node.clientWidth || node.scrollWidth <= node.clientWidth)));
+    const box = await card.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= p.viewportSize().width);
+    const item = await card.getByText(keepsakes[slip.luckyPet][slip.luckyItemIndex], { exact: true }).boundingBox();
+    const tag = await badge.boundingBox();
+    assert.ok(night ? tag.x >= item.x + item.width && Math.abs(tag.y - item.y) < 4 : tag.y >= item.y + item.height);
+    const button = await copy.boundingBox();
+    assert.ok((await close.boundingBox()).x >= button.x + button.width);
+    if (process.env.AERI_P25B_SHOTS === "1") await p.screenshot({
+      animations: "disabled", path: night ? "tmp/p25b-fortune-night-390.png" : "tmp/p25b-fortune-day.png",
+    });
+  }
+
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.equal(await copy.getAttribute("data-copied"), "true");
+  const text = await p.evaluate(() => window.copiedFortune);
+  assert.equal(text.split("\n").length, 6);
+  assert.equal(text, formatFortuneText("puppy", slip));
+  await checkLayout(false);
+  await p.clock.fastForward(1999);
+  assert.equal(await copy.innerText(), "已复制");
+  await p.clock.fastForward(1);
+  await copy.getByText("复制签文").waitFor();
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  await book.getByRole("button", { name: "切换到橘子猫" }).click();
+  await copy.getByText("复制签文").waitFor();
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+  await other.getByTitle("切换到夜晚").click();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.bringToFront();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await checkLayout(true);
+  await copy.click();
+  await copy.getByText("已复制").waitFor();
+  assert.equal(await p.evaluate(() => window.copiedFortune), formatFortuneText("cat", drawDailyFortune("cat", now)));
+  await close.click();
+  await book.getByRole("button", { name: /查看今日小签/ }).click();
+  await copy.getByText("复制签文").waitFor();
+
+  await p.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("permission denied"); };
+  });
+  await copy.click();
+  await copy.getByText("无法复制").waitFor();
+  await p.clock.fastForward(2000);
+  await copy.getByText("复制签文").waitFor();
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await copy.click();
+  await copy.getByText("无法复制").waitFor();
 });
 
 test("daily fortune opens immediately with reduced motion and resets at local midnight", async (t) => {
