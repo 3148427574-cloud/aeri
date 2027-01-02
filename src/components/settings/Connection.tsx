@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus, useSettingsStore } from "../../stores/useSettingsStore";
+import { replyStyleSample } from "../../systems/ai/personas";
+import { companion } from "../../systems/companion/growth";
 import {
   checkCloud,
   invalidLocal,
@@ -42,6 +45,7 @@ export default function Connection() {
 function ConnectionForm({ security }: { security: "secure" | "preview" | "session" }) {
   const { config, city, local, provider, save } = useConnectionStore();
   const { history, style, update } = useSettingsStore();
+  const pet = useProfileStore((p) => companion(p.petAvatar));
   const [mode, setMode] = useState(provider);
   const [draft, setDraft] = useState({ ...config, city });
   const [device, setDevice] = useState(local);
@@ -88,6 +92,15 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
     setCopyState(undefined);
     setSaved(false);
     setError("");
+  }
+
+  function discard() {
+    reset();
+    setMode(provider);
+    setDraft({ ...config, city });
+    setDevice(local);
+    setModels([]);
+    setReveal(false);
   }
 
   function editLocal(changes: Partial<LocalConfig>) {
@@ -374,6 +387,12 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
             <button type="submit" className={s.primary} disabled={!dirty || !!busy}>
               {mode === provider ? "保存配置" : "保存并切换"}
             </button>
+            {dirty && (
+              <button type="button" className={s.secondary} disabled={!!busy} onClick={discard}>
+                <Icon name="reset" size={15} />
+                放弃修改
+              </button>
+            )}
             <span role="status" className={s.saveHint}>
               {saved
                 ? "配置已保存"
@@ -387,7 +406,7 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
         </form>
       </Group>
       <Group title="聊天偏好">
-        <Row title="回复风格">
+        <Row title="回复风格" hint={replyStyleSample(pet, style)}>
           <select
             aria-label="回复风格"
             value={style}

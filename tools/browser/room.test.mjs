@@ -5213,6 +5213,47 @@ test("AI connection ignores late cloud replies and checks local models in narrow
   await p.getByText(/无法复制诊断/).waitFor();
 });
 
+test("AI connection discards unsaved drafts cleanly and previews reply style samples", async (t) => {
+  const { p, button } = await connectionPage(t);
+  const model = p.getByLabel("模型名称");
+  const originalModel = await model.inputValue();
+  assert.equal(await button("放弃修改").count(), 0);
+  await model.fill("custom-draft-model");
+  await p.getByText("修改尚未保存").waitFor();
+  await button("放弃修改").waitFor();
+
+  const styleSelect = p.getByLabel("回复风格");
+  await p.getByText("示例：“我陪你！先列第一步，咱们一起推进！”").waitFor();
+  await styleSelect.selectOption("calm");
+  await p.getByText("示例：“别急，我就在旁边，我们一步步来。”").waitFor();
+
+  if (process.env.AERI_P29A_SHOTS === "1") {
+    await p.setViewportSize({ width: 1080, height: 860 });
+    await button("放弃修改").scrollIntoViewIfNeeded();
+    await p.screenshot({ animations: "disabled", path: "tmp/p29a-connection-day.png" });
+  }
+
+  await button("放弃修改").click();
+  assert.equal(await model.inputValue(), originalModel);
+  assert.equal(await button("放弃修改").count(), 0);
+
+  await button("本地模型（隐私离线）").click();
+  await button("放弃修改").waitFor();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await button("放弃修改").scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.AERI_P29A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p29a-connection-night-390.png" });
+  }
+  await button("放弃修改").click();
+  assert.equal(await button("放弃修改").count(), 0);
+});
+
 test("standalone chat supports history search, highlight, Escape-first close and message copy", async (t) => {
   const now = Date.now();
   const p = await chatWindow(t, {

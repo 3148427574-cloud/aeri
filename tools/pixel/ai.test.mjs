@@ -4,7 +4,7 @@ import { pets } from "../../src/systems/animation/animations.ts";
 import { newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { emptyDiary, minute } from "../../src/systems/companion/presence.ts";
 import { freshDecor } from "../../src/systems/companion/decor.ts";
-import { personaPrompt, personas } from "../../src/systems/ai/personas.ts";
+import { personaPrompt, personas, replyStyleSample } from "../../src/systems/ai/personas.ts";
 import { relationshipPrompt } from "../../src/systems/ai/relationship.ts";
 import {
   activeTarget,
@@ -71,6 +71,15 @@ test("five voices and greetings retain their preferred actions under every reply
   assert.equal(voices.size, 5);
   assert.equal(greetings.size, 5);
   assert.doesNotMatch(personaPrompt(undefined, "栗子", "calm"), /小狗|小边牧/);
+  const samples = new Set();
+  for (const pet of [...pets, undefined]) {
+    for (const style of ["friendly", "brief", "calm"]) {
+      const text = replyStyleSample(pet, style);
+      assert.ok(text.startsWith("示例：“") && text.endsWith("”"));
+      samples.add(text);
+    }
+  }
+  assert.equal(samples.size, 18);
 });
 
 const now = new Date(2026, 6, 23, 14).getTime();

@@ -47,7 +47,46 @@ const styles = {
   calm: "平和温柔，不用夸张拟声词或颜文字。",
 };
 
-export function personaPrompt(pet: Pet | undefined, name: string, style: keyof typeof styles) {
+export type ReplyStyle = keyof typeof styles;
+
+const styleSamples: Record<Pet | "custom", Record<ReplyStyle, string>> = {
+  puppy: {
+    friendly: "“我陪你！先列第一步，咱们一起推进！”",
+    brief: "“收到，我陪你从第一步开始。”",
+    calm: "“别急，我就在旁边，我们一步步来。”",
+  },
+  cat: {
+    friendly: "“哼，既然你开口了，我就勉强陪你看看吧。”",
+    brief: "“行，坐旁边，有事叫我。”",
+    calm: "“窗台挺安静的，你慢慢写就好。”",
+  },
+  bunny: {
+    friendly: "“耳朵竖好啦！先说说刚才让你开心的小事吧。”",
+    brief: "“嗯，我在听，说说重点吧。”",
+    calm: "“先歇口气也没关系，我会轻轻陪着你。”",
+  },
+  panda: {
+    friendly: "“先伸个懒腰，啃完这节竹笋咱们再接着干！”",
+    brief: "“先歇一分钟，再继续下一项。”",
+    calm: "“不用赶进度，顺着自己的节奏就好。”",
+  },
+  chick: {
+    friendly: "“啾！这个点子真有趣，下一步你想怎么试？”",
+    brief: "“想法不错，先试第一个方案。”",
+    calm: "“听起来很顺心，我们慢慢梳理一下吧。”",
+  },
+  custom: {
+    friendly: "“你好呀，今天有什么想一起聊聊的事？”",
+    brief: "“在的，请直接说。”",
+    calm: "“我在旁边听着，按你的节奏慢慢说。”",
+  },
+};
+
+export function replyStyleSample(pet: Pet | undefined, style: ReplyStyle): string {
+  return `示例：${styleSamples[pet ?? "custom"][style]}`;
+}
+
+export function personaPrompt(pet: Pet | undefined, name: string, style: ReplyStyle) {
   const profile = pet && personas[pet];
   const identity =
     pet && profile
