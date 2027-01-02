@@ -257,6 +257,26 @@ export function cozyLayout(owned: readonly PieceId[], pet: Pet, date = new Date(
   return { layout, placed, skipped };
 }
 
+export function filterShopPieces(
+  ids: readonly PieceId[],
+  owned: readonly PieceId[],
+  stars: number,
+  affordableOnly: boolean,
+): PieceId[] {
+  if (!affordableOnly) return [...ids];
+  return ids.filter((id) => !owned.includes(id) && stars >= catalog[id].price);
+}
+
+export function filterShopAccessories(
+  ids: readonly Accessory[],
+  owned: readonly Accessory[],
+  stars: number,
+  affordableOnly: boolean,
+): Accessory[] {
+  if (!affordableOnly) return [...ids];
+  return ids.filter((id) => !owned.includes(id) && stars >= accessories[id].price);
+}
+
 export function sameLayout(a: Layout = {}, b: Layout = {}) {
   return items.every((id) => a[id]?.x === b[id]?.x && a[id]?.y === b[id]?.y);
 }

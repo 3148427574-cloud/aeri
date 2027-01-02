@@ -17,6 +17,8 @@ import {
   festival,
   festivals,
   festivalSpot,
+  filterShopAccessories,
+  filterShopPieces,
   fitsPet,
   formatStarLedgerText,
   holidayDates,
@@ -351,9 +353,16 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
     holiday = festival(today);
   const featured = e.preview ?? holiday;
   const [undo, setUndo] = useState<typeof e.layout>();
+  const [shopAffordable, setShopAffordable] = useState(false);
   useEffect(() => {
     if (!e.active || Object.keys(e.layout).length) setUndo(undefined);
   }, [e.active, e.layout]);
+  useEffect(() => {
+    setShopAffordable(false);
+  }, [pet, e.tab, e.active]);
+  const shopIds: PieceId[] = [pet, ...basics, ...(holiday ? [holiday] : [])];
+  const affordableShopCount = filterShopPieces(shopIds, data.owned, stars, true).length;
+  const visibleShopIds = filterShopPieces(shopIds, data.owned, stars, shopAffordable);
   function redeem(id: PieceId) {
     let placed = false;
     const ok = editDecor((d) => {
@@ -461,38 +470,55 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
           )}
           {e.tab === "商店" && (
             <>
-              <div className={s.line}>点击兑换并摆放。五宠共享暖星和通用家具。</div>
-              <div className={s.grid}>
-                {[pet, ...basics, ...(holiday ? [holiday] : [])].map((id) => {
-                  const piece = catalog[id],
-                    owned = data.owned.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      className={s.card}
-                      aria-label={
-                        owned ? piece.name + "已拥有" : "兑换" + piece.name + "，" + piece.price + "暖星"
-                      }
-                      disabled={owned || stars < piece.price}
-                      onClick={() => redeem(id)}
-                    >
-                      <img alt="" draggable={false} src={src(id)} />
-                      <span>{piece.name}</span>
-                      <small>
-                        {owned ? (
-                          "已拥有"
-                        ) : (
-                          <>
-                            <Star />
-                            {piece.price}
-                          </>
-                        )}
-                      </small>
-                      {(id === pet || id === holiday) && <b>{id === pet ? "专属" : "节日"}</b>}
-                    </button>
-                  );
-                })}
+              <div className={s.line}>
+                <span>点击兑换并摆放。五宠共享暖星和通用家具。</span>
+                <button
+                  type="button"
+                  className={s.filterToggle}
+                  aria-pressed={shopAffordable}
+                  onClick={() => setShopAffordable((v) => !v)}
+                >
+                  仅看可兑换 ({affordableShopCount})
+                </button>
               </div>
+              {visibleShopIds.length ? (
+                <div className={s.grid}>
+                  {visibleShopIds.map((id) => {
+                    const piece = catalog[id],
+                      owned = data.owned.includes(id);
+                    return (
+                      <button
+                        key={id}
+                        className={s.card}
+                        aria-label={
+                          owned ? piece.name + "已拥有" : "兑换" + piece.name + "，" + piece.price + "暖星"
+                        }
+                        disabled={owned || stars < piece.price}
+                        onClick={() => redeem(id)}
+                      >
+                        <img alt="" draggable={false} src={src(id)} />
+                        <span>{piece.name}</span>
+                        <small>
+                          {owned ? (
+                            "已拥有"
+                          ) : (
+                            <>
+                              <Star />
+                              {piece.price}
+                            </>
+                          )}
+                        </small>
+                        {(id === pet || id === holiday) && <b>{id === pet ? "专属" : "节日"}</b>}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className={s.emptyFilter}>
+                  <span>当前暖星暂无可兑换家具，完成心愿或专注可攒更多暖星。</span>
+                  <button type="button" onClick={() => setShopAffordable(false)}>查看全部</button>
+                </div>
+              )}
               <div className={s.earn}>
                 初次入住送 20 颗。每获成长点 +2，达成心愿 +8，完成专注 +10，相隔 3 天再见 +12。
               </div>
@@ -573,6 +599,13 @@ function Wardrobe({ pet, editor: e, total }: { pet: Pet; editor: Editor; total: 
   const data = useDecorStore((s) => s.data);
   const current = data.wearing?.[pet];
   const stars = balance(data, total);
+  const [affordableOnly, setAffordableOnly] = useState(false);
+  useEffect(() => {
+    setAffordableOnly(false);
+  }, [pet]);
+  const ownedAcc = data.accessories ?? [];
+  const affordableCount = filterShopAccessories(accessoryIds, ownedAcc, stars, true).length;
+  const visibleAcc = filterShopAccessories(accessoryIds, ownedAcc, stars, affordableOnly);
 
   function equip(id: Accessory, owned: boolean) {
     const remove = current === id;
@@ -594,35 +627,54 @@ function Wardrobe({ pet, editor: e, total }: { pet: Pet; editor: Editor; total: 
             <span>试戴中 · {accessories[e.trial].name}</span>
             <button onClick={() => e.tryOn(undefined)}>结束试戴</button>
           </>
-        ) : "点图试戴，兑换后五宠共享，各自佩戴。"}
+        ) : (
+          <>
+            <span>点图试戴，兑换后五宠共享，各自佩戴。</span>
+            <button
+              type="button"
+              className={s.filterToggle}
+              aria-pressed={affordableOnly}
+              onClick={() => setAffordableOnly((v) => !v)}
+            >
+              仅看可兑换 ({affordableCount})
+            </button>
+          </>
+        )}
       </div>
-      <div className={s.wardrobe}>
-        {accessoryIds.map((id) => {
-          const { name, price } = accessories[id];
-          const owned = !!data.accessories?.includes(id);
-          const worn = current === id;
-          const trying = e.trial === id;
-          const label = worn ? "卸下" : owned ? "佩戴" : "兑换";
-          return (
-            <div className={s.item} key={id} data-worn={worn} data-trying={trying}>
-              <button className={s.try} aria-label={"试戴" + name} aria-pressed={trying}
-                onClick={() => {
-                  e.say("");
-                  e.tryOn(trying || worn ? undefined : id);
-                }}>
-                <AccessoryIcon id={id} />
-                {name}
-                {worn && <b>已佩戴</b>}
-              </button>
-              <button className={s.equip} disabled={!owned && stars < price}
-                aria-label={label + name + (owned ? "" : "，" + price + "暖星并佩戴")}
-                onClick={() => equip(id, owned)}>
-                {label}{!owned && <><Star />{price}</>}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      {visibleAcc.length ? (
+        <div className={s.wardrobe}>
+          {visibleAcc.map((id) => {
+            const { name, price } = accessories[id];
+            const owned = ownedAcc.includes(id);
+            const worn = current === id;
+            const trying = e.trial === id;
+            const label = worn ? "卸下" : owned ? "佩戴" : "兑换";
+            return (
+              <div className={s.item} key={id} data-worn={worn} data-trying={trying}>
+                <button className={s.try} aria-label={"试戴" + name} aria-pressed={trying}
+                  onClick={() => {
+                    e.say("");
+                    e.tryOn(trying || worn ? undefined : id);
+                  }}>
+                  <AccessoryIcon id={id} />
+                  {name}
+                  {worn && <b>已佩戴</b>}
+                </button>
+                <button className={s.equip} disabled={!owned && stars < price}
+                  aria-label={label + name + (owned ? "" : "，" + price + "暖星并佩戴")}
+                  onClick={() => equip(id, owned)}>
+                  {label}{!owned && <><Star />{price}</>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className={s.emptyFilter}>
+          <span>当前暖星暂无可兑换配饰。</span>
+          <button type="button" onClick={() => setAffordableOnly(false)}>查看全部</button>
+        </div>
+      )}
     </>
   );
 }

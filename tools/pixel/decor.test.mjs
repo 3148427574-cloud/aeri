@@ -16,6 +16,8 @@ import {
   earned,
   familyEarnings,
   festival,
+  filterShopAccessories,
+  filterShopPieces,
   formatStarLedgerText,
   freshDecor,
   furnitureTrip,
@@ -279,4 +281,21 @@ test("local seasons and festival boundaries include leap day and New Year", () =
     [12, 20, "wreath"],
   ])
     assert.equal(festival(date(m, d)), id);
+});
+
+test("shop and wardrobe affordability filters exclude owned and overpriced items", () => {
+  const shop = ["puppy", "rug", "tea", "books", "music", "vine", "frame"];
+  assert.deepEqual(filterShopPieces(shop, ["rug"], 12, false), shop);
+  assert.deepEqual(
+    filterShopPieces(shop, ["rug", "vine"], 12, true),
+    shop.filter((id) => !["rug", "vine"].includes(id) && catalog[id].price <= 12),
+  );
+  assert.deepEqual(filterShopPieces(shop, [], 0, true), []);
+
+  assert.deepEqual(filterShopAccessories(accessoryIds, ["red_scarf"], 12, false), accessoryIds);
+  assert.deepEqual(
+    filterShopAccessories(accessoryIds, ["red_scarf"], 12, true),
+    accessoryIds.filter((id) => id !== "red_scarf" && accessories[id].price <= 12),
+  );
+  assert.deepEqual(filterShopAccessories(accessoryIds, accessoryIds, 999, true), []);
 });

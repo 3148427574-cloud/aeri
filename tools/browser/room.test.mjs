@@ -6101,3 +6101,76 @@ test("memory core filter narrows to importance 4-5 entries and resets with clear
   assert.equal(await coreBtn.getAttribute("aria-pressed"), "false");
   await p.getByText("周末阳台晒太阳很舒服").waitFor();
 });
+
+test("decor shop and wardrobe filter to affordable unowned items and recover cleanly when empty", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.evaluate(() => {
+    localStorage.setItem("aeri_decor_v1", JSON.stringify({
+      owned: ["frame", "books"],
+      layouts: {},
+      accessories: ["sakura_clip"],
+      wearing: {},
+      season: "auto",
+      festive: true,
+    }));
+  });
+  await p.goto(origin + "/#shirt");
+  await p.reload();
+
+  const workshop = p.getByRole("region", { name: "小屋装修" });
+  await workshop.getByRole("button", { name: "布置小屋" }).click();
+  await workshop.getByRole("button", { name: "商店", exact: true }).click();
+  const filterBtn = workshop.getByRole("button", { name: /仅看可兑换 \(\d+\)/ });
+  await filterBtn.waitFor();
+  const ownedBefore = await workshop.locator("button[aria-label$='已拥有']").count();
+  assert.equal(ownedBefore, 2);
+  await filterBtn.click();
+  assert.equal(await filterBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(await workshop.locator("button[aria-label$='已拥有']").count(), 0);
+  assert.ok((await workshop.locator("button[aria-label^='兑换']").count()) > 0);
+  await workshop.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P39B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39b-decor-filter-day.png" });
+  }
+
+  await workshop.getByRole("button", { name: "配饰", exact: true }).click();
+  const accFilter = workshop.getByRole("button", { name: /仅看可兑换 \(\d+\)/ });
+  await accFilter.waitFor();
+  assert.equal(await workshop.locator("button[aria-label^='佩戴']").count(), 1);
+  await accFilter.click();
+  assert.equal(await accFilter.getAttribute("aria-pressed"), "true");
+  assert.equal(await workshop.locator("button[aria-label^='佩戴']").count(), 0);
+  assert.ok((await workshop.locator("button[aria-label^='兑换']").count()) > 0);
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await workshop.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P39B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39b-decor-filter-night-390.png" });
+  }
+
+  // Own every shop item for puppy so affordable filter shows empty state and recovers via 查看全部.
+  await p.evaluate(() => {
+    localStorage.setItem("aeri_decor_v1", JSON.stringify({
+      owned: ["puppy", "frame", "books", "vine", "tea", "music", "rug", "lantern", "herbs", "moon", "wreath"],
+      layouts: {},
+      accessories: [],
+      wearing: {},
+      season: "auto",
+      festive: true,
+    }));
+  });
+  await p.reload();
+  await workshop.getByRole("button", { name: "布置小屋" }).click();
+  await workshop.getByRole("button", { name: "商店", exact: true }).click();
+  await workshop.getByRole("button", { name: "仅看可兑换 (0)" }).click();
+  await workshop.getByText(/当前暖星暂无可兑换家具/).waitFor();
+  await workshop.getByRole("button", { name: "查看全部" }).click();
+  await workshop.getByRole("button", { name: /已拥有/ }).first().waitFor();
+});

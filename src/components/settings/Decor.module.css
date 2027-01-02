@@ -266,6 +266,51 @@
 .line button + button {
   margin-left: 0;
 }
+.line .filterToggle {
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--tile, #fff);
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-night="true"] .line .filterToggle {
+  --tile: #25263b;
+}
+.line .filterToggle:hover {
+  color: var(--deep);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+.line .filterToggle[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--deep);
+  font-weight: 600;
+}
+.emptyFilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.emptyFilter button {
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--wash);
+  color: var(--deep);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .actions {
   gap: 8px;
 }
