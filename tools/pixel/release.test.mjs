@@ -28,6 +28,7 @@ import {
   quickJumpMuteAction,
   quickJumpPetActions,
   quickJumpSceneAction,
+  quickJumpStretchAction,
   searchQuickJump,
   searchQuickJumpItems,
 } from "../../src/systems/release/quickJump.ts";
@@ -154,13 +155,21 @@ test("quick jump drink and focus actions reflect today's counts and current time
     keywords: "开始专注 结束专注 专注计时 番茄钟计时 start focus stop focus pomodoro",
   });
   assert.equal(quickJumpFocusAction(true, 45).title, "结束当前专注");
+  assert.deepEqual(quickJumpStretchAction(2.9), {
+    action: "log-stretch", icon: "water", title: "记一次舒展（今日 2 次）", section: "快捷操作",
+    keywords: "记一次舒展 伸个懒腰 久坐舒展 拉伸打卡 log stretch break",
+  });
+  assert.equal(quickJumpStretchAction(-3).title, "记一次舒展（今日 0 次）");
+  assert.equal(quickJumpStretchAction(Number.NaN).title, "记一次舒展（今日 0 次）");
 });
 
 test("quick jump only offers focus for supported companions and preserves page matches", () => {
-  const quick = { cupsToday: 2, dailyGoal: 8, canFocus: true, focusing: false, focusMinutes: 15 };
+  const quick = { cupsToday: 2, dailyGoal: 8, stretchToday: 3, canFocus: true, focusing: false, focusMinutes: 15 };
   const search = (query, overrides) =>
     searchQuickJumpItems(query, false, "puppy", true, false, { ...quick, ...overrides });
   assert.deepEqual(search("记一杯"), [quickJumpDrinkAction(2, 8)]);
+  assert.deepEqual(search("记一次舒展"), [quickJumpStretchAction(3)]);
+  assert.deepEqual(search("伸个懒腰", { canFocus: false }), [quickJumpStretchAction(3)]);
   assert.deepEqual(search("开始专注"), [quickJumpFocusAction(false, 15)]);
   assert.deepEqual(search("结束专注", { focusing: true }), [quickJumpFocusAction(true, 15)]);
   assert.deepEqual(search("开始专注", { canFocus: false }), []);

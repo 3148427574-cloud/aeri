@@ -57,6 +57,7 @@ export default function Studio() {
   const canFocus = !!companion(petAvatar);
   const cupsToday = useWaterStore(({ journal }) => journal.history[journal.day] ?? 0);
   const dailyGoal = useWaterStore((s) => s.journal.dailyGoal);
+  const stretchToday = useWaterStore((s) => s.journal.stretchToday);
   const updateSettings = useSettingsStore((st) => st.update);
   const sfxEnabled = useAudioStore((a) => a.sfxEnabled);
   const ttsEnabled = useAudioStore((a) => a.ttsEnabled);
@@ -188,7 +189,7 @@ export default function Studio() {
           night={night}
           indoors={indoors}
           muted={allMuted}
-          quick={{ cupsToday, dailyGoal, canFocus, focusing, focusMinutes }}
+          quick={{ cupsToday, dailyGoal, stretchToday, canFocus, focusing, focusMinutes }}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
@@ -219,6 +220,11 @@ export default function Studio() {
           }}
           onLogDrink={() => {
             void requestHealth("drink").catch(console.error);
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onLogStretch={() => {
+            void requestHealth("stretch").catch(console.error);
             setJumpOpen(false);
             setOpen(false);
           }}

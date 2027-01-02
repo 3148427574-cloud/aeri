@@ -19,6 +19,7 @@ type Props = {
   onToggleIndoors: () => void;
   onToggleMute: () => void;
   onLogDrink: () => void;
+  onLogStretch: () => void;
   onToggleFocus: () => void;
   onSwitchPet: (pet: Pet) => void;
 };
@@ -36,6 +37,7 @@ export default function QuickJump({
   onToggleIndoors,
   onToggleMute,
   onLogDrink,
+  onLogStretch,
   onToggleFocus,
   onSwitchPet,
 }: Props) {
@@ -68,6 +70,7 @@ export default function QuickJump({
       else if (item.action === "toggle-indoors") onToggleIndoors();
       else if (item.action === "toggle-mute") onToggleMute();
       else if (item.action === "log-drink") onLogDrink();
+      else if (item.action === "log-stretch") onLogStretch();
       else if (item.action === "toggle-focus") onToggleFocus();
       else onSwitchPet(item.pet);
       return;

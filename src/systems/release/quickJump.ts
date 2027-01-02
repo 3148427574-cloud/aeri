@@ -91,6 +91,13 @@ export type QuickJumpAction =
       keywords: string;
     }
   | {
+      action: "log-stretch";
+      icon: "water";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
       action: "toggle-focus";
       icon: "paw";
       title: string;
@@ -111,6 +118,7 @@ export type QuickJumpResult = QuickJumpPageItem | QuickJumpAction;
 export type QuickJumpContext = {
   cupsToday: number;
   dailyGoal: number;
+  stretchToday?: number;
   canFocus: boolean;
   focusing: boolean;
   focusMinutes: number;
@@ -163,6 +171,17 @@ export function quickJumpDrinkAction(cupsToday: number, dailyGoal: number): Quic
     title: `记一杯喝水（今日 ${Math.max(0, Math.floor(cupsToday))}/${Math.max(1, Math.floor(dailyGoal))}）`,
     section: "快捷操作",
     keywords: "记一杯 喝了一杯 补水打卡 饮水打卡 log drink cup",
+  };
+}
+
+export function quickJumpStretchAction(stretchToday: number): QuickJumpAction {
+  const count = Number.isFinite(stretchToday) ? Math.max(0, Math.floor(stretchToday)) : 0;
+  return {
+    action: "log-stretch",
+    icon: "water",
+    title: `记一次舒展（今日 ${count} 次）`,
+    section: "快捷操作",
+    keywords: "记一次舒展 伸个懒腰 久坐舒展 拉伸打卡 log stretch break",
   };
 }
 
@@ -221,7 +240,7 @@ export function searchQuickJumpItems(
     ...quickJumpActions(night),
     ...(typeof indoors === "boolean" ? [quickJumpSceneAction(indoors)] : []),
     ...(typeof muted === "boolean" ? [quickJumpMuteAction(muted)] : []),
-    ...(quick ? [quickJumpDrinkAction(quick.cupsToday, quick.dailyGoal)] : []),
+    ...(quick ? [quickJumpDrinkAction(quick.cupsToday, quick.dailyGoal), quickJumpStretchAction(quick.stretchToday ?? 0)] : []),
     ...(quick?.canFocus ? [quickJumpFocusAction(quick.focusing, quick.focusMinutes)] : []),
     ...quickJumpPetActions(currentPet),
     ...quickJumpEntries,

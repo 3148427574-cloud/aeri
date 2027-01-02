@@ -7274,6 +7274,56 @@ test("quick jump logs a drink and starts and stops focus in desktop day and 390p
   await p.getByRole("button", { name: "开始陪伴" }).waitFor();
 });
 
+test("quick jump logs a stretch in desktop day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+  async function search(shortcut, query, title) {
+    await p.keyboard.press(shortcut);
+    await input.fill(query);
+    const option = dialog.getByRole("option", { selected: true });
+    await option.getByText(title, { exact: true }).waitFor();
+    assert.equal(await dialog.getByRole("option").count(), 1);
+  }
+  async function checkOverflow(file) {
+    await p.mouse.move(0, 0);
+    const overflow = await dialog.evaluate((panel) => {
+      const nodes = [document.documentElement, document.querySelector("main"), panel, ...panel.querySelectorAll("*")];
+      return nodes.filter((el) => {
+        if (!el.clientWidth) return false;
+        const box = el.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth;
+      }).map((el) => el.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(overflow, [], file + " horizontal overflow");
+    if (process.env.AERI_P49C_SHOTS === "1") {
+      await p.screenshot({ animations: "disabled", path: "tmp/p49c-quickjump-stretch-" + file + ".png" });
+    }
+  }
+
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#water");
+  await p.locator("html[data-night=false]").waitFor();
+  await p.getByText("已舒展 0 次", { exact: true }).waitFor();
+  await search("Meta+k", "记一次舒展", "记一次舒展（今日 0 次）");
+  await checkOverflow("day");
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByText("已舒展 1 次", { exact: true }).waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await search("Control+k", "伸个懒腰", "记一次舒展（今日 1 次）");
+  await checkOverflow("night-390");
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.getByText("已舒展 2 次", { exact: true }).waitFor();
+});
+
 test("companion panel copies a two-line offline mood snapshot and fits 390px night mode", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });
