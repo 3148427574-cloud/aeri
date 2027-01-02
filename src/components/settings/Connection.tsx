@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useMemoryStore } from "../../stores/useMemoryStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useConnectionStore, useKeyStatus, useSettingsStore } from "../../stores/useSettingsStore";
 import { replyStyleSample } from "../../systems/ai/personas";
@@ -12,6 +13,8 @@ import {
 } from "../../systems/ai/connection";
 import {
   connectionSummary,
+  formatChatPreferencesSummary,
+  formatChatPreferencesText,
   formatDiagnostics,
   sanitizeDiagnosticText,
   type ConnectionCheck,
@@ -42,10 +45,51 @@ export default function Connection() {
   return <ConnectionForm security={status} />;
 }
 
+function CopyChatPreferences({ text }: { text: string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={s.copyAudio}
+      aria-label="复制当前聊天偏好"
+      data-copied={copied}
+      disabled={status === "writing"}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制偏好"}
+    </button>
+  );
+}
+
 function ConnectionForm({ security }: { security: "secure" | "preview" | "session" }) {
   const { config, city, local, provider, save } = useConnectionStore();
-  const { history, style, update } = useSettingsStore();
+  const { history, style, growthInChat, update } = useSettingsStore();
+  const memoryEnabled = useMemoryStore((m) => m.enabled);
+  const maxInjectCount = useMemoryStore((m) => m.maxInjectCount);
   const pet = useProfileStore((p) => companion(p.petAvatar));
+  const chatPrefInput = { style, history, memoryEnabled, maxInjectCount, growthInChat };
+  const chatPrefSummary = formatChatPreferencesSummary(chatPrefInput);
+  const chatPrefText = formatChatPreferencesText(chatPrefInput);
   const [mode, setMode] = useState(provider);
   const [draft, setDraft] = useState({ ...config, city });
   const [device, setDevice] = useState(local);
@@ -423,6 +467,10 @@ function ConnectionForm({ security }: { security: "secure" | "preview" | "sessio
           value={history}
           change={(history) => update({ history })}
         />
+        <div className={s.audioSummary}>
+          <span className={s.desktopSummary}>当前：{chatPrefSummary}</span>
+          <CopyChatPreferences key={chatPrefText} text={chatPrefText} />
+        </div>
       </Group>
     </>
   );

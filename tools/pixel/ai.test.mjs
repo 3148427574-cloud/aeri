@@ -17,6 +17,8 @@ import {
 import {
   connectionSummary,
   endpointHost,
+  formatChatPreferencesSummary,
+  formatChatPreferencesText,
   formatDiagnostics,
   sanitizeDiagnosticText,
 } from "../../src/systems/ai/diagnostics.ts";
@@ -461,4 +463,47 @@ test("complete uses a bounded custom timeout and preserves the default for omitt
   assert.deepEqual(timeouts.mock.calls.map(call => call.arguments[0]),
     [180000, 15000, 15000, 180000, 180000, 180000, 180000, 180000]);
   assert.ok(signals.every((signal, i) => signal === timeouts.mock.calls[i].result));
+});
+
+test("chat preference summary formatters cover reply styles, history, memory and clamping cleanly", () => {
+  assert.equal(
+    formatChatPreferencesSummary({
+      style: "friendly",
+      history: true,
+      memoryEnabled: true,
+      maxInjectCount: 5,
+      growthInChat: true,
+    }),
+    "活泼可爱 · 关联最近 10 条对话 · 长期记忆开（最多 5 条 · 含性格摘要）",
+  );
+  assert.equal(
+    formatChatPreferencesSummary({
+      style: "brief",
+      history: false,
+      memoryEnabled: false,
+      maxInjectCount: 99,
+      growthInChat: true,
+    }),
+    "简明直接 · 不关联历史对话 · 长期记忆关",
+  );
+  assert.equal(
+    formatChatPreferencesText({
+      style: "calm",
+      history: true,
+      memoryEnabled: true,
+      maxInjectCount: 99,
+      growthInChat: false,
+    }),
+    "Aeri 聊天偏好（温柔平和）\n关联最近对话：开启（最近 10 条） · 长期记忆：开启（最多引用 10 条 · 性格融入关）",
+  );
+  assert.equal(
+    formatChatPreferencesText({
+      style: "friendly",
+      history: false,
+      memoryEnabled: true,
+      maxInjectCount: Number.NaN,
+      growthInChat: true,
+    }),
+    "Aeri 聊天偏好（活泼可爱）\n关联最近对话：关闭 · 长期记忆：开启（最多引用 1 条 · 性格融入开）",
+  );
 });

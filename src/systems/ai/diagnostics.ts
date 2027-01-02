@@ -101,3 +101,49 @@ export function formatDiagnostics(input: Diagnostics): string {
     "最近连接测试：" + result,
   ].join("\n");
 }
+
+export type ReplyStyle = "friendly" | "brief" | "calm";
+
+const styleLabels: Record<ReplyStyle, string> = {
+  friendly: "活泼可爱",
+  brief: "简明直接",
+  calm: "温柔平和",
+};
+
+export function formatChatPreferencesSummary({
+  style,
+  history,
+  memoryEnabled,
+  maxInjectCount,
+  growthInChat,
+}: {
+  style: ReplyStyle;
+  history: boolean;
+  memoryEnabled: boolean;
+  maxInjectCount: number;
+  growthInChat: boolean;
+}): string {
+  const styleLabel = styleLabels[style] ?? styleLabels.friendly;
+  const historyText = history ? "关联最近 10 条对话" : "不关联历史对话";
+  const inject = Number.isFinite(maxInjectCount) ? Math.min(10, Math.max(1, Math.trunc(maxInjectCount))) : 1;
+  const memoryText = memoryEnabled
+    ? `长期记忆开（最多 ${inject} 条${growthInChat ? " · 含性格摘要" : ""}）`
+    : "长期记忆关";
+  return `${styleLabel} · ${historyText} · ${memoryText}`;
+}
+
+export function formatChatPreferencesText(input: {
+  style: ReplyStyle;
+  history: boolean;
+  memoryEnabled: boolean;
+  maxInjectCount: number;
+  growthInChat: boolean;
+}): string {
+  const styleLabel = styleLabels[input.style] ?? styleLabels.friendly;
+  const historyText = input.history ? "开启（最近 10 条）" : "关闭";
+  const inject = Number.isFinite(input.maxInjectCount) ? Math.min(10, Math.max(1, Math.trunc(input.maxInjectCount))) : 1;
+  const memoryText = input.memoryEnabled
+    ? `开启（最多引用 ${inject} 条 · 性格融入${input.growthInChat ? "开" : "关"}）`
+    : "关闭";
+  return `Aeri 聊天偏好（${styleLabel}）\n关联最近对话：${historyText} · 长期记忆：${memoryText}`;
+}

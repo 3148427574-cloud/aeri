@@ -5954,6 +5954,66 @@ test("AI connection discards unsaved drafts cleanly and previews reply style sam
   assert.equal(await button("放弃修改").count(), 0);
 });
 
+test("AI connection shows live chat preferences summary and copies offline profile", async (t) => {
+  const { p } = await connectionPage(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.evaluate(() => {
+    window.__copiedChatPrefs = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedChatPrefs.push(text); } },
+    });
+  });
+
+  const copyBtn = p.getByRole("button", { name: "复制当前聊天偏好" });
+  await copyBtn.waitFor();
+  await p.getByText(/当前：活泼可爱 · 关联最近 10 条对话 · 长期记忆/).waitFor();
+
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制当前聊天偏好"]')?.getAttribute("data-copied") === "true");
+  assert.match(await copyBtn.textContent(), /已复制/);
+  assert.match(
+    await p.evaluate(() => window.__copiedChatPrefs.at(-1)),
+    /^Aeri 聊天偏好（活泼可爱）\n关联最近对话：开启（最近 10 条） · 长期记忆：/,
+  );
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  if (process.env.AERI_P51B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p51b-chat-prefs-day.png" });
+  }
+
+  // Changing reply style updates summary and immediately resets copied feedback.
+  await p.getByLabel("回复风格").selectOption("calm");
+  await p.getByText(/当前：温柔平和 · 关联最近 10 条对话/).waitFor();
+  assert.equal(await copyBtn.getAttribute("data-copied"), "false");
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制当前聊天偏好"]')?.getAttribute("data-copied") === "true");
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  const ratio = await copyBtn.evaluate((el) => {
+    const parse = (color) => (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const style = getComputedStyle(el);
+    const l1 = lum(parse(style.color));
+    const l2 = lum(parse(style.backgroundColor));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `expected >= 4.5 contrast, got ${ratio.toFixed(2)}`);
+  if (process.env.AERI_P51B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p51b-chat-prefs-night-390.png" });
+  }
+});
+
 test("standalone chat supports history search, highlight, Escape-first close and message copy", async (t) => {
   const now = Date.now();
   const p = await chatWindow(t, {
