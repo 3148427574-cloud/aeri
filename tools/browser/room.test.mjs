@@ -5963,3 +5963,38 @@ test("quick jump toggles indoor room and sakura meadow scene directly via search
   await dialog.waitFor({ state: "hidden" });
   await p.locator('[data-indoors="true"]').waitFor();
 });
+
+test("appearance shows live accent name and cycles companions via stage arrow keys", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#shirt");
+  await p.getByText("当前：鸢尾紫", { exact: true }).waitFor();
+
+  const swatches = p.getByRole("group", { name: "选择主题色" });
+  const mint = swatches.getByRole("button", { name: "薄荷绿" });
+  await mint.click();
+  assert.equal(await mint.getAttribute("aria-pressed"), "true");
+  await p.getByText("当前：薄荷绿", { exact: true }).waitFor();
+  await swatches.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P37B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37b-appearance-day.png" });
+  }
+
+  await p.getByRole("button", { name: "下一个形象" }).focus();
+  await p.keyboard.press("ArrowRight");
+  await p.getByText("橘子猫的小屋").waitFor();
+  await p.keyboard.press("ArrowLeft");
+  await p.getByText("小边牧的小屋").waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await swatches.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P37B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37b-appearance-night-390.png" });
+  }
+});

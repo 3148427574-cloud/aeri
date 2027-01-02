@@ -93,7 +93,24 @@ export default function Appearance() {
 
   return (
     <>
-      <div ref={trip.stage} className={s.scene} data-night={night} data-indoors={indoors}>
+      <div
+        ref={trip.stage}
+        className={s.scene}
+        data-night={night}
+        data-indoors={indoors}
+        onKeyDown={(e) => {
+          if (editor.active || e.metaKey || e.ctrlKey || e.altKey) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.matches("input, select, textarea")) return;
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            cycle(-1);
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            cycle(1);
+          }
+        }}
+      >
         <Scenery
           visible={trip.visible}
           onVisit={trip.onVisit}
@@ -252,14 +269,15 @@ export default function Appearance() {
           value={opacity}
           change={(opacity) => update({ opacity })}
         />
-        <Row title="主题色" icon="palette">
-          <div className={s.swatches}>
+        <Row title="主题色" icon="palette" hint={"当前：" + accents[accent][0]}>
+          <div className={s.swatches} role="group" aria-label="选择主题色">
             {(Object.keys(accents) as (keyof typeof accents)[]).map((key) => {
               const [label, color] = accents[key];
               return (
                 <button
                   key={key}
                   style={{ background: color }}
+                  aria-label={label}
                   aria-pressed={accent === key}
                   title={label}
                   onClick={() => update({ accent: key })}
