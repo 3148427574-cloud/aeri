@@ -6732,6 +6732,66 @@ test("quick jump mutes all audio and restores gentle sound directly via search",
   assert.equal(await cozyPreset.getAttribute("aria-pressed"), "true");
 });
 
+test("quick jump logs a drink and starts and stops focus in desktop day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+  async function search(shortcut, query, title) {
+    await p.keyboard.press(shortcut);
+    await input.fill(query);
+    const option = dialog.getByRole("option", { selected: true });
+    await option.getByText(title, { exact: true }).waitFor();
+    assert.equal(await dialog.getByRole("option").count(), 1);
+  }
+  async function activate() {
+    await p.keyboard.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+  }
+  async function layout(file) {
+    await p.mouse.move(0, 0);
+    const overflow = await dialog.evaluate(panel => {
+      const nodes = [document.documentElement, document.querySelector("main"), panel, ...panel.querySelectorAll("*")];
+      return nodes.filter(el => {
+        if (!el.clientWidth) return false;
+        const box = el.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth;
+      }).map(el => el.outerHTML.slice(0, 100));
+    });
+    assert.deepEqual(overflow, [], file + " horizontal overflow");
+    if (process.env.AERI_P45C_SHOTS === "1")
+      await p.screenshot({ animations: "disabled", path: "tmp/p45c-quickjump-action-" + file + ".png" });
+  }
+
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#water");
+  await p.locator("html[data-night=false]").waitFor();
+  await p.getByText("今日饮水 0 / 8 杯", { exact: true }).waitFor();
+  await search("Meta+k", "记一杯", "记一杯喝水（今日 0/8）");
+  await layout("day");
+  await activate();
+  await p.getByText("今日饮水 1 / 8 杯", { exact: true }).waitFor();
+
+  await p.goto(origin + "/#paw");
+  await p.getByRole("button", { name: "15 分钟", exact: true }).click();
+  await search("Control+k", "开始专注", "开始 15 分钟专注");
+  await activate();
+  const timer = p.getByRole("timer");
+  assert.match(await timer.innerText(), /^(15:00|14:5\d)$/);
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await timer.scrollIntoViewIfNeeded();
+  await search("Control+k", "结束专注", "结束当前专注");
+  await layout("night-390");
+  await activate();
+  await timer.waitFor({ state: "hidden" });
+  await p.getByRole("button", { name: "开始陪伴" }).waitFor();
+});
+
 test("companion panel copies a two-line offline mood snapshot and fits 390px night mode", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });

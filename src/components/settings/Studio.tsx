@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { requestFocus, requestHealth } from "../../tauri/companion";
 import { desktop } from "../../tauri/windows";
+import { companion } from "../../systems/companion/growth";
 import { isQuickJumpShortcut, pageTitles } from "../../systems/release/quickJump";
 import { pageKeys, shortcutPage } from "../../systems/release/shortcuts";
 import { useAudioStore } from "../../stores/useAudioStore";
+import { usePresenceStore } from "../../stores/usePresenceStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
+import { useWaterStore } from "../../stores/useWaterStore";
 import { ProfileImage } from "./Controls";
 import Appearance, { ResetAppearance } from "./Appearance";
 import Behavior from "./Behavior";
@@ -48,6 +52,11 @@ export default function Studio() {
   const updateProfile = useProfileStore((p) => p.updateProfile);
   const night = useSettingsStore((st) => st.night);
   const indoors = useSettingsStore((st) => st.indoors);
+  const focusMinutes = useSettingsStore((st) => st.focusMinutes);
+  const focusing = usePresenceStore((s) => !!s.focus);
+  const canFocus = !!companion(petAvatar);
+  const cupsToday = useWaterStore(({ journal }) => journal.history[journal.day] ?? 0);
+  const dailyGoal = useWaterStore((s) => s.journal.dailyGoal);
   const updateSettings = useSettingsStore((st) => st.update);
   const sfxEnabled = useAudioStore((a) => a.sfxEnabled);
   const ttsEnabled = useAudioStore((a) => a.ttsEnabled);
@@ -179,6 +188,7 @@ export default function Studio() {
           night={night}
           indoors={indoors}
           muted={allMuted}
+          quick={{ cupsToday, dailyGoal, canFocus, focusing, focusMinutes }}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
@@ -204,6 +214,16 @@ export default function Studio() {
               setTtsEnabled(false);
               setAmbientMode("off");
             }
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onLogDrink={() => {
+            void requestHealth("drink").catch(console.error);
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onToggleFocus={() => {
+            if (canFocus) void requestFocus(focusing ? 0 : focusMinutes).catch(console.error);
             setJumpOpen(false);
             setOpen(false);
           }}

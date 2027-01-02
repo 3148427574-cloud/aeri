@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Pet } from "../../systems/animation/animations";
-import { searchQuickJumpItems, type QuickJumpResult } from "../../systems/release/quickJump";
+import { searchQuickJumpItems, type QuickJumpContext, type QuickJumpResult } from "../../systems/release/quickJump";
 import type { PageKey } from "../../systems/release/shortcuts";
 import { avatars } from "../pet/avatars";
 import Icon from "./Icon";
@@ -12,11 +12,14 @@ type Props = {
   night: boolean;
   indoors: boolean;
   muted: boolean;
+  quick: QuickJumpContext;
   onClose: () => void;
   onJump: (page: PageKey) => void;
   onToggleNight: () => void;
   onToggleIndoors: () => void;
   onToggleMute: () => void;
+  onLogDrink: () => void;
+  onToggleFocus: () => void;
   onSwitchPet: (pet: Pet) => void;
 };
 
@@ -26,19 +29,23 @@ export default function QuickJump({
   night,
   indoors,
   muted,
+  quick,
   onClose,
   onJump,
   onToggleNight,
   onToggleIndoors,
   onToggleMute,
+  onLogDrink,
+  onToggleFocus,
   onSwitchPet,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
-  const results = searchQuickJumpItems(query, night, currentPet, indoors, muted);
+  const [selection, setIndex] = useState(0);
+  const results = searchQuickJumpItems(query, night, currentPet, indoors, muted, quick);
+  const index = selection < results.length ? selection : 0;
 
   useLayoutEffect(() => {
     const panel = dialog.current!;
@@ -60,6 +67,8 @@ export default function QuickJump({
       if (item.action === "toggle-night") onToggleNight();
       else if (item.action === "toggle-indoors") onToggleIndoors();
       else if (item.action === "toggle-mute") onToggleMute();
+      else if (item.action === "log-drink") onLogDrink();
+      else if (item.action === "toggle-focus") onToggleFocus();
       else onSwitchPet(item.pet);
       return;
     }
@@ -103,7 +112,7 @@ export default function QuickJump({
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const delta = e.key === "ArrowDown" ? 1 : -1;
-                setIndex((i) => (i + delta + results.length) % results.length);
+                setIndex((index + delta + results.length) % results.length);
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 activate(results[index]);

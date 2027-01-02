@@ -84,6 +84,20 @@ export type QuickJumpAction =
       keywords: string;
     }
   | {
+      action: "log-drink";
+      icon: "water";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
+      action: "toggle-focus";
+      icon: "paw";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
       action: "switch-pet";
       pet: Pet;
       icon: "paw";
@@ -93,6 +107,14 @@ export type QuickJumpAction =
     };
 
 export type QuickJumpResult = QuickJumpPageItem | QuickJumpAction;
+
+export type QuickJumpContext = {
+  cupsToday: number;
+  dailyGoal: number;
+  canFocus: boolean;
+  focusing: boolean;
+  focusMinutes: number;
+};
 
 const petSwitchKeywords: Record<Pet, string> = {
   puppy: "小边牧 边牧 小狗 切宠 切换伙伴 puppy dog collie",
@@ -134,6 +156,26 @@ export function quickJumpMuteAction(muted: boolean): QuickJumpAction {
   };
 }
 
+export function quickJumpDrinkAction(cupsToday: number, dailyGoal: number): QuickJumpAction {
+  return {
+    action: "log-drink",
+    icon: "water",
+    title: `记一杯喝水（今日 ${Math.max(0, Math.floor(cupsToday))}/${Math.max(1, Math.floor(dailyGoal))}）`,
+    section: "快捷操作",
+    keywords: "记一杯 喝了一杯 补水打卡 饮水打卡 log drink cup",
+  };
+}
+
+export function quickJumpFocusAction(focusing: boolean, minutes: number): QuickJumpAction {
+  return {
+    action: "toggle-focus",
+    icon: "paw",
+    title: focusing ? "结束当前专注" : `开始 ${minutes} 分钟专注`,
+    section: "快捷操作",
+    keywords: "开始专注 结束专注 专注计时 番茄钟计时 start focus stop focus pomodoro",
+  };
+}
+
 export function quickJumpPetActions(currentPet?: string): QuickJumpAction[] {
   return pets
     .filter((pet) => pet !== currentPet)
@@ -169,6 +211,7 @@ export function searchQuickJumpItems(
   currentPet?: string,
   indoors?: boolean,
   muted?: boolean,
+  quick?: QuickJumpContext,
 ): QuickJumpResult[] {
   const text = query.trim().toLowerCase();
   if (!text) return quickJumpEntries.filter((item) => item.primary);
@@ -178,6 +221,8 @@ export function searchQuickJumpItems(
     ...quickJumpActions(night),
     ...(typeof indoors === "boolean" ? [quickJumpSceneAction(indoors)] : []),
     ...(typeof muted === "boolean" ? [quickJumpMuteAction(muted)] : []),
+    ...(quick ? [quickJumpDrinkAction(quick.cupsToday, quick.dailyGoal)] : []),
+    ...(quick?.canFocus ? [quickJumpFocusAction(quick.focusing, quick.focusMinutes)] : []),
     ...quickJumpPetActions(currentPet),
     ...quickJumpEntries,
   ];

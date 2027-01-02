@@ -22,7 +22,9 @@ import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/dayli
 import {
   isQuickJumpShortcut,
   quickJumpActions,
+  quickJumpDrinkAction,
   quickJumpEntries,
+  quickJumpFocusAction,
   quickJumpMuteAction,
   quickJumpPetActions,
   quickJumpSceneAction,
@@ -139,6 +141,36 @@ test("quick jump search items include instant theme toggle without altering empt
   assert.equal(unmuteHit[0].title, "恢复轻柔音效");
   assert.equal(searchQuickJumpItems("小屋", false, "puppy", true, false).length, 4);
   assert.deepEqual(searchQuickJumpItems("声音", false, "puppy", true, false).map((i) => i.title), ["一键声音情景", "语音设置"]);
+});
+
+test("quick jump drink and focus actions reflect today's counts and current timer", () => {
+  assert.deepEqual(quickJumpDrinkAction(3.8, 8.9), {
+    action: "log-drink", icon: "water", title: "记一杯喝水（今日 3/8）", section: "快捷操作",
+    keywords: "记一杯 喝了一杯 补水打卡 饮水打卡 log drink cup",
+  });
+  assert.equal(quickJumpDrinkAction(-1, 0).title, "记一杯喝水（今日 0/1）");
+  assert.deepEqual(quickJumpFocusAction(false, 45), {
+    action: "toggle-focus", icon: "paw", title: "开始 45 分钟专注", section: "快捷操作",
+    keywords: "开始专注 结束专注 专注计时 番茄钟计时 start focus stop focus pomodoro",
+  });
+  assert.equal(quickJumpFocusAction(true, 45).title, "结束当前专注");
+});
+
+test("quick jump only offers focus for supported companions and preserves page matches", () => {
+  const quick = { cupsToday: 2, dailyGoal: 8, canFocus: true, focusing: false, focusMinutes: 15 };
+  const search = (query, overrides) =>
+    searchQuickJumpItems(query, false, "puppy", true, false, { ...quick, ...overrides });
+  assert.deepEqual(search("记一杯"), [quickJumpDrinkAction(2, 8)]);
+  assert.deepEqual(search("开始专注"), [quickJumpFocusAction(false, 15)]);
+  assert.deepEqual(search("结束专注", { focusing: true }), [quickJumpFocusAction(true, 15)]);
+  assert.deepEqual(search("开始专注", { canFocus: false }), []);
+  assert.deepEqual(search("结束专注", { canFocus: false, focusing: true }), []);
+  assert.deepEqual(search("记一杯", { canFocus: false }), [quickJumpDrinkAction(2, 8)]);
+  assert.deepEqual(search(""), quickJumpEntries.slice(0, 9));
+  assert.equal(search("小屋").length, 4);
+  assert.deepEqual(search("声音").map((item) => item.title), ["一键声音情景", "语音设置"]);
+  for (const query of ["暖星", "全家福", "纪念物", "里程碑"])
+    assert.deepEqual(search(query), searchQuickJump(query), query);
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {
