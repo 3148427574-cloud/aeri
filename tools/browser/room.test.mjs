@@ -4000,6 +4000,58 @@ test("postcard cancels late images on pet switch or collapse and handles failed 
   assert.equal(await card.count(), 0);
 });
 
+test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mode", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  await p.evaluate(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copied.push(text); } },
+    });
+  });
+  const book = p.getByRole("region", { name: "成长手账" });
+  await book.getByRole("button", { expanded: false }).click();
+  await book.getByRole("button", { name: /生成陪伴明信片/ }).click();
+  const card = book.getByRole("region", { name: "陪伴明信片" });
+  const canvas = card.locator('canvas[aria-busy="false"]');
+  await canvas.waitFor();
+  const firstLabel = await canvas.getAttribute("aria-label");
+
+  await card.getByRole("button", { name: "换一句寄语" }).click();
+  await canvas.waitFor();
+  const secondLabel = await canvas.getAttribute("aria-label");
+  assert.notEqual(secondLabel, firstLabel);
+
+  const copyBtn = card.getByRole("button", { name: "复制明信片寄语" });
+  await copyBtn.click();
+  await card.getByText("已复制").waitFor();
+  const copied = await p.evaluate(() => window.__copied);
+  assert.equal(copied.length, 1);
+  assert.ok(copied[0].startsWith("Aeri 陪伴明信片 · "));
+  assert.ok(copied[0].includes("小边牧"));
+  assert.equal(copied[0].split("\n").length, 3);
+
+  if (process.env.AERI_P27B_SHOTS === "1") {
+    await p.setViewportSize({ width: 1080, height: 860 });
+    await card.scrollIntoViewIfNeeded();
+    await p.screenshot({ animations: "disabled", path: "tmp/p27b-postcard-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await canvas.waitFor();
+  await card.scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.AERI_P27B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p27b-postcard-night-390.png" });
+  }
+});
+
 async function openFamilyAlbum(p, counts, night) {
   const entries = {
     aeri_preferences: { version: 0, state: { night, layouts: { puppy: [2, 1, -1], cat: [1, 0, 2] } } },

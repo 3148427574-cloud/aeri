@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actions, pets, sequence } from "../../src/systems/animation/animations.ts";
 import { newGrowth, species } from "../../src/systems/companion/growth.ts";
-import { buildPostcard, postcardFilename } from "../../src/systems/companion/postcard.ts";
+import { buildPostcard, formatPostcardText, postcardFilename } from "../../src/systems/companion/postcard.ts";
 
 const now = new Date(2026, 11, 31, 0, 1);
 const input = (pet) => ({ pet, petName: "Aeri", userName: "小满", growth: newGrowth(pet), now, season: "auto", night: false });
@@ -79,4 +79,29 @@ test("counts distinct gifts, reads cumulative focus and uses stage, topic and lo
 
 test("the puppy still has all 151 poses covered by the original source fidelity suite", () => {
   assert.equal(actions.reduce((n, action) => n + sequence("puppy", action).frames.length, 0), 151);
+});
+
+test("quoteOffset cycles all nine pet greetings cleanly and formatPostcardText omits personal names", () => {
+  for (const pet of pets) {
+    const base = buildPostcard(input(pet));
+    const seen = new Set([base.quote]);
+    for (let offset = 1; offset < 9; offset++) {
+      seen.add(buildPostcard({ ...input(pet), quoteOffset: offset }).quote);
+    }
+    assert.equal(seen.size, 9);
+    assert.equal(buildPostcard({ ...input(pet), quoteOffset: 9 }).quote, base.quote);
+    assert.equal(buildPostcard({ ...input(pet), quoteOffset: -3 }).quote, base.quote);
+  }
+  const card = buildPostcard({
+    ...input("puppy"),
+    userName: "绝密主人名",
+    petName: "绝密昵称",
+    diary: { sessions: 2, minutes: 50 },
+  });
+  const text = formatPostcardText(card);
+  assert.equal(text.split("\n").length, 3);
+  assert.ok(text.includes("Aeri 陪伴明信片 · 2026.12.31（冬）"));
+  assert.ok(text.includes("小边牧 · 初识（相伴 0 天 · 专注 50 分钟 · 纪念物 0/3）"));
+  assert.ok(text.includes(`“${card.quote}”`));
+  assert.ok(!text.includes("绝密主人名") && !text.includes("绝密昵称"));
 });

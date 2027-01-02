@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { drawIdlePet, petSource, roomSource } from "./roomArt";
 import { useDecorStore } from "../../stores/useDecorStore";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -7,7 +7,9 @@ import { useWaterStore } from "../../stores/useWaterStore";
 import { cell } from "../../systems/animation/animations";
 import { puppySize } from "../../systems/animation/puppy";
 import { species } from "../../systems/companion/growth";
-import { buildPostcard, postcardFilename, type PostcardData, type PostcardInput } from "../../systems/companion/postcard";
+import {
+  buildPostcard, formatPostcardText, postcardFilename, type PostcardData, type PostcardInput,
+} from "../../systems/companion/postcard";
 import { drawKeepsake } from "../pet/Keepsake";
 import PetAccessory from "../pet/PetAccessory";
 import { useLocalDay } from "../pet/useLocalDay";
@@ -157,16 +159,40 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
   const waterDays = useWaterStore((state) => state.journal.history);
   const globalNight = useSettingsStore((state) => state.night);
   const [paper, setPaper] = useState<boolean>();
+  const [quoteOffset, setQuoteOffset] = useState(0);
+  const [copyStatus, setCopyStatus] = useState<"writing" | "copied" | "failed">();
   const night = paper ?? globalNight;
   const lit = useSettingsStore((state) => night ? state.nightLamp : state.dayLamp);
   const data = useMemo(() => buildPostcard({
-    pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, now,
-  }), [pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, now]);
+    pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, now,
+  }), [pet, growth, diary, petName, userName, season, night, accessoryId, waterDays, quoteOffset, now]);
   const card = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const copied = copyStatus === "copied";
+
+  useLayoutEffect(() => {
+    setQuoteOffset(0);
+    setCopyStatus(undefined);
+  }, [pet]);
+
+  useEffect(() => {
+    if (copyStatus !== "copied" && copyStatus !== "failed") return;
+    const timer = window.setTimeout(() => setCopyStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  async function copyQuote() {
+    setCopyStatus("writing");
+    try {
+      await navigator.clipboard.writeText(formatPostcardText(data));
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  }
 
   useLayoutEffect(() => {
     card.current?.scrollIntoView({ block: "nearest" });
@@ -237,6 +263,21 @@ function Preview({ pet, growth, diary, close }: Props & { close: () => void }) {
         <button type="button" onClick={() => setPaper(!night)}>
           <Icon name={night ? "sun" : "moon"} size={15} />
           {night ? "切换日间纸色" : "切换夜间纸色"}
+        </button>
+        <button type="button" disabled={!ready} onClick={() => setQuoteOffset((n) => n + 1)}>
+          <Icon name="swap" size={15} />
+          换一句寄语
+        </button>
+        <button
+          type="button"
+          className={s.copy}
+          aria-label="复制明信片寄语"
+          data-copied={copied}
+          disabled={!ready || copyStatus === "writing"}
+          onClick={copyQuote}
+        >
+          <Icon name={copied ? "check" : "copy"} size={15} />
+          <span role="status">{copied ? "已复制" : copyStatus === "failed" ? "无法复制" : "复制寄语"}</span>
         </button>
         <button type="button" onClick={close}>收起</button>
       </div>

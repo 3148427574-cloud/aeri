@@ -16,6 +16,7 @@ export type PostcardInput = {
   season: Season;
   night: boolean;
   accessoryId?: Accessory;
+  quoteOffset?: number;
   now: Date;
 };
 
@@ -94,6 +95,12 @@ export function buildPostcard(input: PostcardInput): PostcardData {
   const plays = recent.filter(({ kind }) => kind === "play").length;
   const topic = weekWaterCups > Math.max(plays, focusSessions) ? "water" : focusSessions > plays ? "focus" : "play";
   const lines = greetings[pet][topic];
+  const baseIndex = ((day % lines.length) + lines.length + rank) % lines.length;
+  const others = (["play", "focus", "water"] as const)
+    .filter((key) => key !== topic)
+    .flatMap((key) => greetings[pet][key]);
+  const pool = [...lines.slice(baseIndex), ...lines.slice(0, baseIndex), ...others];
+  const offset = Number.isSafeInteger(input.quoteOffset) && (input.quoteOffset ?? 0) > 0 ? input.quoteOffset! : 0;
 
   // Only project printable values. Never forward the profile, journal or individual events.
   return {
@@ -114,6 +121,14 @@ export function buildPostcard(input: PostcardInput): PostcardData {
     keepsakeCount: unlockedKeepsakes.length,
     unlockedKeepsakes,
     stamp: { title: "AERI POST", date: date.replace(/-/g, "."), seasonLabel: seasons[season] },
-    quote: lines[((day % lines.length) + lines.length + rank) % lines.length],
+    quote: pool[offset % pool.length],
   };
+}
+
+export function formatPostcardText(data: PostcardData): string {
+  return [
+    `Aeri 陪伴明信片 · ${data.stamp.date}（${data.stamp.seasonLabel}）`,
+    `${species[data.pet]} · ${data.stageLabel}（相伴 ${data.days} 天 · 专注 ${data.focusMinutes} 分钟 · 纪念物 ${data.keepsakeCount}/3）`,
+    `“${data.quote}”`,
+  ].join("\n");
 }

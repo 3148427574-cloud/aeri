@@ -49,6 +49,16 @@ button.entry:hover,
   margin-left: auto;
   border-color: transparent;
 }
+.actions .copy[data-copied="true"] {
+  color: #17664e;
+  background: #dbf3e9;
+  border-color: #99d8c3;
+}
+:root[data-night="true"] .actions .copy[data-copied="true"] {
+  color: #97f1cf;
+  background: #204843;
+  border-color: #467e73;
+}
 @media (max-width: 530px) {
   .actions button {
     padding: 5px 8px;
