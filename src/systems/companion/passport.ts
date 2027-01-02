@@ -1,7 +1,7 @@
 import { pets, type Pet } from "../animation/animations.ts";
 import { dateLabel, redact } from "../markdown.ts";
 import { balance, familyEarnings, journalData, type Decor, type FamilyJournals } from "./decor.ts";
-import { personality, species, stages } from "./growth.ts";
+import { companion, personality, species, stages } from "./growth.ts";
 import { readLayout } from "./room.ts";
 import { keepsakes } from "./wishes.ts";
 
@@ -148,6 +148,13 @@ export function filterKeepsakeAlbum(groups: ReturnType<typeof buildKeepsakeAlbum
   return groups
     .map((group) => ({ ...group, items: group.items.filter((item) => item.unlocked === (filter === "collected")) }))
     .filter((group) => group.items.length > 0);
+}
+
+export function suggestedPetName(petAvatar: string, currentName: string): string | null {
+  const pet = companion(petAvatar);
+  if (!pet) return null;
+  const canonical = species[pet];
+  return currentName.trim() === canonical ? null : canonical;
 }
 
 export function formatFamilyPassportText(passport: ReturnType<typeof buildFamilyPassport>): string {

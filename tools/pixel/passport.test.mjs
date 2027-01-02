@@ -8,7 +8,7 @@ import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
   birthdayGreeting, buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
   formatFamilyPassportText, cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
-  passportCardSpec, passportFilename, readCelebratedYear,
+  passportCardSpec, passportFilename, readCelebratedYear, suggestedPetName,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { appVersion } from "../../src/systems/release/version.ts";
@@ -188,6 +188,16 @@ test("full keepsake album counts repeat gifts without exceeding 15 distinct item
   assert.deepEqual(stats, { collected: 15, total: 15, locked: 0, totalEarned: 30, completePets: 5 });
   assert.deepEqual(filterKeepsakeAlbum(groups, "locked"), []);
   assert.deepEqual(filterKeepsakeAlbum(groups, "collected"), groups);
+});
+
+test("suggestedPetName offers the built-in species name only when different from current name", () => {
+  for (const pet of pets) {
+    assert.equal(suggestedPetName(pet, "Aeri"), species[pet]);
+    assert.equal(suggestedPetName(pet, species[pet]), null);
+    assert.equal(suggestedPetName(pet, ` ${species[pet]} `), null);
+  }
+  assert.equal(suggestedPetName("custom", "Aeri"), null);
+  assert.equal(suggestedPetName("unknown", "Aeri"), null);
 });
 
 const key = "aeri_user_profile";

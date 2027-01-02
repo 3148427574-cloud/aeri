@@ -250,6 +250,13 @@
 .row > svg { color: var(--soft); }
 .label { flex: 1; font-weight: 500; }
 .label small, .note { display: block; font-size: 12.5px; color: var(--soft); font-weight: 400; margin-top: 4px; line-height: 1.7; }
+.petNameControl { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 520px) {
+  .row:has(.petNameControl) { flex-wrap: wrap; }
+  .row:has(.petNameControl) .label { flex-basis: 100%; }
+  .petNameControl { width: 100%; }
+  .petNameControl input { flex: 1; min-width: 0; width: 0; }
+}
 .slider { display: flex; align-items: center; gap: 18px; width: clamp(260px,55%,396px); }
 .slider input {
   margin: 0; flex: 1; width: 0; height: 6px; border-radius: 8px; appearance: none; cursor: pointer;

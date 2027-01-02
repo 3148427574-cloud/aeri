@@ -3,7 +3,7 @@ import ConfirmButton from "../ConfirmButton";
 import { useProfileStore, PRESET_AVATARS } from "../../stores/useProfileStore";
 import { useAvatar } from "../pet/avatars";
 import { Group, NameInput, ProfileImage, Row, Upload } from "./Controls";
-import { birthdayDays, daysUntilBirthday, isBirthday } from "../../systems/companion/passport";
+import { birthdayDays, daysUntilBirthday, isBirthday, suggestedPetName } from "../../systems/companion/passport";
 import { useLocalDay } from "../pet/useLocalDay";
 import FamilyPassport from "./FamilyPassport";
 import passport from "./FamilyPassport.module.css";
@@ -48,8 +48,9 @@ function BirthdayCard() {
 }
 
 export default function Profile() {
-  const { userName, userAvatar, petName, birthday, updateProfile } = useProfileStore();
+  const { userName, userAvatar, petName, petAvatar, birthday, updateProfile } = useProfileStore();
   useLocalDay();
+  const defaultPetName = suggestedPetName(petAvatar, petName);
   const daysLeft = daysUntilBirthday(birthday, new Date());
   const birthdayHint = daysLeft === 0 ? "今天就是你的生日，五只伙伴正在为你庆祝！" : (
     <>生日当天五只伙伴会为你送上祝福{daysLeft !== null && <span className={passport.countdown}> · 还有 {daysLeft} 天</span>}</>
@@ -81,7 +82,7 @@ export default function Profile() {
             上传头像
           </Upload>
         </Row>
-        <div className={s.faces}>
+        <div className={s.faces} role="group" aria-label="选择预设头像">
           {PRESET_AVATARS.map((face) => (
             <button
               key={face}
@@ -99,7 +100,19 @@ export default function Profile() {
       <FamilyPassport />
       <Group title="桌宠资料">
         <Row title="桌宠昵称" hint="聊天时会使用这个名字">
-          <NameInput key={petName} label="桌宠昵称" value={petName} change={(petName) => updateProfile({ petName })} />
+          <div className={s.petNameControl}>
+            <NameInput key={petName} label="桌宠昵称" value={petName} change={(petName) => updateProfile({ petName })} />
+            {defaultPetName && (
+              <button
+                type="button"
+                className={s.secondary}
+                aria-label="使用当前伙伴默认称呼"
+                onClick={() => updateProfile({ petName: defaultPetName })}
+              >
+                用「{defaultPetName}」
+              </button>
+            )}
+          </div>
         </Row>
         <Row title="当前形象">
           <img className={s.smallPet} src={image} alt={petName} />

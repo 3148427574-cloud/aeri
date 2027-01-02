@@ -6256,3 +6256,43 @@ test("companion panel copies a two-line offline mood snapshot and fits 390px nig
     await p.screenshot({ animations: "disabled", path: "tmp/p41a-mood-copy-night-390.png" });
   }
 });
+
+test("profile offers one-click canonical pet name fill and accessible preset avatars", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#user");
+
+  const faces = p.getByRole("group", { name: "选择预设头像" });
+  await faces.waitFor();
+  assert.ok((await faces.getByRole("button").count()) >= 6);
+
+  const nameInput = p.getByLabel("桌宠昵称");
+  const fillBtn = p.getByRole("button", { name: "使用当前伙伴默认称呼" });
+  await fillBtn.waitFor();
+  assert.equal(await fillBtn.innerText(), "用「小边牧」");
+  await fillBtn.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P41B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41b-profile-name-day.png" });
+  }
+
+  await fillBtn.click();
+  assert.equal(await nameInput.inputValue(), "小边牧");
+  assert.equal(await fillBtn.count(), 0);
+
+  // Switch active pet to cat and verify the button offers 用「橘子猫」 cleanly at 390px night.
+  await p.evaluate(async () => {
+    const { useProfileStore } = await import("/src/stores/useProfileStore.ts");
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useProfileStore.getState().updateProfile({ petAvatar: "cat" });
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator("html[data-night=true]").waitFor();
+  await fillBtn.waitFor();
+  assert.equal(await fillBtn.innerText(), "用「橘子猫」");
+  await fillBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P41B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41b-profile-name-night-390.png" });
+  }
+});
