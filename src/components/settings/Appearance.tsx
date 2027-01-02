@@ -1,6 +1,7 @@
 import { playSfx } from "../../stores/useAudioStore";
 import { useRoomVisit } from "./useRoomVisit";
 import { useDecorator, Workshop } from "./Decor";
+import { formatAppearanceProfileText, formatAppearanceSummary } from "../../systems/companion/appearanceSummary";
 import { companion } from "../../systems/companion/growth";
 import { Scenery } from "./Room";
 import RoomSnapshot from "./RoomSnapshot";
@@ -55,6 +56,42 @@ export function ResetAppearance() {
   );
 }
 
+function CopyAppearanceProfile({ text }: { text: string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={s.copyAudio}
+      aria-label="复制当前外观配置"
+      data-copied={copied}
+      disabled={status === "writing"}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制外观"}
+    </button>
+  );
+}
+
 export default function Appearance() {
   const { size, opacity, accent, night, indoors, update } = useSettingsStore();
   const { petAvatar, customPet, updateProfile, petName } = useProfileStore();
@@ -76,6 +113,9 @@ export default function Appearance() {
   }, [editing]);
   const finish = useCallback(() => setAction("idle"), []);
   const pets = customPet ? [...avatars, { id: "custom", label: "自定义", image: customPet }] : avatars;
+  const appearanceInput = { petAvatar, indoors, night, accentLabel: accents[accent][0], size, opacity };
+  const appearanceSummary = formatAppearanceSummary(appearanceInput);
+  const appearanceText = formatAppearanceProfileText(appearanceInput);
 
   function playPose(next: Action) {
     setAction(next);
@@ -288,6 +328,10 @@ export default function Appearance() {
             })}
           </div>
         </Row>
+        <div className={s.audioSummary}>
+          <span className={s.desktopSummary}>当前外观：{appearanceSummary}</span>
+          <CopyAppearanceProfile key={appearanceText} text={appearanceText} />
+        </div>
       </Group>
     </>
   );

@@ -6967,6 +6967,67 @@ test("appearance shows live accent name and cycles companions via stage arrow ke
   }
 });
 
+test("appearance shows live display summary and copies offline profile", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#shirt");
+  await p.evaluate(() => {
+    window.__copiedAppearance = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedAppearance.push(text); } },
+    });
+  });
+
+  const copyBtn = p.getByRole("button", { name: "复制当前外观配置" });
+  await copyBtn.waitFor();
+  await p.getByText("当前外观：小边牧 · 室内小屋 · 浅色 · 鸢尾紫 · 大小 100% · 不透明度 100%", { exact: true }).waitFor();
+
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制当前外观配置"]')?.getAttribute("data-copied") === "true");
+  assert.match(await copyBtn.textContent(), /已复制/);
+  assert.equal(
+    await p.evaluate(() => window.__copiedAppearance.at(-1)),
+    "Aeri 外观配置（小边牧）\n场景：室内小屋 · 主题：浅色模式 / 鸢尾紫 · 大小 100% · 不透明度 100%",
+  );
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P51C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p51c-appearance-summary-day.png" });
+  }
+
+  // Changing accent color updates summary and immediately resets copied feedback.
+  await p.getByRole("group", { name: "选择主题色" }).getByRole("button", { name: "薄荷绿" }).click();
+  await p.getByText("当前外观：小边牧 · 室内小屋 · 浅色 · 薄荷绿 · 大小 100% · 不透明度 100%", { exact: true }).waitFor();
+  assert.equal(await copyBtn.getAttribute("data-copied"), "false");
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制当前外观配置"]')?.getAttribute("data-copied") === "true");
+  await copyBtn.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const ratio = await copyBtn.evaluate((el) => {
+    const parse = (color) => (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const style = getComputedStyle(el);
+    const l1 = lum(parse(style.color));
+    const l2 = lum(parse(style.backgroundColor));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `expected >= 4.5 contrast, got ${ratio.toFixed(2)}`);
+  if (process.env.AERI_P51C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p51c-appearance-summary-night-390.png" });
+  }
+});
+
 test("General copies version summary offline and lists QuickJump shortcut in help", async (t) => {
   const { p } = await studio(t);
   await p.setViewportSize({ width: 1080, height: 860 });

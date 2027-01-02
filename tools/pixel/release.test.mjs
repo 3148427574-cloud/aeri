@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pets } from "../../src/systems/animation/animations.ts";
+import {
+  formatAppearanceProfileText,
+  formatAppearanceSummary,
+} from "../../src/systems/companion/appearanceSummary.ts";
 import { grow, newGrowth } from "../../src/systems/companion/growth.ts";
 import { emptyDiary, recordEntry } from "../../src/systems/companion/presence.ts";
 import { freshDecor } from "../../src/systems/companion/decor.ts";
@@ -609,4 +613,40 @@ test("desktop migration, retry, origin binding, rotation and clear via in-memory
   await store.persist.rehydrate();
   await store.getState().save(connection(""));
   assert.equal(item, null);
+});
+
+test("appearance summary formatters describe built-in and custom pets with clamped metrics", () => {
+  assert.equal(
+    formatAppearanceSummary({
+      petAvatar: "puppy",
+      indoors: true,
+      night: false,
+      accentLabel: "鸢尾紫",
+      size: 100,
+      opacity: 100,
+    }),
+    "小边牧 · 室内小屋 · 浅色 · 鸢尾紫 · 大小 100% · 不透明度 100%",
+  );
+  assert.equal(
+    formatAppearanceSummary({
+      petAvatar: "custom",
+      indoors: false,
+      night: true,
+      accentLabel: "  ",
+      size: 999,
+      opacity: 5,
+    }),
+    "自定义形象 · 樱花草地 · 深色 · 默认主题 · 大小 150% · 不透明度 20%",
+  );
+  assert.equal(
+    formatAppearanceProfileText({
+      petAvatar: "cat",
+      indoors: false,
+      night: true,
+      accentLabel: "薄荷绿",
+      size: Number.NaN,
+      opacity: Number.POSITIVE_INFINITY,
+    }),
+    "Aeri 外观配置（橘子猫）\n场景：樱花草地 · 主题：深色模式 / 薄荷绿 · 大小 100% · 不透明度 100%",
+  );
 });
