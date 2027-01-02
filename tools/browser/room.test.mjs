@@ -4052,6 +4052,43 @@ test("postcard cycles pet quotes, copies summary cleanly and fits 390px dark mod
   }
 });
 
+test("companion panel shows live mood whisper and switches all five pets inline", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  const panel = p.getByRole("region", { name: "和桌宠互动" });
+  await panel.getByText("状态平平稳稳，摸摸、逗玩或哄睡都可以哦。").waitFor();
+
+  const switcher = panel.getByRole("group", { name: "快捷切换互动伙伴" });
+  assert.equal(await switcher.getByRole("button", { name: "小边牧" }).getAttribute("aria-pressed"), "true");
+  await switcher.getByRole("button", { name: "橘子猫" }).click();
+  assert.equal(await switcher.getByRole("button", { name: "橘子猫" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await switcher.getByRole("button", { name: "小边牧" }).getAttribute("aria-pressed"), "false");
+
+  await p.evaluate(async () => {
+    const { usePetStore } = await import("/src/stores/usePetStore.ts");
+    usePetStore.setState({ emotion: { joy: 0.85, sadness: 0, energy: 0.7, boredom: 0, curiosity: 0, affection: 0.8 } });
+  });
+  await panel.getByText("心情亮晶晶，最喜欢黏在你身边摇尾巴！").waitFor();
+
+  if (process.env.AERI_P27C_SHOTS === "1") {
+    await p.setViewportSize({ width: 1080, height: 860 });
+    await panel.scrollIntoViewIfNeeded();
+    await p.screenshot({ animations: "disabled", path: "tmp/p27c-companion-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await panel.scrollIntoViewIfNeeded();
+  assert.ok(await p.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.AERI_P27C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p27c-companion-night-390.png" });
+  }
+});
+
 async function openFamilyAlbum(p, counts, night) {
   const entries = {
     aeri_preferences: { version: 0, state: { night, layouts: { puppy: [2, 1, -1], cat: [1, 0, 2] } } },

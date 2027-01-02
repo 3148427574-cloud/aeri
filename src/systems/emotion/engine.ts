@@ -103,3 +103,19 @@ export function createDefaultEmotion(): EmotionState {
     affection: 0.5,
   };
 }
+
+/** 根据当前情绪与专注/睡眠状态，生成一句简短的实时心情小语 */
+export function moodWhisper(
+  emotion: EmotionState,
+  options: { sleeping?: boolean; focus?: boolean } = {},
+): string {
+  if (options.sleeping) return "呼吸轻轻的，正在暖暖地补觉，醒来就有精神啦。";
+  if (options.focus) return "安静趴在一旁陪你专注，不打扰你的节奏。";
+  if (needsRest(emotion.energy)) return "眼皮有点打架啦，先哄它睡一会儿补充活力吧。";
+  if (emotion.joy >= 0.72 && emotion.affection >= 0.7) return "心情亮晶晶，最喜欢黏在你身边摇尾巴！";
+  if (emotion.joy >= 0.7) return "今天心情超好，摸摸或抛个小玩具会更开心。";
+  if (emotion.energy >= 0.75) return "精力满满，正期待你抛玩具一起蹦两下！";
+  if (emotion.boredom > 0.7) return "有点发呆啦，摸摸它或陪它玩一会儿吧。";
+  if (emotion.affection >= 0.75) return "和你在一起就很安心，随时等你互动。";
+  return "状态平平稳稳，摸摸、逗玩或哄睡都可以哦。";
+}

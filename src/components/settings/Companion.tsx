@@ -1,4 +1,4 @@
-import { energyPercent, needsRest } from "../../systems/emotion/engine";
+import { energyPercent, moodWhisper, needsRest } from "../../systems/emotion/engine";
 import { useRoomVisit } from "./useRoomVisit";
 import { Scenery } from "./Room";
 import { useSettingsStore } from "../../stores/useSettingsStore";
@@ -9,6 +9,7 @@ import { CLIPS, petId } from "../../systems/animation/animations";
 import { canInteract, type Gesture } from "../../systems/companion/interaction";
 import { requestInteraction } from "../../tauri/companion";
 import CompanionIcon from "../pet/CompanionIcon";
+import { avatars } from "../pet/avatars";
 import { PreviewSprite } from "../pet/PetSprite";
 import { useToyPlay } from "../pet/ToyOverlay";
 import { usePresenceStore } from "../../stores/usePresenceStore";
@@ -24,7 +25,7 @@ const meters = [
 ] as const;
 
 export default function Companion() {
-  const { petAvatar, customPet, petName } = useProfileStore();
+  const { petAvatar, customPet, petName, updateProfile } = useProfileStore();
   const indoors = useSettingsStore((s) => s.indoors);
   const action = usePetStore((p) => p.currentClipName);
   const state = usePetStore((p) => p.currentState);
@@ -38,6 +39,7 @@ export default function Companion() {
   const sleeping = state === "SLEEPING";
   const busy = !canInteract(state);
   const tired = needsRest(emotion.energy);
+  const whisper = moodWhisper(emotion, { sleeping, focus });
   // A room nap is only a preview. Keep the real care prompt visible until
   // the user tucks the pet in or it has enough energy to play again.
   const preview = trip.action === "sleep" ? "打盹预览" : trip.action ? CLIPS[trip.action].label : "陪伴中";
@@ -116,6 +118,7 @@ export default function Companion() {
             );
           })}
         </div>
+        <p className={s.moodWhisper}>{whisper}</p>
         <div className={s.reactions}>
           {buttons.map((gesture) => (
             <button
@@ -130,6 +133,21 @@ export default function Companion() {
           ))}
         </div>
         {error && <small role="alert">没有连接到桌宠，请重新打开 Aeri。</small>}
+      </div>
+      <div className={s.companionSwitch} role="group" aria-label="快捷切换互动伙伴">
+        <span>换只互动</span>
+        {avatars.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            data-pet={item.id}
+            aria-pressed={petAvatar === item.id}
+            onClick={() => petAvatar !== item.id && updateProfile({ petAvatar: item.id })}
+          >
+            <img src={item.image} alt="" draggable={false} />
+            {item.label}
+          </button>
+        ))}
       </div>
     </section>
   );

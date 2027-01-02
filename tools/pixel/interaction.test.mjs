@@ -9,6 +9,7 @@ import {
   createDefaultEmotion,
   energyPercent,
   getDominantEmotion,
+  moodWhisper,
   needsRest,
 } from "../../src/systems/emotion/engine.ts";
 
@@ -89,4 +90,21 @@ test("the meter, behavior and play eligibility agree just below 25% energy", () 
     assert.equal(getDominantEmotion(current) === "sleepy", tired);
     assert.equal(reaction("play", "puppy", start(), current, 0).clip, tired ? "stretch" : "bounce");
   }
+});
+
+test("moodWhisper maps sleeping, focus, fatigue, joy, energy, boredom and calm states distinctly", () => {
+  const lines = new Set([
+    moodWhisper(mood, { sleeping: true }),
+    moodWhisper(mood, { focus: true }),
+    moodWhisper({ ...mood, energy: 0.1 }),
+    moodWhisper({ ...mood, joy: 0.85, affection: 0.8 }),
+    moodWhisper({ ...mood, joy: 0.8, affection: 0.5 }),
+    moodWhisper({ ...mood, energy: 0.85 }),
+    moodWhisper({ ...mood, boredom: 0.85 }),
+    moodWhisper({ ...mood, affection: 0.85 }),
+    moodWhisper(mood),
+  ]);
+  assert.equal(lines.size, 9);
+  // Sleeping takes precedence over focus and low energy.
+  assert.equal(moodWhisper({ ...mood, energy: 0.1 }, { sleeping: true, focus: true }), moodWhisper(mood, { sleeping: true }));
 });
