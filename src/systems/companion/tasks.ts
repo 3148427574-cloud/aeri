@@ -4,6 +4,7 @@ import { localDay } from "./wishes.ts";
 export const MAX_DAILY_TASKS = 3;
 export const MAX_TASK_LEN = 40;
 export const TASKS_STORAGE_KEY = "aeri_desk_tasks_v1";
+export const TASKS_UPDATED_EVENT = "aeri-tasks-updated";
 
 export type DeskTask = { id: string; text: string; done: boolean };
 export type DeskTaskBoard = { day: number; items: DeskTask[] };
@@ -14,6 +15,12 @@ export function sanitizeTaskText(raw: string): string {
     .replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\u200b\u206a-\u206f\ufeff]/gu, "")
     .trim();
   return Array.from(clean).slice(0, MAX_TASK_LEN).join("").trimEnd();
+}
+
+export function fortuneTaskStatus(board: DeskTaskBoard, rawText: string): "ready" | "exists" | "full" {
+  const text = sanitizeTaskText(rawText);
+  if (!text || board.items.some((task) => task.text === text)) return "exists";
+  return board.items.length >= MAX_DAILY_TASKS ? "full" : "ready";
 }
 
 export function emptyTaskBoard(now: number): DeskTaskBoard {

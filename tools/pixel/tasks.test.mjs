@@ -1,14 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pets } from "../../src/systems/animation/animations.ts";
+import { drawDailyFortune } from "../../src/systems/companion/fortune.ts";
 import {
-  addTask, availableTaskStarters, emptyTaskBoard, formatDeskTasksText, readTaskBoard, removeTask, restoreTask,
+  MAX_TASK_LEN, addTask, availableTaskStarters, emptyTaskBoard, formatDeskTasksText, fortuneTaskStatus,
+  readTaskBoard, removeTask, restoreTask,
   sanitizeTaskText, taskCheer, toggleTask,
 } from "../../src/systems/companion/tasks.ts";
 
 const now = +new Date(2026, 11, 31, 23, 59, 59);
 const empty = emptyTaskBoard(now);
 const full = ["写信", "看书", "散步"].reduce((board, text) => addTask(board, text, now), empty);
+
+test("fortune task status checks clean text and prioritizes existing entries over capacity", () => {
+  const one = addTask(empty, "整理 书桌", now);
+  assert.equal(fortuneTaskStatus(empty, "整理 书桌"), "ready");
+  assert.equal(fortuneTaskStatus(one, "  整理\r\n书桌  "), "exists");
+  assert.equal(fortuneTaskStatus(one, "整理书桌"), "ready");
+  assert.equal(fortuneTaskStatus(empty, " \n\u200b "), "exists");
+  assert.equal(fortuneTaskStatus(full, "整理 书桌"), "full");
+  assert.equal(fortuneTaskStatus(full, " 看书 "), "exists");
+  assert.equal(fortuneTaskStatus(toggleTask(full, full.items[0].id).board, "写信"), "exists");
+});
+
+test("all twelve daily fortune suggestions fit a desk task without truncation", () => {
+  const suggestions = new Set();
+  for (let day = 1; day <= 365; day++) {
+    suggestions.add(drawDailyFortune("puppy", +new Date(2027, 0, day, 12)).goodFor);
+  }
+  assert.equal(suggestions.size, 12);
+  for (const text of suggestions) {
+    assert.ok(text.length > 0 && Array.from(text).length <= MAX_TASK_LEN);
+    assert.equal(sanitizeTaskText(text), text);
+  }
+});
 
 test("desk task text removes controls and bidi overrides and cuts at 40 code points", () => {
   assert.equal(sanitizeTaskText(" \x00写\x7f信\r\n\n给\u061c\u200f\u202e\u2066你\u2069 "), "写信 给你");

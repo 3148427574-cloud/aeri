@@ -137,6 +137,8 @@ button.entry:hover {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   margin-left: auto;
@@ -149,7 +151,8 @@ button.entry:hover {
   font-weight: 550;
   white-space: nowrap;
 }
-.actions .copy {
+.actions .copy,
+.actions .task {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -159,10 +162,21 @@ button.entry:hover {
   background: var(--tint);
   color: var(--print);
 }
-.actions button:hover {
+.actions button:enabled:hover {
   background: var(--rule);
 }
+.actions .task:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: transparent;
+}
+.error {
+  grid-column: 1 / -1;
+  color: var(--seal);
+  text-align: right;
+}
 .luckyBadge[data-collected="true"],
+.actions .task[data-added="true"],
 .actions .copy[data-copied="true"] {
   color: var(--mint-ink);
   background: var(--mint);

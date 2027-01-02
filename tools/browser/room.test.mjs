@@ -11,7 +11,7 @@ import { validDecor } from "../../src/systems/companion/decor.ts";
 import { drawDailyFortune, formatFortuneText } from "../../src/systems/companion/fortune.ts";
 import { grow, newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { dailyWish, keepsakes, localDay } from "../../src/systems/companion/wishes.ts";
-import { TASKS_STORAGE_KEY, taskCheer } from "../../src/systems/companion/tasks.ts";
+import { TASKS_STORAGE_KEY, TASKS_UPDATED_EVENT, taskCheer } from "../../src/systems/companion/tasks.ts";
 
 let server, browser, origin;
 before(async () => {
@@ -3704,6 +3704,114 @@ test("growth journal guards Keychain access and revokes the URL after a blocked 
   assert.equal(await download.isEnabled(), true);
   await book.getByRole("button", { name: "切换到橘子猫" }).click();
   assert.equal(await book.getByRole("alert").count(), 0);
+});
+
+async function openFortuneTasks(t) {
+  const { p } = await studio(t);
+  const now = new Date(2027, 0, 2, 10);
+  await p.clock.setFixedTime(now);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  await p.getByText("翻看手账", { exact: true }).click();
+  await p.getByRole("button", { name: "抽一支今日小签" }).click();
+  const card = p.getByRole("region", { name: "今日小签" });
+  const add = card.getByRole("button", { name: "将今日宜加入今日三件小事" });
+  const { goodFor } = drawDailyFortune("puppy", +now);
+  await card.getByText(goodFor, { exact: true }).waitFor();
+  return { p, card, add, goodFor, desk: deskTasks(p) };
+}
+
+test("daily fortune and desk tasks sync additions, undo, deletion and capacity in day and 390px night", async (t) => {
+  const { p, card, add, goodFor, desk } = await openFortuneTasks(t);
+  const task = desk.getByRole("checkbox", { name: "完成任务：" + goodFor });
+  const remove = desk.getByRole("button", { name: "删除任务" }).first();
+  const undo = desk.getByRole("button", { name: "撤销删除" });
+  async function checkState(text) {
+    assert.equal(await add.innerText(), text);
+    assert.equal(await add.isEnabled(), text === "加入小事");
+    assert.equal(await add.getAttribute("data-added"), String(text === "已在小事"));
+    assert.equal(await card.getByRole("status").count(), 1);
+    for (const region of [card, desk]) {
+      const overflow = await region.evaluate(el => [document.documentElement, el.closest("main"), el, ...el.querySelectorAll("*")]
+        .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
+        .map(node => node.outerHTML.slice(0, 90)));
+      assert.deepEqual(overflow, []);
+    }
+  }
+  await checkState("加入小事");
+  await add.click();
+  await task.waitFor();
+  assert.deepEqual(await desk.locator("label").allTextContents(), [goodFor]);
+  for (const night of [false, true]) {
+    if (night) {
+      const appearance = await p.context().newPage();
+      await appearance.goto(origin + "/#shirt");
+      await appearance.getByTitle("切换到夜晚").click();
+      await p.locator("html[data-night=true]").waitFor();
+      await p.bringToFront();
+      await p.setViewportSize({ width: 390, height: 844 });
+    }
+    await checkState("已在小事");
+    if (process.env.AERI_P43B_SHOTS === "1") {
+      await card.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await p.mouse.move(0, 0);
+      await p.screenshot({
+        animations: "disabled", path: night ? "tmp/p43b-fortune-task-night-390.png" : "tmp/p43b-fortune-task-day.png",
+      });
+    }
+  }
+  await task.check();
+  await remove.click();
+  await checkState("加入小事");
+  await p.evaluate(name => window.dispatchEvent(new Event(name)), TASKS_UPDATED_EVENT);
+  await undo.click();
+  assert.ok(await task.isChecked());
+  await checkState("已在小事");
+  await remove.click();
+  await add.click();
+  assert.equal(await undo.count(), 0);
+  assert.equal(await task.isChecked(), false);
+  await remove.click();
+  for (const text of ["读书", "浇花", "散步"]) await addDeskTask(p, text);
+  await checkState("小事已满");
+  assert.equal(await add.getAttribute("title"), "今日三件小事已满 3 项");
+  await remove.click();
+  await checkState("加入小事");
+  await addDeskTask(p, goodFor);
+  await checkState("已在小事");
+});
+
+test("daily fortune handles blocked task writes, archive restore and cross-window changes", async (t) => {
+  const { p, card, add, goodFor, desk } = await openFortuneTasks(t);
+  await p.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) {
+        Storage.prototype.setItem = write;
+        throw new DOMException("Blocked", "QuotaExceededError");
+      }
+      return write.call(this, name, value);
+    };
+  }, TASKS_STORAGE_KEY);
+  await add.click();
+  await card.getByText("暂时无法保存，未加入今日小事。").waitFor();
+  assert.ok(await add.isEnabled());
+  assert.equal(await desk.getByRole("checkbox").count(), 0);
+  await add.click();
+  await add.getByText("已在小事").waitFor();
+  const saved = await p.evaluate(key => {
+    const value = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new Event("aeri-restored"));
+    return value;
+  }, TASKS_STORAGE_KEY);
+  await add.getByText("加入小事").waitFor();
+  assert.equal(await desk.getByRole("checkbox").count(), 0);
+  const other = await p.context().newPage();
+  await other.goto(origin);
+  await other.evaluate(([key, raw]) => localStorage.setItem(key, raw), [TASKS_STORAGE_KEY, saved]);
+  await add.getByText("已在小事").waitFor();
+  assert.deepEqual(await desk.locator("label").allTextContents(), [goodFor]);
 });
 
 test("daily fortune draws once, survives reload and changes only the speaker on the night page", async (t) => {

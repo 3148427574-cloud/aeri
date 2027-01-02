@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { playSfx } from "../../stores/useAudioStore";
 import type { Pet } from "../../systems/animation/animations";
 import {
-  MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, addTask, availableTaskStarters, emptyTaskBoard,
+  MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, TASKS_UPDATED_EVENT, addTask, availableTaskStarters,
   formatDeskTasksText, readTaskBoard, removeTask, restoreTask, sanitizeTaskText, taskCheer, toggleTask,
   type DeskTask, type DeskTaskBoard,
 } from "../../systems/companion/tasks";
@@ -10,15 +10,8 @@ import { requestTaskCheer } from "../../tauri/companion";
 import { useAvatar } from "../pet/avatars";
 import { useLocalDay } from "../pet/useLocalDay";
 import Icon from "./Icon";
+import { loadBoard, saveBoard, subscribeToTasks } from "./taskBoardStorage";
 import s from "./DeskTasks.module.css";
-
-function loadBoard() {
-  try {
-    return readTaskBoard(localStorage.getItem(TASKS_STORAGE_KEY), Date.now());
-  } catch {
-    return emptyTaskBoard(Date.now());
-  }
-}
 
 function CompletedBadge() {
   return (
@@ -44,6 +37,7 @@ export default function DeskTasks({ pet }: Props) {
 function DailyList({ pet }: Props) {
   const avatar = useAvatar();
   const [board, setBoard] = useState(loadBoard);
+  const currentBoard = useRef(board);
   const [draft, setDraft] = useState("");
   const [cheering, setCheering] = useState(false);
   const [temporary, setTemporary] = useState(false);
@@ -89,26 +83,23 @@ function DailyList({ pet }: Props) {
     } catch {
       // The list also works in memory when storage is blocked.
     }
-    function sync(event: StorageEvent) {
-      if (event.key !== TASKS_STORAGE_KEY && event.key !== null) return;
-      setBoard(loadBoard());
+    return subscribeToTasks((event) => {
+      const next = loadBoard();
+      if (event.type === TASKS_UPDATED_EVENT && JSON.stringify(next) === JSON.stringify(currentBoard.current)) return;
+      currentBoard.current = next;
+      setBoard(next);
       setUndo(null);
       setCheering(false);
       setTemporary(false);
-    }
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    });
   }, []);
 
   function save(next: DeskTaskBoard, completedNow = false) {
+    // The same-window event fires before React commits the new board and undo.
+    currentBoard.current = next;
     setBoard(next);
     if (next.items.length === MAX_DAILY_TASKS) setUndo(null);
-    try {
-      localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(next));
-      setTemporary(false);
-    } catch {
-      setTemporary(true);
-    }
+    setTemporary(!saveBoard(next));
     setCheering(completedNow);
     if (completedNow) {
       playSfx("note");

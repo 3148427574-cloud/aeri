@@ -6,11 +6,13 @@ import {
   drawDailyFortune, formatFortuneText, isDrawnToday, readDrawnDay, type FortuneSlip,
 } from "../../systems/companion/fortune";
 import { species } from "../../systems/companion/growth";
+import { addTask, fortuneTaskStatus } from "../../systems/companion/tasks";
 import { keepsakes } from "../../systems/companion/wishes";
 import { useAvatar } from "../pet/avatars";
 import Keepsake from "../pet/Keepsake";
 import { useLocalDay } from "../pet/useLocalDay";
 import Icon from "./Icon";
+import { loadBoard, saveBoard, subscribeToTasks } from "./taskBoardStorage";
 import s from "./Fortune.module.css";
 
 const storageKey = "aeri_fortune_day_v1";
@@ -78,8 +80,27 @@ function DailySlip({ pet }: { pet: Pet }) {
   const wasOpen = useRef(false);
   const avatar = useAvatar();
   const slip = drawDailyFortune(pet, Date.now());
+  const [board, setBoard] = useState(loadBoard);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const taskStatus = fortuneTaskStatus(board, slip.goodFor);
   const luckyCount = useGrowthStore((state) => state[slip.luckyPet].data.wish?.counts[slip.luckyItemIndex] ?? 0);
   const label = phase === "closed" ? "查看今日小签 · " + slip.tier : "抽一支今日小签";
+
+  useEffect(() => subscribeToTasks(() => {
+    setBoard(loadBoard());
+    setSaveFailed(false);
+  }), []);
+
+  function addSuggestion() {
+    const latest = loadBoard();
+    if (fortuneTaskStatus(latest, slip.goodFor) !== "ready") {
+      setBoard(latest);
+      setSaveFailed(false);
+      return;
+    }
+    if (saveBoard(addTask(latest, slip.goodFor, Date.now()))) playSfx("note");
+    else setSaveFailed(true);
+  }
 
   useLayoutEffect(() => {
     if (phase === "shaking") {
@@ -146,12 +167,19 @@ function DailySlip({ pet }: { pet: Pet }) {
         <img src={avatar} alt={species[pet]} />
         <span>“{slip.petBlessing}”</span>
         <div className={s.actions}>
+          <button type="button" className={s.task} aria-label="将今日宜加入今日三件小事"
+            disabled={taskStatus !== "ready"} data-added={taskStatus === "exists"}
+            title={taskStatus === "full" ? "今日三件小事已满 3 项" : undefined} onClick={addSuggestion}>
+            {taskStatus !== "full" && <Icon name={taskStatus === "exists" ? "check" : "plus"} size={15} />}
+            {taskStatus === "exists" ? "已在小事" : taskStatus === "full" ? "小事已满" : "加入小事"}
+          </button>
           <CopyFortune key={pet} pet={pet} slip={slip} />
           <button type="button" aria-label="收起今日小签" aria-expanded={true} onClick={() => setPhase("closed")}>
             收起
           </button>
         </div>
       </footer>
+      {saveFailed && <small className={s.error}>暂时无法保存，未加入今日小事。</small>}
     </section>
   );
 }
