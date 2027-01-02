@@ -109,3 +109,16 @@ export function taskCheer(pet: Pet | undefined, doneCount: number, totalCount: n
   const lines = cheers[pet ?? "custom"];
   return lines[doneCount > 0 && doneCount === totalCount ? 2 : doneCount > 1 ? 1 : 0];
 }
+
+export function formatDeskTasksText(board: DeskTaskBoard, pet?: Pet): string {
+  if (!board.items.length) {
+    return `今日三件小事（0/${MAX_DAILY_TASKS}）\n还没有添加小事。`;
+  }
+  const done = board.items.filter((item) => item.done).length;
+  const lines = [
+    `今日三件小事（${done}/${board.items.length}）`,
+    ...board.items.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`),
+  ];
+  if (done === board.items.length) lines.push(taskCheer(pet, done, board.items.length));
+  return lines.join("\n");
+}

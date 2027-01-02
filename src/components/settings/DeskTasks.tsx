@@ -3,7 +3,7 @@ import { playSfx } from "../../stores/useAudioStore";
 import type { Pet } from "../../systems/animation/animations";
 import {
   MAX_DAILY_TASKS, MAX_TASK_LEN, TASKS_STORAGE_KEY, addTask, availableTaskStarters, emptyTaskBoard,
-  readTaskBoard, removeTask, restoreTask, sanitizeTaskText, taskCheer, toggleTask,
+  formatDeskTasksText, readTaskBoard, removeTask, restoreTask, sanitizeTaskText, taskCheer, toggleTask,
   type DeskTask, type DeskTaskBoard,
 } from "../../systems/companion/tasks";
 import { requestTaskCheer } from "../../tauri/companion";
@@ -48,9 +48,31 @@ function DailyList({ pet }: Props) {
   const [cheering, setCheering] = useState(false);
   const [temporary, setTemporary] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
+  const [copied, setCopied] = useState(false);
   const done = board.items.filter((task) => task.done).length;
   const full = board.items.length === MAX_DAILY_TASKS;
   const starters = availableTaskStarters(board, pet);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  useEffect(() => {
+    if (!board.items.length) setCopied(false);
+  }, [board.items.length]);
+
+  async function copyBoard() {
+    if (!board.items.length) return;
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatDeskTasksText(board, pet));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   useEffect(() => {
     if (!undo) return;
@@ -122,7 +144,21 @@ function DailyList({ pet }: Props) {
           <path fill="#eea34b" d="M3 1h2V0h2v1h2v3H3z" />
         </svg>
         <strong>今日三件小事</strong>
-        <span className={s.count}>{done} / {MAX_DAILY_TASKS}</span>
+        <div className={s.meta}>
+          {board.items.length > 0 && (
+            <button
+              type="button"
+              className={s.copyTasks}
+              aria-label="复制今日三件小事"
+              data-copied={copied}
+              onClick={copyBoard}
+            >
+              <Icon name={copied ? "check" : "copy"} size={13} />
+              <span>{copied ? "已复制" : "复制清单"}</span>
+            </button>
+          )}
+          <span className={s.count}>{done} / {MAX_DAILY_TASKS}</span>
+        </div>
       </header>
       <div className={s.progress} role="progressbar" aria-label="今日小事进度"
         aria-valuemin={0} aria-valuemax={MAX_DAILY_TASKS} aria-valuenow={done}>

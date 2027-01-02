@@ -18,10 +18,42 @@
 .desk strong {
   font-weight: 560;
 }
-.count {
+.meta {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.count {
   font: 600 14px var(--font-round);
   font-variant-numeric: tabular-nums;
+}
+.desk .copyTasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  height: 25px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  background: var(--pale);
+  color: var(--deep);
+  font-size: 11.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.desk .copyTasks:hover {
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.desk .copyTasks[data-copied="true"] {
+  color: #157756;
+  background: #e4f7ef;
+  border-color: transparent;
+}
+:root[data-night="true"] .desk .copyTasks[data-copied="true"] {
+  color: #7ee3bf;
+  background: #1a3b37;
 }
 .progress {
   display: flex;

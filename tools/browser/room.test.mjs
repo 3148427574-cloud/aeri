@@ -5685,3 +5685,48 @@ test("family passport copies a four-line text summary offline and fits 390px nig
     await p.screenshot({ animations: "disabled", path: "tmp/p33a-passport-night-390.png" });
   }
 });
+
+test("desk tasks copies a Markdown checklist offline and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#paw");
+  const desk = p.locator("section[aria-label='今日三件小事']");
+  await desk.waitFor();
+  const copyBtn = desk.getByRole("button", { name: "复制今日三件小事" });
+  assert.equal(await copyBtn.count(), 0);
+
+  await p.evaluate(() => {
+    window.__copiedTasks = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedTasks.push(text); } },
+    });
+  });
+
+  await addDeskTask(p, "完成架构复审");
+  await addDeskTask(p, "散步拉伸十分钟");
+  await desk.getByRole("checkbox").first().check();
+  await copyBtn.waitFor();
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  assert.equal(
+    await p.evaluate(() => window.__copiedTasks[0]),
+    "今日三件小事（1/2）\n- [x] 完成架构复审\n- [ ] 散步拉伸十分钟",
+  );
+  await desk.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P33B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33b-tasks-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await desk.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P33B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33b-tasks-night-390.png" });
+  }
+});

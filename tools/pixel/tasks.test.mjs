@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pets } from "../../src/systems/animation/animations.ts";
 import {
-  addTask, availableTaskStarters, emptyTaskBoard, readTaskBoard, removeTask, restoreTask,
+  addTask, availableTaskStarters, emptyTaskBoard, formatDeskTasksText, readTaskBoard, removeTask, restoreTask,
   sanitizeTaskText, taskCheer, toggleTask,
 } from "../../src/systems/companion/tasks.ts";
 
@@ -116,4 +116,22 @@ test("each companion and the custom avatar have distinct progress and completion
   const lines = [...pets, undefined].flatMap((pet) => [1, 2, 3].map((n) => taskCheer(pet, n, 3)));
   assert.ok(lines.every((line) => line.trim()));
   assert.equal(new Set(lines).size, lines.length);
+});
+
+test("formatDeskTasksText builds a clean Markdown checklist with completion cheer", () => {
+  assert.equal(formatDeskTasksText(empty, "puppy"), "今日三件小事（0/3）\n还没有添加小事。");
+  const partial = toggleTask(addTask(addTask(empty, "写完周报", now), "喝杯温水", now), addTask(empty, "写完周报", now).items[0].id).board;
+  assert.deepEqual(formatDeskTasksText(partial, "cat").split("\n"), [
+    "今日三件小事（1/2）",
+    "- [x] 写完周报",
+    "- [ ] 喝杯温水",
+  ]);
+  const allDone = full.items.reduce((b, item) => toggleTask(b, item.id).board, full);
+  assert.deepEqual(formatDeskTasksText(allDone, "puppy").split("\n"), [
+    "今日三件小事（3/3）",
+    "- [x] 写信",
+    "- [x] 看书",
+    "- [x] 散步",
+    taskCheer("puppy", 3, 3),
+  ]);
 });
