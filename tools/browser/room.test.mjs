@@ -5730,3 +5730,42 @@ test("desk tasks copies a Markdown checklist offline and fits 390px night mode",
     await p.screenshot({ animations: "disabled", path: "tmp/p33b-tasks-night-390.png" });
   }
 });
+
+test("star ledger copies a three-line offline balance summary and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#shirt");
+  await p.evaluate(() => {
+    window.__copiedLedger = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedLedger.push(text); } },
+    });
+  });
+
+  await p.getByRole("button", { name: "暖星账本明细" }).click();
+  const ledger = p.getByRole("region", { name: "暖星账本" });
+  await ledger.waitFor();
+  const copyBtn = ledger.getByRole("button", { name: "复制暖星账本" });
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const text = await p.evaluate(() => window.__copiedLedger[0]);
+  assert.equal(text.split("\n").length, 3);
+  assert.match(text, /^Aeri 暖星账本（五宠共享）\n可用 \d+ 暖星 · 累计获得 \d+ · 已兑换 \d+（家具 \d+\/\d+ · 配饰 \d+\/\d+）\n收支明细：入住 \+20/);
+  await ledger.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P33C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33c-ledger-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await ledger.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P33C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33c-ledger-night-390.png" });
+  }
+});

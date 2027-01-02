@@ -139,6 +139,14 @@ export function starLedger(data: Decor, journals: FamilyJournals) {
   };
 }
 
+export function formatStarLedgerText(ledger: ReturnType<typeof starLedger>): string {
+  return [
+    "Aeri 暖星账本（五宠共享）",
+    `可用 ${ledger.available} 暖星 · 累计获得 ${ledger.totalEarned} · 已兑换 ${ledger.totalSpent}（家具 ${ledger.furnitureOwned}/${ledger.furnitureTotal} · 配饰 ${ledger.accessoryOwned}/${ledger.accessoryTotal}）`,
+    `收支明细：入住 +${ledger.welcome} · 成长 +${ledger.growth} · 心愿 +${ledger.wishes} · 专注重逢 +${ledger.presence} · 喝水 +${ledger.water}`,
+  ].join("\n");
+}
+
 export function buyAccessory(data: Decor, id: Accessory, total: number): Decor {
   const owned = data.accessories ?? [];
   if (!accessoryIds.includes(id) || owned.includes(id) || balance(data, total) < accessories[id].price)

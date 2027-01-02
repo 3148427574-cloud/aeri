@@ -93,6 +93,13 @@
   background: linear-gradient(115deg, #30314b, #393348);
   color: #eee7df;
 }
+.ledgerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .ledger h2 {
   display: flex;
   align-items: center;
@@ -101,9 +108,34 @@
   color: var(--gold);
 }
 .ledger small {
-  margin-left: auto;
   font-size: 12px;
   font-weight: 500;
+}
+.ledger .copyLedger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  height: 25px;
+  border-radius: 99px;
+  border: 1px solid var(--track);
+  background: var(--chip);
+  color: var(--gold);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ledger .copyLedger:hover {
+  border-color: var(--fill);
+}
+.ledger .copyLedger[data-copied="true"] {
+  color: #157756;
+  background: #e4f7ef;
+  border-color: transparent;
+}
+:root[data-night="true"] .ledger .copyLedger[data-copied="true"] {
+  color: #7ee3bf;
+  background: #1a3b37;
 }
 .collections {
   display: grid;

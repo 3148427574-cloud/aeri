@@ -18,6 +18,7 @@ import {
   festivals,
   festivalSpot,
   fitsPet,
+  formatStarLedgerText,
   holidayDates,
   holidays,
   items,
@@ -281,6 +282,24 @@ function Collection({ label, owned, total }: { label: string; owned: number; tot
 }
 
 function Ledger({ ledger }: { ledger: ReturnType<typeof starLedger> }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyLedger() {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatStarLedgerText(ledger));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   const rows = [
     ["初次入住", "+" + ledger.welcome],
     ["成长互动", "+" + ledger.growth],
@@ -291,7 +310,19 @@ function Ledger({ ledger }: { ledger: ReturnType<typeof starLedger> }) {
   ];
   return (
     <section className={s.ledger} aria-label="暖星账本">
-      <h2><Icon name="memory" size={16} />暖星账本<small>五宠共享</small></h2>
+      <div className={s.ledgerHead}>
+        <h2><Icon name="memory" size={16} />暖星账本<small>五宠共享</small></h2>
+        <button
+          type="button"
+          className={s.copyLedger}
+          aria-label="复制暖星账本"
+          data-copied={copied}
+          onClick={copyLedger}
+        >
+          <Icon name={copied ? "check" : "copy"} size={13} />
+          <span>{copied ? "已复制" : "复制账本"}</span>
+        </button>
+      </div>
       <div className={s.collections}>
         <Collection label="家具收藏" owned={ledger.furnitureOwned} total={ledger.furnitureTotal} />
         <Collection label="配饰收藏" owned={ledger.accessoryOwned} total={ledger.accessoryTotal} />

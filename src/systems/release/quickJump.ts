@@ -43,7 +43,7 @@ function entry(page: PageKey, title: string, keywords: string, primary = false) 
 export const quickJumpEntries = [
   ...pageKeys.map((page) => entry(page, pageTitles[page], pageKeywords[page], true)),
   entry("shirt", "一键温馨布置", "小屋 装饰 家具 布局 cozy room decor layout"),
-  entry("shirt", "暖星账本与商店", "小屋 余额 收支 兑换 商城 star ledger shop store"),
+  entry("shirt", "暖星账本与商店", "小屋 余额 收支 兑换 商城 复制 明细 star ledger shop store copy summary"),
   entry("shirt", "保存小屋合影", "拍照 照片 导出 截图 room snapshot photo png"),
   entry("paw", "成长手账与明信片", "日记 纪念物 相册 growth journal diary postcard 小签 运势 签文 复制 寄语 换一句 fortune slip copy quote"),
   entry("paw", "专注陪伴与近 7 天节奏", "番茄钟 计时 统计 近7天 专注节奏 周报 复制 focus timer pomodoro week report copy"),

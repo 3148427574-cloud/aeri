@@ -16,6 +16,7 @@ import {
   earned,
   familyEarnings,
   festival,
+  formatStarLedgerText,
   freshDecor,
   furnitureTrip,
   items,
@@ -105,6 +106,12 @@ test("star ledger handles empty, exactly spent and fully collected rooms with a 
   assert.equal(full.furnitureSpent, items.reduce((n, id) => n + catalog[id].price, 0));
   assert.equal(full.accessorySpent, accessoryIds.reduce((n, id) => n + accessories[id].price, 0));
   assert.equal(full.available, 0);
+  const text = formatStarLedgerText(empty);
+  assert.deepEqual(text.split("\n"), [
+    "Aeri 暖星账本（五宠共享）",
+    `可用 20 暖星 · 累计获得 20 · 已兑换 0（家具 0/${items.length} · 配饰 0/${accessoryIds.length}）`,
+    "收支明细：入住 +20 · 成长 +0 · 心愿 +0 · 专注重逢 +0 · 喝水 +0",
+  ]);
 });
 
 test("single purchase, enough stars, correct species and holiday only", () => {
