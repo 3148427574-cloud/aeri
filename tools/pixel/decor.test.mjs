@@ -18,6 +18,8 @@ import {
   festival,
   filterShopAccessories,
   filterShopPieces,
+  formatRoomSummary,
+  formatRoomSummaryText,
   formatStarLedgerText,
   freshDecor,
   furnitureTrip,
@@ -298,4 +300,49 @@ test("shop and wardrobe affordability filters exclude owned and overpriced items
     accessoryIds.filter((id) => id !== "red_scarf" && accessories[id].price <= 12),
   );
   assert.deepEqual(filterShopAccessories(accessoryIds, accessoryIds, 999, true), []);
+});
+
+test("room summary formatters describe placement, accessory, season and festival cleanly", () => {
+  assert.equal(
+    formatRoomSummary({
+      placedCount: 0,
+      ownedCount: 0,
+      season: "auto",
+      resolvedSeason: "winter",
+    }),
+    "已摆放 0/0 件 · 未佩戴配饰 · 窗外冬季（自动）",
+  );
+  assert.equal(
+    formatRoomSummary({
+      placedCount: 5,
+      ownedCount: 3,
+      wearing: "sakura_clip",
+      season: "spring",
+      resolvedSeason: "spring",
+      holiday: "moon",
+    }),
+    "已摆放 3/3 件 · 佩戴樱花小发夹 · 窗外春季 · 节日：中秋圆月",
+  );
+  assert.equal(
+    formatRoomSummaryText({
+      pet: "puppy",
+      placedCount: 2,
+      ownedCount: 4,
+      wearing: "red_scarf",
+      season: "auto",
+      resolvedSeason: "autumn",
+      holiday: "lantern",
+    }),
+    "小边牧的像素小屋（窗外秋季 · 自动）\n家具已摆放 2/4 件 · 配饰：暖红小围巾 · 节日：新春灯笼",
+  );
+  assert.equal(
+    formatRoomSummaryText({
+      pet: "cat",
+      placedCount: -2,
+      ownedCount: Number.NaN,
+      season: "summer",
+      resolvedSeason: "summer",
+    }),
+    "橘子猫的像素小屋（窗外夏季）\n家具已摆放 0/0 件 · 配饰：未佩戴",
+  );
 });

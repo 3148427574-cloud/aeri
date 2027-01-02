@@ -3,7 +3,7 @@ import { accessories, accessoryIds, type Accessory } from "./accessories.ts";
 import type { Trip } from "./room";
 import { needsRest } from "../emotion/engine.ts";
 import { pastBonus, type Diary } from "./presence.ts";
-import type { Growth } from "./growth";
+import { species, type Growth } from "./growth.ts";
 
 export const seasons = { auto: "自动", spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
 export type Season = keyof typeof seasons;
@@ -304,6 +304,65 @@ export function furnitureTrip(id: PieceId, point: Point, energy: number): Trip {
         : Math.max(31, Math.round(point.x / 3.2) + 15);
   return { stop: { left, face: right || action === "curious_look" ? 1 : -1, action }, nap };
 }
+export function formatRoomSummary({
+  placedCount,
+  ownedCount,
+  wearing,
+  season,
+  resolvedSeason,
+  holiday,
+}: {
+  placedCount: number;
+  ownedCount: number;
+  wearing?: Accessory;
+  season: Season;
+  resolvedSeason: Exclude<Season, "auto">;
+  holiday?: Festival;
+}): string {
+  const owned = Number.isFinite(ownedCount) ? Math.max(0, Math.floor(ownedCount)) : 0;
+  const placed = Number.isFinite(placedCount) ? Math.min(owned, Math.max(0, Math.floor(placedCount))) : 0;
+  const wearText = wearing && Object.prototype.hasOwnProperty.call(accessories, wearing)
+    ? `佩戴${accessories[wearing].name}`
+    : "未佩戴配饰";
+  const seasonText = season === "auto"
+    ? `窗外${seasons[resolvedSeason]}季（自动）`
+    : `窗外${seasons[resolvedSeason]}季`;
+  const parts = [`已摆放 ${placed}/${owned} 件`, wearText, seasonText];
+  if (holiday && Object.prototype.hasOwnProperty.call(festivals, holiday)) {
+    parts.push(`节日：${festivals[holiday]}`);
+  }
+  return parts.join(" · ");
+}
+
+export function formatRoomSummaryText({
+  pet,
+  placedCount,
+  ownedCount,
+  wearing,
+  season,
+  resolvedSeason,
+  holiday,
+}: {
+  pet: Pet;
+  placedCount: number;
+  ownedCount: number;
+  wearing?: Accessory;
+  season: Season;
+  resolvedSeason: Exclude<Season, "auto">;
+  holiday?: Festival;
+}): string {
+  const owned = Number.isFinite(ownedCount) ? Math.max(0, Math.floor(ownedCount)) : 0;
+  const placed = Number.isFinite(placedCount) ? Math.min(owned, Math.max(0, Math.floor(placedCount))) : 0;
+  const wearText = wearing && Object.prototype.hasOwnProperty.call(accessories, wearing)
+    ? accessories[wearing].name
+    : "未佩戴";
+  const seasonHead = `窗外${seasons[resolvedSeason]}季${season === "auto" ? " · 自动" : ""}`;
+  const holidayPart = holiday && Object.prototype.hasOwnProperty.call(festivals, holiday)
+    ? ` · 节日：${festivals[holiday]}`
+    : "";
+  return `${species[pet]}的像素小屋（${seasonHead}）\n家具已摆放 ${placed}/${owned} 件 · 配饰：${wearText}${holidayPart}`;
+}
+
 export function validDecor(value: Decor) {
   if (
     !value ||

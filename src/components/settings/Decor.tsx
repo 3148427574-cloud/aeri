@@ -20,6 +20,8 @@ import {
   filterShopAccessories,
   filterShopPieces,
   fitsPet,
+  formatRoomSummary,
+  formatRoomSummaryText,
   formatStarLedgerText,
   holidayDates,
   holidays,
@@ -342,6 +344,42 @@ function Ledger({ ledger }: { ledger: ReturnType<typeof starLedger> }) {
   );
 }
 
+function CopyRoomSummary({ text }: { text: string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={s.copyRoom}
+      aria-label="复制当前小屋概况"
+      data-copied={copied}
+      disabled={status === "writing"}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制屋况"}
+    </button>
+  );
+}
+
 export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
   useLocalDay();
   const { data } = useDecorStore();
@@ -363,6 +401,19 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
   const shopIds: PieceId[] = [pet, ...basics, ...(holiday ? [holiday] : [])];
   const affordableShopCount = filterShopPieces(shopIds, data.owned, stars, true).length;
   const visibleShopIds = filterShopPieces(shopIds, data.owned, stars, shopAffordable);
+  const resolvedSeason = resolveSeason(data.season, today);
+  const activeHoliday = e.preview ?? (data.festive ? holiday : undefined);
+  const roomInput = {
+    pet,
+    placedCount: Object.keys(e.layout).length,
+    ownedCount: e.inventory.length,
+    wearing: data.wearing?.[pet],
+    season: data.season,
+    resolvedSeason,
+    holiday: activeHoliday,
+  };
+  const roomSummary = formatRoomSummary(roomInput);
+  const roomSummaryText = formatRoomSummaryText(roomInput);
   function redeem(id: PieceId) {
     let placed = false;
     const ok = editDecor((d) => {
@@ -449,6 +500,10 @@ export function Workshop({ pet, editor: e }: { pet: Pet; editor: Editor }) {
                 >
                   {undo ? "撤销收起" : "恢复默认布局"}
                 </button>
+              </div>
+              <div className={s.roomSummary}>
+                <span>当前：{roomSummary}</span>
+                <CopyRoomSummary key={roomSummaryText} text={roomSummaryText} />
               </div>
               <div className={s.grid}>
                 {e.inventory.map((id) => (
