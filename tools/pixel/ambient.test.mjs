@@ -270,7 +270,7 @@ for (const version of backupVersions) {
     restoreBackup(db, backup);
     assert.deepEqual(db.audio(), { ...ambientDefaults, ...expected, volume: .4 });
     const upgraded = parseBackup(exportBackup(db));
-    assert.equal(upgraded.appVersion, "2.15.0");
+    assert.equal(upgraded.appVersion, "2.16.0");
     assert.deepEqual(upgraded.data[key].state, db.audio());
     assert.deepEqual(parseBackup(exportBackup(db, "", target)).data, backup.data);
     delete backup.data[key];
