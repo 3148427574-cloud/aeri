@@ -4,7 +4,9 @@ import { pets } from "../../src/systems/animation/animations.ts";
 import { emptyDiary, recordEntry } from "../../src/systems/companion/presence.ts";
 import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { evaluateDistance, evaluateVibrationWithCup } from "../../src/systems/water/engine.ts";
-import { applyWaterPreset, detectWaterPreset, snapshotWaterPreset } from "../../src/systems/water/presets.ts";
+import {
+  applyWaterPreset, detectWaterPreset, formatWaterProfileText, formatWaterSummary, snapshotWaterPreset,
+} from "../../src/systems/water/presets.ts";
 import {
   allowHealth, checkIn, formatHydrationWeekReport, hydrationProgress, hydrationSummary, hydrationTip, reminders,
   rollJournal, undoDrink, validJournal, waterDefaults, waterKey, waterPreferences, week,
@@ -32,6 +34,51 @@ test("water presets require an exact rhythm except for paused intervals and goal
   }
   assert.equal(detectWaterPreset(quiet, 4), "quiet");
   assert.equal(detectWaterPreset({ ...quiet, intervalSeconds: 7200, stretchIntervalSeconds: 1800 }, 10), "quiet");
+});
+
+test("water summaries and two-line profiles describe each preset and only include rhythm preferences", () => {
+  assert.equal(formatWaterSummary(care, 8),
+    "轻松护眼 · 喝水每 30 分钟 · 舒展每 45 分钟 · 目标 8 杯 · 手动打卡");
+  assert.equal(formatWaterProfileText(care, 8),
+    "Aeri 健康节律（轻松护眼）\n饮水提醒 每 30 分钟 · 久坐舒展 每 45 分钟 · 每日目标 8 杯 · 记录方式 手动打卡");
+  assert.equal(formatWaterSummary(work, 6, true),
+    "专注办公 · 喝水每 60 分钟 · 舒展每 60 分钟 · 目标 6 杯 · STC-B 感应开");
+  assert.equal(formatWaterProfileText({ ...work, port: "/dev/private", name: "secret" }, 6, true),
+    "Aeri 健康节律（专注办公）\n饮水提醒 每 60 分钟 · 久坐舒展 每 60 分钟 · 每日目标 6 杯 · 记录方式 STC-B 感应开");
+  assert.equal(formatWaterSummary(quiet, 10, true),
+    "静默免扰 · 喝水提醒关 · 舒展提醒关 · 目标 10 杯 · 手动打卡");
+  assert.equal(formatWaterProfileText(quiet, 10, true),
+    "Aeri 健康节律（静默免扰）\n饮水提醒 关 · 久坐舒展 关 · 每日目标 10 杯 · 记录方式 手动打卡");
+});
+
+test("custom water rhythms only use the ready sensor while drink reminders are on", () => {
+  assert.equal(formatWaterSummary(custom, 4, true),
+    "自定义 · 喝水提醒关 · 舒展每 90 分钟 · 目标 4 杯 · 手动打卡");
+  assert.equal(formatWaterProfileText(custom, 4, true),
+    "Aeri 健康节律（自定义）\n饮水提醒 关 · 久坐舒展 每 90 分钟 · 每日目标 4 杯 · 记录方式 手动打卡");
+  const drinkOnly = { ...quiet, enabled: true };
+  for (const ready of [false, true]) {
+    const sensor = ready ? "STC-B 感应开" : "手动打卡";
+    assert.equal(formatWaterSummary(drinkOnly, 8, ready),
+      `自定义 · 喝水每 15 分钟 · 舒展提醒关 · 目标 8 杯 · ${sensor}`);
+    assert.equal(formatWaterProfileText(drinkOnly, 8, ready),
+      `Aeri 健康节律（自定义）\n饮水提醒 每 15 分钟 · 久坐舒展 关 · 每日目标 8 杯 · 记录方式 ${sensor}`);
+  }
+});
+
+test("water formatters round minutes, truncate goals and fall back to one for invalid values", () => {
+  for (const value of [0, -90, NaN, Infinity, -Infinity, 0.5]) {
+    const water = { ...care, intervalSeconds: value, stretchIntervalSeconds: value };
+    assert.equal(formatWaterSummary(water, value),
+      "自定义 · 喝水每 1 分钟 · 舒展每 1 分钟 · 目标 1 杯 · 手动打卡");
+    assert.equal(formatWaterProfileText(water, value),
+      "Aeri 健康节律（自定义）\n饮水提醒 每 1 分钟 · 久坐舒展 每 1 分钟 · 每日目标 1 杯 · 记录方式 手动打卡");
+  }
+  const rounded = { ...care, intervalSeconds: 89, stretchIntervalSeconds: 90 };
+  assert.equal(formatWaterSummary(rounded, 6.9),
+    "自定义 · 喝水每 1 分钟 · 舒展每 2 分钟 · 目标 6 杯 · 手动打卡");
+  assert.equal(formatWaterProfileText(rounded, 6.9),
+    "Aeri 健康节律（自定义）\n饮水提醒 每 1 分钟 · 久坐舒展 每 2 分钟 · 每日目标 6 杯 · 记录方式 手动打卡");
 });
 
 test("applying water presets preserves calibration, quiet keeps both intervals and goal, repeats do nothing", () => {

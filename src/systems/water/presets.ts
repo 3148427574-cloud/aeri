@@ -41,6 +41,33 @@ export function detectWaterPreset(water: Rhythm, dailyGoal: number): WaterPreset
   )?.id ?? null;
 }
 
+function intervalText(seconds: number) {
+  const minutes = Number.isFinite(seconds) ? Math.max(1, Math.round(seconds / 60)) : 1;
+  return `每 ${minutes} 分钟`;
+}
+
+function waterLabels(water: Rhythm, dailyGoal: number, sensorReady?: boolean) {
+  const id = detectWaterPreset(water, dailyGoal);
+  return {
+    preset: waterPresets.find(preset => preset.id === id)?.title ?? "自定义",
+    drink: water.enabled ? intervalText(water.intervalSeconds) : null,
+    stretch: water.stretchEnabled ? intervalText(water.stretchIntervalSeconds) : null,
+    goal: Number.isFinite(dailyGoal) ? Math.max(1, Math.trunc(dailyGoal)) : 1,
+    sensor: sensorReady && water.enabled ? "STC-B 感应开" : "手动打卡",
+  };
+}
+
+export function formatWaterSummary(water: Rhythm, dailyGoal: number, sensorReady?: boolean): string {
+  const { preset, drink, stretch, goal, sensor } = waterLabels(water, dailyGoal, sensorReady);
+  return `${preset} · 喝水${drink ?? "提醒关"} · 舒展${stretch ?? "提醒关"} · 目标 ${goal} 杯 · ${sensor}`;
+}
+
+export function formatWaterProfileText(water: Rhythm, dailyGoal: number, sensorReady?: boolean): string {
+  const { preset, drink, stretch, goal, sensor } = waterLabels(water, dailyGoal, sensorReady);
+  return `Aeri 健康节律（${preset}）\n` +
+    `饮水提醒 ${drink ?? "关"} · 久坐舒展 ${stretch ?? "关"} · 每日目标 ${goal} 杯 · 记录方式 ${sensor}`;
+}
+
 export function snapshotWaterPreset(water: Rhythm, dailyGoal: number): WaterPresetSnapshot {
   const { enabled, intervalSeconds, stretchEnabled, stretchIntervalSeconds } = water;
   return { enabled, intervalSeconds, stretchEnabled, stretchIntervalSeconds, dailyGoal };

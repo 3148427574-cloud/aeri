@@ -10,8 +10,8 @@ import {
   stretchIntervals, todayKey, week, type Journal,
 } from "../../systems/water/journal";
 import {
-  applyWaterPreset, detectWaterPreset, snapshotWaterPreset, waterPresets,
-  type WaterPresetId, type WaterPresetSnapshot,
+  applyWaterPreset, detectWaterPreset, formatWaterProfileText, formatWaterSummary,
+  snapshotWaterPreset, waterPresets, type WaterPresetId, type WaterPresetSnapshot,
 } from "../../systems/water/presets";
 import type { DrinkWaterConfig } from "../../systems/water/types";
 import { requestHealth } from "../../tauri/companion";
@@ -231,7 +231,36 @@ function useWaterPresets(water: DrinkWaterConfig, dailyGoal: number) {
     void requestHealth(value);
   }
 
-  return { active, select, restore: undo ? restore : undefined, changeGoal };
+  return { active, goal, select, restore: undo ? restore : undefined, changeGoal };
+}
+
+function CopyWaterProfile({ text }: { text: string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button type="button" className={s.copyAudio} aria-label="复制当前健康节律"
+      data-copied={copied} disabled={status === "writing"} onClick={copy}>
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制节律"}
+    </button>
+  );
 }
 
 function Interval({ label, value, options, change }: {
@@ -258,6 +287,8 @@ export default function Water() {
   const preset = useWaterPresets(water, dailyGoal);
   const { connected, sensorData } = useHardwareStore();
   const hasDistance = connected && sensorData.distance !== null && !!filteredDistance;
+  const waterSummary = formatWaterSummary(water, preset.goal, hasDistance);
+  const waterProfileText = formatWaterProfileText(water, preset.goal, hasDistance);
   const left = Math.max(0, water.intervalSeconds - Math.floor(secondsSinceLastDrink));
   const timer = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
   const change = (patch: Partial<typeof water>) => update({ water: { ...water, ...patch } });
@@ -326,6 +357,10 @@ export default function Water() {
               <small id={`water-preset-${id}`}>{description}</small>
             </button>
           ))}
+        </div>
+        <div className={s.audioSummary}>
+          <span className={s.desktopSummary}>当前：{waterSummary}</span>
+          <CopyWaterProfile key={waterProfileText} text={waterProfileText} />
         </div>
       </Group>
       <div className={w.settings}>

@@ -2270,6 +2270,40 @@ async function checkPresetLayout(group, night) {
   assert.ok(metrics.text >= 4.5 && metrics.badge >= 3, JSON.stringify(metrics));
 }
 
+async function checkSummaryLayout(t, copy, night, copied, fromTop = false) {
+  const metrics = await copy.evaluate(async (button, fromTop) => {
+    await document.fonts.ready;
+    const section = button.closest("section");
+    const main = section.closest("main");
+    if (fromTop) main.scrollTop = 0;
+    else main.scrollTop += section.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
+    const overflow = [document.documentElement, main, section, ...section.querySelectorAll("*")]
+      .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
+      .map(node => node.outerHTML.slice(0, 90));
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    function luminance(color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
+        .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+      return .2126 * r + .7152 * g + .0722 * b;
+    }
+    function contrast(node) {
+      let surface = node;
+      while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+      const bg = luminance(getComputedStyle(surface).backgroundColor);
+      const fg = luminance(getComputedStyle(node).color);
+      return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+    }
+    return { overflow, text: contrast(button.previousElementSibling), button: contrast(button),
+      transition: getComputedStyle(button).transitionProperty };
+  }, fromTop);
+  assert.deepEqual(metrics.overflow, []);
+  assert.equal(metrics.transition, "none");
+  assert.ok(metrics.text >= 4.5 && metrics.button >= 4.5, JSON.stringify(metrics));
+  t.diagnostic(`${night ? "night" : "day"} copied=${copied} ${JSON.stringify(metrics)}`);
+}
+
 test("water presets sync five controls, keep calibration and history, and restore custom settings", async (t) => {
   const { p } = await studio(t);
   const custom = { enabled: false, intervalSeconds: 900, stretchEnabled: true, stretchIntervalSeconds: 5400,
@@ -2382,6 +2416,7 @@ test("water preset undo survives desktop acknowledgement, check-ins and calibrat
   await main.waitForFunction(() => !!window.finishGoal);
   await undo.waitFor();
   assert.equal(await p.getByLabel("每日目标").inputValue(), "8");
+  assert.ok(await p.getByText("当前：专注办公 · 喝水每 60 分钟 · 舒展每 60 分钟 · 目标 6 杯 · 手动打卡").isVisible());
   await main.evaluate(() => window.finishGoal());
   await p.getByText("今日饮水 0 / 6 杯").waitFor();
   assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_water_v1).history), {});
@@ -2421,7 +2456,74 @@ test("water preset undo survives desktop acknowledgement, check-ins and calibrat
   assert.equal(await button("静默免扰").getAttribute("aria-pressed"), "true");
 });
 
-test("water presets fit desktop day and 390px night with readable text and selection", async (t) => {
+test("water summary follows presets, undo, edits and sensor changes and copies a two-line profile", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install();
+  await p.goto(origin + "/#water");
+  await p.reload();
+  const group = p.getByRole("group", { name: "健康节律情景" });
+  await group.waitFor();
+  await p.clock.pauseAt(await p.evaluate(() => Date.now() + 10000));
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.__waterProfile = text; } },
+    });
+  });
+  const select = name => group.getByRole("button", { name }).click();
+  const summary = () => group.evaluate(el => el.nextElementSibling.querySelector("span").textContent);
+  const copy = p.getByRole("button", { name: "复制当前健康节律" });
+  const work = "当前：专注办公 · 喝水每 60 分钟 · 舒展每 60 分钟 · 目标 6 杯 · 手动打卡";
+  assert.equal(await group.evaluate(el => el.closest("section").querySelectorAll('[role="status"]').length), 0);
+  await select("轻松护眼");
+  assert.equal(await summary(), "当前：轻松护眼 · 喝水每 30 分钟 · 舒展每 45 分钟 · 目标 8 杯 · 手动打卡");
+  assert.equal(await copy.textContent(), "复制节律");
+  await copy.click();
+  assert.equal(await p.evaluate(() => window.__waterProfile), "Aeri 健康节律（轻松护眼）\n" +
+    "饮水提醒 每 30 分钟 · 久坐舒展 每 45 分钟 · 每日目标 8 杯 · 记录方式 手动打卡");
+  assert.equal(await copy.textContent(), "已复制");
+  await p.clock.fastForward(1999);
+  assert.equal(await copy.getAttribute("data-copied"), "true");
+  await p.clock.fastForward(1);
+  assert.equal(await copy.textContent(), "复制节律");
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+
+  await copy.click();
+  await select("专注办公");
+  assert.equal(await copy.textContent(), "复制节律");
+  assert.equal(await summary(), work);
+  await select("静默免扰");
+  assert.equal(await summary(), "当前：静默免扰 · 喝水提醒关 · 舒展提醒关 · 目标 6 杯 · 手动打卡");
+  await p.getByRole("button", { name: "撤销情景" }).click();
+  assert.equal(await summary(), work);
+  await copy.click();
+  await p.getByLabel("每日目标").selectOption("10");
+  assert.equal(await copy.textContent(), "复制节律");
+  assert.equal(await summary(), "当前：自定义 · 喝水每 60 分钟 · 舒展每 60 分钟 · 目标 10 杯 · 手动打卡");
+  await p.getByLabel("饮水提醒间隔").selectOption("900");
+  await p.getByRole("switch", { name: "提醒我伸懒腰" }).click();
+  assert.equal(await summary(), "当前：自定义 · 喝水每 15 分钟 · 舒展提醒关 · 目标 10 杯 · 手动打卡");
+  await p.evaluate(async () => {
+    const { useHardwareStore } = await import("/src/stores/useHardwareStore.ts");
+    const { useWaterStore } = await import("/src/stores/useWaterStore.ts");
+    useHardwareStore.setState(({ sensorData }) => ({ connected: true, sensorData: { ...sensorData, distance: 18 } }));
+    useWaterStore.setState({ filteredDistance: 18 });
+  });
+  assert.equal(await summary(), "当前：自定义 · 喝水每 15 分钟 · 舒展提醒关 · 目标 10 杯 · STC-B 感应开");
+  await copy.click();
+  assert.equal(await p.evaluate(() => window.__waterProfile), "Aeri 健康节律（自定义）\n" +
+    "饮水提醒 每 15 分钟 · 久坐舒展 关 · 每日目标 10 杯 · 记录方式 STC-B 感应开");
+  await p.getByRole("switch", { name: "提醒我喝水" }).click();
+  assert.equal(await summary(), "当前：静默免扰 · 喝水提醒关 · 舒展提醒关 · 目标 10 杯 · 手动打卡");
+  await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("denied"); }; });
+  await copy.click();
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+  await p.clock.fastForward(1999);
+  assert.equal(await copy.textContent(), "无法复制");
+  await p.clock.fastForward(1);
+  assert.equal(await copy.textContent(), "复制节律");
+});
+
+async function waterWithHistory(t) {
   const { p } = await studio(t);
   const now = +new Date(2026, 11, 30, 14);
   await p.clock.setFixedTime(now);
@@ -2433,6 +2535,11 @@ test("water presets fit desktop day and 390px night with readable text and selec
   await p.evaluate(j => localStorage.aeri_water_v1 = JSON.stringify(j), journal);
   await p.goto(origin + "/#water");
   await p.reload();
+  return p;
+}
+
+test("water presets fit desktop day and 390px night with readable text and selection", async (t) => {
+  const p = await waterWithHistory(t);
   const group = p.getByRole("group", { name: "健康节律情景" });
   for (const night of [false, true]) {
     await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
@@ -2457,6 +2564,34 @@ test("water presets fit desktop day and 390px night with readable text and selec
     if (process.env.AERI_P25A_SHOTS === "1") await p.screenshot({
       animations: "disabled", path: night ? "tmp/p25a-water-presets-night-390.png" : "tmp/p25a-water-presets-day.png",
     });
+  }
+});
+
+test("water summary and copy button fit 1080px day and 390px night with readable contrast", async (t) => {
+  const p = await waterWithHistory(t);
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } });
+  });
+  const copy = p.getByRole("button", { name: "复制当前健康节律" });
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+    if (night) {
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+    }
+    await p.locator(`html[data-night=${night}]`).waitFor();
+    await p.getByRole("button", { name: night ? "专注办公" : "轻松护眼" }).click();
+    for (const copied of [false, true]) {
+      if (copied) await copy.click();
+      await p.mouse.move(0, 0);
+      assert.equal(await copy.getAttribute("data-copied"), String(copied));
+      await checkSummaryLayout(t, copy, night, copied, !night);
+      if (process.env.AERI_P47C_SHOTS === "1" && copied === night) await p.screenshot({
+        animations: "disabled", path: `tmp/p47c-water-summary-${night ? "night-390" : "day"}.png`,
+      });
+    }
   }
 });
 
@@ -3130,36 +3265,7 @@ test("desktop summary and copy button fit 1080px day and 390px night with readab
       if (copied) await copy.click();
       await p.mouse.move(0, 0);
       assert.equal(await copy.getAttribute("data-copied"), String(copied));
-      const metrics = await copy.evaluate(async button => {
-        await document.fonts.ready;
-        const section = button.closest("section");
-        const main = section.closest("main");
-        main.scrollTop += section.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
-        const overflow = [document.documentElement, main, section, ...section.querySelectorAll("*")]
-          .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
-          .map(node => node.outerHTML.slice(0, 90));
-        const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-        function luminance(color) {
-          ctx.fillStyle = color;
-          ctx.fillRect(0, 0, 1, 1);
-          const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
-            .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
-          return .2126 * r + .7152 * g + .0722 * b;
-        }
-        function contrast(node) {
-          let surface = node;
-          while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
-          const bg = luminance(getComputedStyle(surface).backgroundColor);
-          const fg = luminance(getComputedStyle(node).color);
-          return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
-        }
-        return { overflow, text: contrast(button.previousElementSibling), button: contrast(button),
-          transition: getComputedStyle(button).transitionProperty };
-      });
-      assert.deepEqual(metrics.overflow, []);
-      assert.equal(metrics.transition, "none");
-      assert.ok(metrics.text >= 4.5 && metrics.button >= 4.5, JSON.stringify(metrics));
-      t.diagnostic(`${night ? "night" : "day"} copied=${copied} ${JSON.stringify(metrics)}`);
+      await checkSummaryLayout(t, copy, night, copied);
       if (process.env.AERI_P47B_SHOTS === "1" && copied === night) await p.screenshot({
         animations: "disabled", path: `tmp/p47b-behavior-summary-${night ? "night-390" : "day"}.png`,
       });
