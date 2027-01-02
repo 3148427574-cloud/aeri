@@ -5998,3 +5998,39 @@ test("appearance shows live accent name and cycles companions via stage arrow ke
     await p.screenshot({ animations: "disabled", path: "tmp/p37b-appearance-night-390.png" });
   }
 });
+
+test("General copies version summary offline and lists QuickJump shortcut in help", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#gear");
+  await p.evaluate(() => {
+    window.__copiedVersion = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedVersion.push(text); } },
+    });
+  });
+
+  const copyBtn = p.getByRole("button", { name: "复制版本信息" });
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const text = await p.evaluate(() => window.__copiedVersion[0]);
+  assert.match(text, /^Aeri v\d+\.\d+\.\d+（浏览器预览 · 备份兼容 2\.0\.0–\d+\.\d+\.\d+）$/);
+  await p.getByText("⌘ / Ctrl + K 搜索页面、切宠与场景").waitFor();
+  await copyBtn.scrollIntoViewIfNeeded();
+  if (process.env.AERI_P37C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37c-general-version-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.getByText("⌘ / Ctrl + K 搜索页面、切宠与场景").scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P37C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p37c-general-version-night-390.png" });
+  }
+});

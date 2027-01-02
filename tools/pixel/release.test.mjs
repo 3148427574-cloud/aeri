@@ -17,7 +17,7 @@ import {
   restoreBackup,
   summary,
 } from "../../src/systems/release/backup.ts";
-import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
+import { allowedRelease, appVersion, formatVersionSummary, newer } from "../../src/systems/release/version.ts";
 import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/daylight.ts";
 import {
   isQuickJumpShortcut,
@@ -474,6 +474,13 @@ test("strict SemVer precedence and consistent application versions", () => {
   assert.equal(JSON.parse(readFileSync("src-tauri/tauri.conf.json")).identifier, "com.maka.aeri");
   assert.ok(readFileSync("src-tauri/src/tray.rs", "utf8").includes('.tooltip("Aeri 2.16")'));
   assert.ok(readFileSync("docs/RELEASE.md", "utf8").startsWith("# Aeri " + appVersion + " "));
+  const desktopSummary = formatVersionSummary("desktop", `2.0.0–${appVersion}`);
+  assert.equal(desktopSummary, `Aeri v${appVersion}（桌面端 · 备份兼容 2.0.0–${appVersion}）`);
+  assert.equal(
+    formatVersionSummary("browser", `2.0.0–${appVersion}`),
+    `Aeri v${appVersion}（浏览器预览 · 备份兼容 2.0.0–${appVersion}）`,
+  );
+  assert.doesNotMatch(desktopSummary, /\/Users\/|apiKey/i);
 });
 test("release URLs require the exact HTTPS repo and a validated tag", () => {
   const repo = "https://github.com/3148427574-cloud/aeri/releases";

@@ -17,7 +17,7 @@ import {
   type BackupTarget,
 } from "../../systems/release/backup";
 import { species } from "../../systems/companion/growth";
-import { allowedRelease, appVersion, newer, type Update } from "../../systems/release/version";
+import { allowedRelease, appVersion, formatVersionSummary, newer, type Update } from "../../systems/release/version";
 import { useSettingsStore, useConnectionStore, useKeyStatus } from "../../stores/useSettingsStore";
 import { autostart, desktop, setOnTop } from "../../tauri/windows";
 import { Group, Row, Toggle } from "./Controls";
@@ -94,6 +94,7 @@ export default function General() {
         <Row title="移动桌宠">按住并拖动</Row>
         <Row title="打开设置">右击桌宠或点击齿轮</Row>
         <Row title="页面快捷键">⌘ / Ctrl + 1–9 快速切换设置页</Row>
+        <Row title="快速跳转">⌘ / Ctrl + K 搜索页面、切宠与场景</Row>
         <Row title="打开独立对话窗">悬停后点击聊天图标</Row>
         <Row title="保存偏好">除模型连接外，修改后自动保存到本机</Row>
       </Group>
@@ -348,8 +349,26 @@ function Archive() {
 
 function Version() {
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [message, notify] = useState("");
   const [url, setUrl] = useState("");
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyVersion() {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      const span = `${backupVersions[0]}–${appVersion}`;
+      await navigator.clipboard.writeText(formatVersionSummary(desktop ? "desktop" : "browser", span));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
   async function check() {
     if (!desktop) return notify("浏览器预览暂不检查更新，请在桌面端操作。");
     setBusy(true);
@@ -386,10 +405,21 @@ function Version() {
             : "浏览器预览"
         }
       >
-        <button className={s.secondary} disabled={busy} onClick={check}>
-          <Icon name="reset" size={15} />
-          {busy ? "正在检查…" : "检查更新"}
-        </button>
+        <div className={s.inline}>
+          <button
+            type="button"
+            className={s.secondary}
+            aria-label="复制版本信息"
+            onClick={copyVersion}
+          >
+            <Icon name={copied ? "check" : "copy"} size={15} />
+            {copied ? "已复制" : "复制版本"}
+          </button>
+          <button className={s.secondary} disabled={busy} onClick={check}>
+            <Icon name="reset" size={15} />
+            {busy ? "正在检查…" : "检查更新"}
+          </button>
+        </div>
       </Row>
       {message && (
         <div className={s.notice} role="status">

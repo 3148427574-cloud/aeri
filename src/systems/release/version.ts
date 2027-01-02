@@ -27,6 +27,11 @@ export function allowedRelease(url: string) {
   return url === releases || (url.startsWith(prefix) && !!parse(url.slice(prefix.length)));
 }
 
+export function formatVersionSummary(runtime: "desktop" | "browser", backupSpan: string) {
+  const env = runtime === "desktop" ? "桌面端" : "浏览器预览";
+  return `Aeri v${appVersion}（${env} · 备份兼容 ${backupSpan}）`;
+}
+
 export type Update = {
   currentVersion: string;
   latestVersion: string | null;
