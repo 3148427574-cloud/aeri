@@ -5463,3 +5463,43 @@ test("memory category chips filter by scope and one-click copy copies memory tex
     await p.screenshot({ animations: "disabled", path: "tmp/p29b-memory-night-390.png" });
   }
 });
+
+test("quick jump marks the current page and toggles dark mode instantly via search", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#memory");
+  await p.getByRole("heading", { level: 1, name: "记忆管理" }).waitFor();
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+
+  await p.keyboard.press("Meta+k");
+  await input.waitFor();
+  const memoryOption = dialog.getByRole("option", { name: /记忆管理/ });
+  await memoryOption.getByText("当前页", { exact: true }).waitFor();
+  assert.equal(await dialog.getByText("当前页", { exact: true }).count(), 1);
+  if (process.env.AERI_P29C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p29c-quickjump-day.png" });
+  }
+
+  await input.fill("深色");
+  const toggleDark = dialog.getByRole("option", { name: /切换到深色模式/ });
+  await toggleDark.waitFor();
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await p.locator("html[data-night=true]").waitFor();
+  assert.equal(new URL(p.url()).hash, "#memory");
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.keyboard.press("Control+k");
+  await input.waitFor();
+  await input.fill("浅色");
+  const toggleLight = dialog.getByRole("option", { name: /切换到浅色模式/ });
+  await toggleLight.waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P29C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p29c-quickjump-night-390.png" });
+  }
+  await toggleLight.click();
+  await dialog.waitFor({ state: "hidden" });
+  await p.locator("html[data-night=false]").waitFor();
+});

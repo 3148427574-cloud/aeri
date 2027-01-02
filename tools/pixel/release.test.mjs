@@ -19,7 +19,13 @@ import {
 } from "../../src/systems/release/backup.ts";
 import { allowedRelease, appVersion, newer } from "../../src/systems/release/version.ts";
 import { isNightHour, nextDaylightFlipMs } from "../../src/systems/release/daylight.ts";
-import { isQuickJumpShortcut, quickJumpEntries, searchQuickJump } from "../../src/systems/release/quickJump.ts";
+import {
+  isQuickJumpShortcut,
+  quickJumpActions,
+  quickJumpEntries,
+  searchQuickJump,
+  searchQuickJumpItems,
+} from "../../src/systems/release/quickJump.ts";
 import { pageKeys, shortcutPage } from "../../src/systems/release/shortcuts.ts";
 
 const shortcut = { key: "5", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
@@ -83,6 +89,25 @@ test("quick jump ranks title prefixes before substrings and keywords, keeping ti
   assert.deepEqual(titles("设置"), ["语音设置", "通用设置", "一键声音情景", "数据备份与自动昼夜"]);
   assert.deepEqual(titles("喝水"), ["喝水提醒", "7 天喝水洞察与伸懒腰"]);
   assert.deepEqual(titles("声音"), ["一键声音情景", "语音设置"]);
+});
+
+test("quick jump search items include instant theme toggle without altering empty nine-page order", () => {
+  assert.deepEqual(searchQuickJumpItems("", false), quickJumpEntries.slice(0, 9));
+  assert.deepEqual(searchQuickJumpItems("  ", true), quickJumpEntries.slice(0, 9));
+  assert.deepEqual(quickJumpActions(false).map((a) => [a.action, a.icon, a.title]), [
+    ["toggle-night", "moon", "切换到深色模式"],
+  ]);
+  assert.deepEqual(quickJumpActions(true).map((a) => [a.action, a.icon, a.title]), [
+    ["toggle-night", "sun", "切换到浅色模式"],
+  ]);
+  const darkHit = searchQuickJumpItems("深色", false);
+  assert.equal(darkHit[0].action, "toggle-night");
+  assert.equal(darkHit[0].title, "切换到深色模式");
+  const lightHit = searchQuickJumpItems("light theme", true);
+  assert.equal(lightHit[0].action, "toggle-night");
+  assert.equal(lightHit[0].title, "切换到浅色模式");
+  assert.equal(searchQuickJumpItems("暖星", false).length, 1);
+  assert.equal(searchQuickJumpItems("暖星", false)[0].page, "shirt");
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {

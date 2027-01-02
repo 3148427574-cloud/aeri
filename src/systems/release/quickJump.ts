@@ -57,12 +57,53 @@ export const quickJumpEntries = [
   entry("user", "五宠全家福护照与生日", "家庭 合照 纪念日 family portrait passport birthday 纪念物 图鉴 收集 keepsake album collection 纪念物图鉴 里程碑 倒计时 徽章 milestone countdown badge"),
 ];
 
+export type QuickJumpPageItem = ReturnType<typeof entry>;
+
+export type QuickJumpAction = {
+  action: "toggle-night";
+  icon: "sun" | "moon";
+  title: string;
+  section: string;
+  keywords: string;
+};
+
+export type QuickJumpResult = QuickJumpPageItem | QuickJumpAction;
+
+export function quickJumpActions(night: boolean): QuickJumpAction[] {
+  return [
+    {
+      action: "toggle-night",
+      icon: night ? "sun" : "moon",
+      title: night ? "切换到浅色模式" : "切换到深色模式",
+      section: "快捷操作",
+      keywords: "深色 浅色 夜间 白天 暗黑 亮色 主题 切换 dark light night day theme toggle",
+    },
+  ];
+}
+
 export function searchQuickJump(query: string) {
   const text = query.trim().toLowerCase();
   if (!text) return quickJumpEntries.filter((item) => item.primary);
 
   const words = text.split(/\s+/);
   const matches = quickJumpEntries.flatMap((item) => {
+    const title = item.title.toLowerCase();
+    const fields = [title, item.section.toLowerCase(), item.keywords];
+    if (!words.every((word) => fields.some((field) => field.includes(word)))) return [];
+    const score = words.reduce((sum, word) =>
+      sum + (title.startsWith(word) ? 2 : title.includes(word) ? 1 : 0), 0);
+    return [{ item, score }];
+  });
+  return matches.sort((a, b) => b.score - a.score).map(({ item }) => item);
+}
+
+export function searchQuickJumpItems(query: string, night: boolean): QuickJumpResult[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return quickJumpEntries.filter((item) => item.primary);
+
+  const words = text.split(/\s+/);
+  const pool: QuickJumpResult[] = [...quickJumpActions(night), ...quickJumpEntries];
+  const matches = pool.flatMap((item) => {
     const title = item.title.toLowerCase();
     const fields = [title, item.section.toLowerCase(), item.keywords];
     if (!words.every((word) => fields.some((field) => field.includes(word)))) return [];

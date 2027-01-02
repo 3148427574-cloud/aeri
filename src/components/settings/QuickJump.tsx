@@ -1,21 +1,24 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { searchQuickJump } from "../../systems/release/quickJump";
+import { searchQuickJumpItems, type QuickJumpResult } from "../../systems/release/quickJump";
 import type { PageKey } from "../../systems/release/shortcuts";
 import Icon from "./Icon";
 import s from "./Studio.module.css";
 
 type Props = {
+  currentPage: PageKey;
+  night: boolean;
   onClose: () => void;
   onJump: (page: PageKey) => void;
+  onToggleNight: () => void;
 };
 
-export default function QuickJump({ onClose, onJump }: Props) {
+export default function QuickJump({ currentPage, night, onClose, onJump, onToggleNight }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const results = searchQuickJump(query);
+  const results = searchQuickJumpItems(query, night);
 
   useLayoutEffect(() => {
     const panel = dialog.current!;
@@ -30,6 +33,14 @@ export default function QuickJump({ onClose, onJump }: Props) {
   function search(value: string) {
     setQuery(value);
     setIndex(0);
+  }
+
+  function activate(item: QuickJumpResult) {
+    if ("action" in item) {
+      onToggleNight();
+      return;
+    }
+    onJump(item.page);
   }
 
   return (
@@ -61,7 +72,7 @@ export default function QuickJump({ onClose, onJump }: Props) {
             aria-label="搜索设置项"
             aria-controls="jump-results"
             aria-activedescendant={results.length ? "jump-option-" + index : undefined}
-            placeholder="搜索页面或功能，如「合影」「暖星」「备份」…"
+            placeholder="搜索页面或功能，如「深色」「暖星」「备份」…"
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
@@ -72,29 +83,44 @@ export default function QuickJump({ onClose, onJump }: Props) {
                 setIndex((i) => (i + delta + results.length) % results.length);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                onJump(results[index].page);
+                activate(results[index]);
               }
             }}
           />
           <button aria-label="关闭快速跳转" onClick={onClose}>关闭</button>
         </div>
         <div id="jump-results" className={s.jumpList} role="listbox" aria-label="搜索结果">
-          {results.map((item, i) => (
-            <div
-              key={item.title}
-              id={"jump-option-" + i}
-              ref={index === i ? selected : undefined}
-              role="option"
-              aria-selected={index === i}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onJump(item.page)}
-            >
-              <Icon name={item.page} size={18} />
-              <span>{item.title}</span>
-              <small>{item.primary ? "主页面" : item.section}</small>
-              <kbd>⌘{item.shortcut}</kbd>
-            </div>
-          ))}
+          {results.map((item, i) => {
+            const isAction = "action" in item;
+            const isCurrent = !isAction && item.primary && item.page === currentPage;
+            return (
+              <div
+                key={isAction ? item.action : item.title}
+                id={"jump-option-" + i}
+                ref={index === i ? selected : undefined}
+                role="option"
+                aria-selected={index === i}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => activate(item)}
+              >
+                <Icon name={isAction ? item.icon : item.page} size={18} />
+                <span>{item.title}</span>
+                {isAction ? (
+                  <>
+                    <small className={s.jumpActionTag}>{item.section}</small>
+                    <kbd>↵</kbd>
+                  </>
+                ) : (
+                  <>
+                    <small className={isCurrent ? s.jumpCurrent : undefined}>
+                      {isCurrent ? "当前页" : item.primary ? "主页面" : item.section}
+                    </small>
+                    <kbd>⌘{item.shortcut}</kbd>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
         {!results.length && (
           <div className={s.jumpEmpty}>

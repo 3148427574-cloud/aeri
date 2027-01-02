@@ -4,6 +4,7 @@ import { desktop } from "../../tauri/windows";
 import { isQuickJumpShortcut, pageTitles } from "../../systems/release/quickJump";
 import { pageKeys, shortcutPage } from "../../systems/release/shortcuts";
 import { useProfileStore } from "../../stores/useProfileStore";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 import { ProfileImage } from "./Controls";
 import Appearance, { ResetAppearance } from "./Appearance";
 import Behavior from "./Behavior";
@@ -42,6 +43,8 @@ export default function Studio() {
   const [jumpOpen, setJumpOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
   const userName = useProfileStore((p) => p.userName);
+  const night = useSettingsStore((st) => st.night);
+  const updateSettings = useSettingsStore((st) => st.update);
   const title = pageTitles[page];
   const View = pages[page];
 
@@ -160,11 +163,18 @@ export default function Studio() {
       </div>
       {jumpOpen && (
         <QuickJump
+          currentPage={page}
+          night={night}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
             setOpen(false);
             location.hash = "#" + target;
+          }}
+          onToggleNight={() => {
+            updateSettings({ night: !night });
+            setJumpOpen(false);
+            setOpen(false);
           }}
         />
       )}
