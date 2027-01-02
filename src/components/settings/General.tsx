@@ -128,6 +128,7 @@ const legacyHints = {
   "2.21.0": fullBackupHint,
   "2.22.0": fullBackupHint,
   "2.23.0": fullBackupHint,
+  "2.24.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
@@ -430,7 +431,7 @@ function Version() {
         </div>
       </Row>
       <p className={s.note} style={{ marginBottom: 12 }}>
-        现在可以一键复制小屋屋况、聊天偏好和显示外观配置摘要。
+        现在可以一键清空已完成小事（支持撤销）、快捷切换自动昼夜，并按进度筛选陪伴里程碑。
       </p>
       {message && (
         <div className={s.notice} role="status">
