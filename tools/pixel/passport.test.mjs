@@ -6,8 +6,8 @@ import { newGrowth, species } from "../../src/systems/companion/growth.ts";
 import { keepsakes } from "../../src/systems/companion/wishes.ts";
 import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
-  birthdayGreeting, buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
-  formatFamilyPassportText, cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
+  birthdayGreeting, buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterFamilyMilestones,
+  filterKeepsakeAlbum, formatFamilyPassportText, cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
   passportCardSpec, passportFilename, readCelebratedYear, suggestedPetName,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
@@ -200,6 +200,21 @@ test("suggestedPetName offers the built-in species name only when different from
   }
   assert.equal(suggestedPetName("custom", "Aeri"), null);
   assert.equal(suggestedPetName("unknown", "Aeri"), null);
+});
+
+test("filterFamilyMilestones partitions unlocked and pending milestones without mutating input", () => {
+  const zero = buildFamilyMilestones({ totalPoints: 0, totalFocusMinutes: 0, totalKeepsakes: 0, totalFurniture: 0 }).items;
+  assert.equal(filterFamilyMilestones(zero, "all").length, 5);
+  assert.equal(filterFamilyMilestones(zero, "unlocked").length, 0);
+  assert.equal(filterFamilyMilestones(zero, "pending").length, 5);
+
+  const partial = buildFamilyMilestones({ totalPoints: 51, totalFocusMinutes: 60, totalKeepsakes: 5, totalFurniture: 1 }).items;
+  assert.deepEqual(filterFamilyMilestones(partial, "unlocked").map((m) => m.title), ["初遇相伴", "静心一小时", "纪念物收藏家"]);
+  assert.deepEqual(filterFamilyMilestones(partial, "pending").map((m) => m.title), ["温馨小屋主", "五宠满堂彩"]);
+
+  const done = buildFamilyMilestones({ totalPoints: 300, totalFocusMinutes: 60, totalKeepsakes: 5, totalFurniture: 5 }).items;
+  assert.equal(filterFamilyMilestones(done, "unlocked").length, 5);
+  assert.equal(filterFamilyMilestones(done, "pending").length, 0);
 });
 
 const key = "aeri_user_profile";

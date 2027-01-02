@@ -150,6 +150,16 @@ export function filterKeepsakeAlbum(groups: ReturnType<typeof buildKeepsakeAlbum
     .filter((group) => group.items.length > 0);
 }
 
+export type MilestoneFilter = "all" | "unlocked" | "pending";
+
+export function filterFamilyMilestones(
+  items: ReturnType<typeof buildFamilyMilestones>["items"],
+  filter: MilestoneFilter,
+) {
+  if (filter === "all") return items;
+  return items.filter((item) => item.unlocked === (filter === "unlocked"));
+}
+
 export function suggestedPetName(petAvatar: string, currentName: string): string | null {
   const pet = companion(petAvatar);
   if (!pet) return null;

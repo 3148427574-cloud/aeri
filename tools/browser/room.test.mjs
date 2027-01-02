@@ -4977,6 +4977,51 @@ test("family passport milestones reflect saved totals and fit a 390px night view
   assert.equal(await strip.getByRole("progressbar").count(), 0);
 });
 
+test("family passport milestones filter between unlocked and pending in day and 390px night", async (t) => {
+  const { p } = await studio(t);
+  await seedFamilyPassport(p);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#user");
+  const strip = p.getByRole("region", { name: "陪伴里程碑" });
+  const filters = strip.getByRole("tablist", { name: "筛选陪伴里程碑" });
+  await filters.waitFor();
+
+  await filters.getByRole("tab", { name: "进行中 (2)" }).click();
+  assert.equal(await filters.getByRole("tab", { name: "进行中 (2)" }).getAttribute("aria-selected"), "true");
+  assert.deepEqual(await strip.locator("li strong").allTextContents(), ["温馨小屋主", "五宠满堂彩"]);
+  await strip.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P53C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p53c-milestones-filter-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await filters.getByRole("tab", { name: "已达成 (3)" }).click();
+  assert.deepEqual(await strip.locator("li strong").allTextContents(), ["初遇相伴", "静心一小时", "纪念物收藏家"]);
+  await strip.scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P53C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p53c-milestones-filter-night-390.png" });
+  }
+
+  // Switching to empty pending state when all 5 milestones are unlocked.
+  await p.evaluate(async () => {
+    const { useDecorStore } = await import("/src/stores/useDecorStore.ts");
+    const { useGrowthStore } = await import("/src/stores/useGrowthStore.ts");
+    const decor = useDecorStore.getState().data;
+    useDecorStore.setState({ data: { ...decor, owned: ["frame", "books", "vine", "tea", "rug"] } });
+    const puppy = useGrowthStore.getState().puppy;
+    useGrowthStore.setState({ puppy: { ...puppy, data: { ...puppy.data, points: 300 } } });
+  });
+  await filters.getByRole("tab", { name: "进行中 (0)" }).click();
+  await strip.getByText("全部 5 枚陪伴里程碑都已达成，真棒！").waitFor();
+});
+
 test("family passport shares shop totals, switches the live pet and celebrates once across reloads", async (t) => {
   const { p } = await studio(t);
   const today = new Date();

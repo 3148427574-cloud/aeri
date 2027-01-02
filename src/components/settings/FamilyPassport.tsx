@@ -4,8 +4,8 @@ import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { accessories } from "../../systems/companion/accessories";
 import {
-  buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
-  formatFamilyPassportText, type KeepsakeFilter,
+  buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterFamilyMilestones,
+  filterKeepsakeAlbum, formatFamilyPassportText, type KeepsakeFilter, type MilestoneFilter,
 } from "../../systems/companion/passport";
 import { keepsakes } from "../../systems/companion/wishes";
 import { avatars } from "../pet/avatars";
@@ -153,7 +153,15 @@ export default function FamilyPassport() {
 }
 
 function FamilyMilestones({ totals }: Pick<ReturnType<typeof buildFamilyPassport>, "totals">) {
+  const [filter, setFilter] = useState<MilestoneFilter>("all");
   const { items, unlockedCount, totalCount } = buildFamilyMilestones(totals);
+  const pendingCount = totalCount - unlockedCount;
+  const visible = filterFamilyMilestones(items, filter);
+  const filters = [
+    ["all", "全部", totalCount],
+    ["unlocked", "已达成", unlockedCount],
+    ["pending", "进行中", pendingCount],
+  ] as const;
   return (
     <section className={s.milestones} aria-label="陪伴里程碑">
       <div className={s.milestoneHead}>
@@ -161,24 +169,39 @@ function FamilyMilestones({ totals }: Pick<ReturnType<typeof buildFamilyPassport
         <span className={unlockedCount === totalCount ? s.complete : s.badge}>
           {unlockedCount} / {totalCount} 已达成
         </span>
+        <div className={s.filters} role="tablist" aria-label="筛选陪伴里程碑">
+          {filters.map(([key, label, count]) => (
+            <button key={key} type="button" role="tab" aria-selected={filter === key} onClick={() => setFilter(key)}>
+              {label} ({count})
+            </button>
+          ))}
+        </div>
       </div>
-      <ul className={s.milestoneList}>
-        {items.map(({ id, title, current, target, unit, unlocked }) => (
-          <li key={id} data-unlocked={unlocked}>
-            <strong>{title}</strong>
-            {unlocked ? (
-              <span className={s.earned}><Icon name="check" size={14} />已达成</span>
-            ) : (
-              <>
-                <span>{Math.min(current, target)} / {target} {unit}</span>
-                <div className={s.track} role="progressbar" aria-label={title} aria-valuenow={current} aria-valuemax={target}>
-                  <div style={{ width: `${current / target * 100}%` }} />
-                </div>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+      {visible.length > 0 ? (
+        <ul className={s.milestoneList}>
+          {visible.map(({ id, title, current, target, unit, unlocked }) => (
+            <li key={id} data-unlocked={unlocked}>
+              <strong>{title}</strong>
+              {unlocked ? (
+                <span className={s.earned}><Icon name="check" size={14} />已达成</span>
+              ) : (
+                <>
+                  <span>{Math.min(current, target)} / {target} {unit}</span>
+                  <div className={s.track} role="progressbar" aria-label={title} aria-valuenow={current} aria-valuemax={target}>
+                    <div style={{ width: `${current / target * 100}%` }} />
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className={s.empty} role="status">
+          {filter === "unlocked"
+            ? "还没有达成陪伴里程碑，继续和伙伴互动就会点亮第一枚徽章。"
+            : `全部 ${totalCount} 枚陪伴里程碑都已达成，真棒！`}
+        </div>
+      )}
     </section>
   );
 }
