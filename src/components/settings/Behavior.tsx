@@ -6,7 +6,7 @@ import { pets } from "../../systems/animation/animations";
 import { companions, roster } from "../../systems/ecosystem/flock";
 import {
   activeDesktopPreset, allGuestsHome, buildDesktopPresetPatch, captureDesktopSnapshot,
-  desktopPresets, type BehaviorSnapshot,
+  desktopPresets, formatDesktopProfileText, formatDesktopSummary, type BehaviorSnapshot,
 } from "../../systems/ecosystem/presets";
 import s from "./Studio.module.css";
 import Presence from "./Presence";
@@ -20,6 +20,35 @@ import Icon from "./Icon";
 
 const presetIcons = { lively: "sun", gentle: "heart", quiet: "moon" } as const;
 type Notice = { message: string; snapshot?: BehaviorSnapshot; expires: number };
+
+function CopyDesktopProfile({ text }: { text: string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copiedDesktop = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("writing");
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button type="button" className={s.copyAudio} aria-label="复制当前桌面互动配置"
+      data-copied={copiedDesktop} disabled={status === "writing"} onClick={copy}>
+      <Icon name={copiedDesktop ? "check" : "copy"} size={13} />
+      {copiedDesktop ? "已复制" : status === "failed" ? "无法复制" : "复制配置"}
+    </button>
+  );
+}
 
 export default function Behavior() {
   const memory = useMemoryStore((s) => s.enabled);
@@ -43,6 +72,9 @@ export default function Behavior() {
   const partners = companions(petAvatar, pets);
   const guests = roster(petAvatar, multiPet, petsAtHome);
   const activePreset = activeDesktopPreset(settings);
+  const activePetsCount = guests.length + 1;
+  const desktopSummary = formatDesktopSummary(settings, activePetsCount);
+  const profileText = formatDesktopProfileText(settings, activePetsCount);
   const [notice, setNotice] = useState<Notice>();
 
   useEffect(() => {
@@ -107,6 +139,10 @@ export default function Behavior() {
             </button>
           ))}
         </div>
+        <div className={s.audioSummary}>
+          <span className={s.desktopSummary}>当前：{desktopSummary}</span>
+          <CopyDesktopProfile key={profileText} text={profileText} />
+        </div>
         <Toggle
           title="双击摸摸"
           hint={doubleTap ? "单击聊天，双击摸摸，右键打开设置" : "单击立即聊天，也可以点击桌宠下方的爱心"}
@@ -148,7 +184,7 @@ export default function Behavior() {
               </button>;
             })}
             <div className={s.flockActions}>
-              <span aria-live="polite">已出场 {guests.length + 1} / 5</span>
+              <span aria-live="polite">已出场 {activePetsCount} / 5</span>
               <button type="button" disabled={guests.length === partners.length}
                 onClick={() => update({ petsAtHome: [] })}>全员出场</button>
               <button type="button" disabled={!guests.length}

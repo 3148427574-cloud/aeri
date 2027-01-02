@@ -44,6 +44,33 @@ export function activeDesktopPreset(state: BehaviorSnapshot): DesktopPresetId | 
   )?.id ?? null;
 }
 
+const frequencyLabels = { often: "活泼", normal: "适中", rare: "安静", off: "关闭" };
+
+function desktopLabels(state: BehaviorSnapshot, activePetsCount: number) {
+  const id = activeDesktopPreset(state);
+  const count = state.multiPet ? Math.min(5, Math.max(1, Math.trunc(activePetsCount) || 1)) : 1;
+  return {
+    preset: desktopPresets.find(preset => preset.id === id)?.title ?? "自定义",
+    roam: state.roam ? "开" : "关",
+    perch: state.windowPerch ? "开" : "关",
+    cursor: state.cursorReaction ? "开" : "关",
+    pets: state.multiPet ? `多宠（${count}/5）` : "独宠",
+    frequency: frequencyLabels[state.frequency],
+    notes: state.growthNotes ? "开" : "关",
+  };
+}
+
+export function formatDesktopSummary(state: BehaviorSnapshot, activePetsCount: number): string {
+  const { preset, roam, perch, cursor, pets, frequency, notes } = desktopLabels(state, activePetsCount);
+  return `${preset} · 漫游${roam} · 爬窗${perch} · 指针反应${cursor} · ${pets} · 动作${frequency} · 纸条${notes}`;
+}
+
+export function formatDesktopProfileText(state: BehaviorSnapshot, activePetsCount: number): string {
+  const { preset, roam, perch, cursor, pets, frequency, notes } = desktopLabels(state, activePetsCount);
+  return `Aeri 桌面互动配置（${preset}）\n` +
+    `漫游 ${roam} · 爬窗 ${perch} · 指针反应 ${cursor} · 同屏 ${pets} · 动作频次 ${frequency} · 成长纸条 ${notes}`;
+}
+
 export function captureDesktopSnapshot(state: BehaviorSnapshot): BehaviorSnapshot {
   const { roam, windowPerch, cursorReaction, multiPet, frequency, growthNotes } = state;
   return { roam, windowPerch, cursorReaction, multiPet, frequency, growthNotes };

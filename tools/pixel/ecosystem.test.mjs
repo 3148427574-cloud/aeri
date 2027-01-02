@@ -4,6 +4,47 @@ import {
   Perch, below, exposed, leapArc, leapTarget, placement, sampleLeap, snap,
 } from "../../src/systems/ecosystem/perch.ts";
 import { attention, quiet } from "../../src/systems/ecosystem/cursor.ts";
+import {
+  buildDesktopPresetPatch, formatDesktopProfileText, formatDesktopSummary,
+} from "../../src/systems/ecosystem/presets.ts";
+
+test("desktop summaries and two-line profiles describe all three presets", () => {
+  for (const [id, title, summary, details] of [
+    ["lively", "元气满屋", "漫游开 · 爬窗开 · 指针反应开 · 多宠（5/5） · 动作活泼 · 纸条开",
+      "漫游 开 · 爬窗 开 · 指针反应 开 · 同屏 多宠（5/5） · 动作频次 活泼 · 成长纸条 开"],
+    ["gentle", "轻量相伴", "漫游开 · 爬窗开 · 指针反应开 · 独宠 · 动作适中 · 纸条开",
+      "漫游 开 · 爬窗 开 · 指针反应 开 · 同屏 独宠 · 动作频次 适中 · 成长纸条 开"],
+    ["quiet", "安静勿扰", "漫游关 · 爬窗关 · 指针反应关 · 独宠 · 动作关闭 · 纸条关",
+      "漫游 关 · 爬窗 关 · 指针反应 关 · 同屏 独宠 · 动作频次 关闭 · 成长纸条 关"],
+  ]) {
+    const state = buildDesktopPresetPatch(id);
+    assert.equal(formatDesktopSummary(state, 5), `${title} · ${summary}`);
+    assert.equal(formatDesktopProfileText(state, 5), `Aeri 桌面互动配置（${title}）\n${details}`);
+  }
+});
+
+test("custom desktop text only includes the public behavior fields and active count", () => {
+  const state = {
+    ...buildDesktopPresetPatch("lively"), roam: false, cursorReaction: false, frequency: "rare",
+    petName: "私密昵称", path: "/private/avatar.png", petsAtHome: ["cat", "bunny"],
+  };
+  assert.equal(formatDesktopSummary(state, 3),
+    "自定义 · 漫游关 · 爬窗开 · 指针反应关 · 多宠（3/5） · 动作安静 · 纸条开");
+  assert.equal(formatDesktopProfileText(state, 3), "Aeri 桌面互动配置（自定义）\n" +
+    "漫游 关 · 爬窗 开 · 指针反应 关 · 同屏 多宠（3/5） · 动作频次 安静 · 成长纸条 开");
+});
+
+test("desktop text clamps and truncates active counts, ignoring them in single-pet mode", () => {
+  const multi = buildDesktopPresetPatch("lively");
+  const solo = { ...multi, multiPet: false };
+  for (const format of [formatDesktopSummary, formatDesktopProfileText]) {
+    for (const [input, count] of [[-2, 1], [0, 1], [NaN, 1], [3.9, 3], [6, 5], [Infinity, 5]]) {
+      assert.ok(format(multi, input).includes(`多宠（${count}/5）`));
+      assert.equal(format(solo, input), format(solo, 1));
+    }
+    assert.match(format(solo, 1), /独宠/);
+  }
+});
 
 const bounds = { left: 0, right: 960, top: 72, bottom: 800 };
 const a = { id: 1, left: 50, right: 300, top: 320, bottom: 680 };

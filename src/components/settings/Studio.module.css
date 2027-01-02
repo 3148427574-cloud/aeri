@@ -559,6 +559,11 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.desktopSummary {
+  flex: 1;
+  word-break: keep-all;
+  text-wrap: balance;
+}
 .audioSummary .copyAudio {
   display: inline-flex;
   align-items: center;

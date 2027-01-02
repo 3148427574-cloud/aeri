@@ -3061,6 +3061,112 @@ test("desktop presets respect an empty roster and bulk actions only move compani
   assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.aeri_preferences).state.petsAtHome), ["cat"]);
 });
 
+test("desktop summary follows presets, companions and edits, and copies the current profile for two seconds", async (t) => {
+  const { p } = await studio(t);
+  await p.clock.install();
+  await p.getByRole("link", { name: "互动行为" }).click();
+  const group = p.getByRole("group", { name: "桌面陪伴模式" });
+  await group.waitFor();
+  await p.clock.pauseAt(await p.evaluate(() => Date.now() + 10000));
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.__desktopText = text; } },
+    });
+  });
+  const copy = p.getByRole("button", { name: "复制当前桌面互动配置" });
+  const summary = () => group.evaluate(el => el.nextElementSibling.querySelector("span").textContent);
+  const cat = p.getByRole("group", { name: "同伴点选" }).getByRole("button", { name: "橘子猫" });
+  const lively = n => `当前：元气满屋 · 漫游开 · 爬窗开 · 指针反应开 · 多宠（${n}/5） · 动作活泼 · 纸条开`;
+  await group.getByRole("button", { name: "元气满屋" }).click();
+  assert.equal(await summary(), lively(5));
+  assert.equal(await group.evaluate(el => el.closest("section").querySelectorAll('[role="status"]').length), 1);
+  await cat.click();
+  assert.equal(await summary(), lively(4));
+  await copy.click();
+  assert.equal(await copy.textContent(), "已复制");
+  assert.equal(await p.evaluate(() => window.__desktopText), "Aeri 桌面互动配置（元气满屋）\n" +
+    "漫游 开 · 爬窗 开 · 指针反应 开 · 同屏 多宠（4/5） · 动作频次 活泼 · 成长纸条 开");
+  await p.clock.fastForward(1999);
+  assert.equal(await copy.getAttribute("data-copied"), "true");
+  await p.clock.fastForward(1);
+  assert.equal(await copy.textContent(), "复制配置");
+  assert.equal(await copy.getAttribute("data-copied"), "false");
+
+  await copy.click();
+  await cat.click();
+  assert.equal(await copy.textContent(), "复制配置");
+  assert.equal(await summary(), lively(5));
+  await group.getByRole("button", { name: "安静勿扰" }).click();
+  assert.equal(await summary(), "当前：安静勿扰 · 漫游关 · 爬窗关 · 指针反应关 · 独宠 · 动作关闭 · 纸条关");
+  await copy.click();
+  assert.equal(await p.evaluate(() => window.__desktopText), "Aeri 桌面互动配置（安静勿扰）\n" +
+    "漫游 关 · 爬窗 关 · 指针反应 关 · 同屏 独宠 · 动作频次 关闭 · 成长纸条 关");
+  await p.getByLabel("自主动作频率").selectOption("rare");
+  assert.equal(await copy.textContent(), "复制配置");
+  assert.match(await summary(), /^当前：自定义 .*动作安静/);
+  await p.getByRole("switch", { name: "鼠标靠近反应" }).click();
+  assert.match(await summary(), /指针反应开/);
+});
+
+test("desktop summary and copy button fit 1080px day and 390px night with readable contrast", async (t) => {
+  const { p } = await studio(t);
+  await p.goto(origin + "/#paw");
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async () => {} },
+  }));
+  const copy = p.getByRole("button", { name: "复制当前桌面互动配置" });
+  for (const night of [false, true]) {
+    await p.setViewportSize(night ? { width: 390, height: 844 } : { width: 1080, height: 860 });
+    if (night) {
+      await p.getByRole("button", { name: "安静勿扰" }).click();
+      await p.evaluate(async () => {
+        const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+        useSettingsStore.getState().update({ night: true });
+      });
+    }
+    await p.locator(`html[data-night=${night}]`).waitFor();
+    await p.getByRole("button", { name: "元气满屋" }).click();
+    for (const copied of [false, true]) {
+      if (copied) await copy.click();
+      await p.mouse.move(0, 0);
+      assert.equal(await copy.getAttribute("data-copied"), String(copied));
+      const metrics = await copy.evaluate(async button => {
+        await document.fonts.ready;
+        const section = button.closest("section");
+        const main = section.closest("main");
+        main.scrollTop += section.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
+        const overflow = [document.documentElement, main, section, ...section.querySelectorAll("*")]
+          .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth)
+          .map(node => node.outerHTML.slice(0, 90));
+        const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        function luminance(color) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => c / 255)
+            .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+          return .2126 * r + .7152 * g + .0722 * b;
+        }
+        function contrast(node) {
+          let surface = node;
+          while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+          const bg = luminance(getComputedStyle(surface).backgroundColor);
+          const fg = luminance(getComputedStyle(node).color);
+          return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+        }
+        return { overflow, text: contrast(button.previousElementSibling), button: contrast(button),
+          transition: getComputedStyle(button).transitionProperty };
+      });
+      assert.deepEqual(metrics.overflow, []);
+      assert.equal(metrics.transition, "none");
+      assert.ok(metrics.text >= 4.5 && metrics.button >= 4.5, JSON.stringify(metrics));
+      t.diagnostic(`${night ? "night" : "day"} copied=${copied} ${JSON.stringify(metrics)}`);
+      if (process.env.AERI_P47B_SHOTS === "1" && copied === night) await p.screenshot({
+        animations: "disabled", path: `tmp/p47b-behavior-summary-${night ? "night-390" : "day"}.png`,
+      });
+    }
+  }
+});
+
 test("desktop presets and flock actions fit desktop day and 390px night", async (t) => {
   const { p } = await studio(t);
   await p.goto(origin + "/#paw");
