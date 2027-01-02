@@ -127,6 +127,7 @@ const legacyHints = {
   "2.20.0": fullBackupHint,
   "2.21.0": fullBackupHint,
   "2.22.0": fullBackupHint,
+  "2.23.0": fullBackupHint,
 };
 
 const petNames = { ...species, cat: "小橘猫", bunny: "小白兔", custom: "自定义" };
@@ -429,7 +430,7 @@ function Version() {
         </div>
       </Row>
       <p className={s.note} style={{ marginBottom: 12 }}>
-        现在可以一键复制筛选后的记忆摘要与聊天结果，也可在快速跳转中直接记一次舒展。
+        现在可以一键复制小屋屋况、聊天偏好和显示外观配置摘要。
       </p>
       {message && (
         <div className={s.notice} role="status">
