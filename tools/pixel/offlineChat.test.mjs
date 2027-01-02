@@ -5,7 +5,7 @@ import {
   chatStarters, formatChatMarkdown, generateOfflineReply, isOfflineChatMode,
 } from "../../src/systems/ai/offlineChat.ts";
 import {
-  filterChatMessages, isChatSearchShortcut, lastUserMessage, normalizeQuery, splitHighlight,
+  filterChatMessages, formatFilteredChatText, isChatSearchShortcut, lastUserMessage, normalizeQuery, splitHighlight,
 } from "../../src/systems/ai/chatSearch.ts";
 
 test("only cloud without a nonblank key uses offline chat", () => {
@@ -179,4 +179,35 @@ test("lastUserMessage returns the latest non-empty user prompt and ignores assis
     ]),
     "第二条问题",
   );
+});
+
+test("formatFilteredChatText summarizes empty, speaker-filtered and redacted chat slices cleanly", () => {
+  const empty = formatFilteredChatText({
+    petName: "小边牧",
+    userName: "主人",
+    messages: [],
+    query: "飞盘",
+    role: "assistant",
+  });
+  assert.equal(empty, "小边牧 聊天筛选结果（仅看伙伴 · 关键词「飞盘」 · 0 条）\n当前筛选下没有匹配的聊天记录。");
+
+  const t1 = new Date(2026, 0, 2, 9, 5).getTime();
+  const t2 = new Date(2026, 0, 2, 21, 30).getTime();
+  const output = formatFilteredChatText(
+    {
+      petName: "栗子 chatSecret",
+      userName: "小雨 /Users/alice/me",
+      query: "专注 chatSecret",
+      role: "all",
+      messages: [
+        { role: "user", content: "陪我专注 25 分钟 chatSecret sk-live-999 https://local.invalid/v1", timestamp: t1 },
+        { role: "assistant", content: "收到啦，先专注 25 分钟！\n一起加油\u0000", timestamp: t2 },
+      ],
+    },
+    " chatSecret ",
+  );
+  assert.match(output, /^栗子 【已隐藏】 聊天筛选结果（全部发言 · 关键词「专注 【已隐藏】」 · 2 条）\n/);
+  assert.match(output, /\[09:05\] 小雨 【已隐藏】：陪我专注 25 分钟 【已隐藏】/);
+  assert.match(output, /\[21:30\] 栗子 【已隐藏】：收到啦，先专注 25 分钟！ 一起加油/);
+  assert.doesNotMatch(output, /chatSecret|sk-live|local\.invalid|alice|\0/i);
 });

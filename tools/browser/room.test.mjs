@@ -6132,6 +6132,92 @@ test("standalone chat resets speaker filters on send, companion change and clear
   await openSearch();
 });
 
+test("standalone chat copies redacted filtered results and resets on filter change", async (t) => {
+  const now = Date.now();
+  const messages = [
+    { id: "c1", avatar: "puppy", role: "user", content: "陪我专注 25 分钟 chatSecret888 /Users/private/plan.md", timestamp: now - 3600000 },
+    { id: "c2", avatar: "puppy", role: "assistant", content: "冲呀！先专注 25 分钟，我来站岗。", timestamp: now - 3540000 },
+    { id: "c3", avatar: "puppy", role: "user", content: "碰杯喝水吧", timestamp: now - 1800000 },
+  ];
+  const p = await chatWindow(t, {
+    aeri_preferences: JSON.stringify({ state: { night: false }, version: 0 }),
+    aeri_chat_store: JSON.stringify({ state: { messages }, version: 0 }),
+  });
+  await p.setViewportSize({ width: 420, height: 620 });
+  await p.evaluate(async () => {
+    window.__copiedChatFilter = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.__copiedChatFilter.push(text);
+        },
+      },
+    });
+    const { useConnectionStore } = await import("/src/stores/useSettingsStore.ts");
+    useConnectionStore.setState(({ config }) => ({ config: { ...config, apiKey: "chatSecret888" } }));
+  });
+
+  await p.keyboard.press("Meta+f");
+  const search = p.getByRole("search");
+  const field = search.getByRole("searchbox");
+  await field.waitFor();
+  assert.equal(await search.getByRole("button", { name: "复制筛选结果" }).count(), 0);
+
+  await field.fill("专注");
+  const copyBtn = search.getByRole("button", { name: "复制筛选结果" });
+  await copyBtn.waitFor();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制筛选结果"]')?.getAttribute("data-copied") === "true");
+  assert.match(await copyBtn.textContent(), /已复制/);
+
+  const copied = await p.evaluate(() => window.__copiedChatFilter.at(-1));
+  assert.match(copied, /^Aeri 聊天筛选结果（全部发言 · 关键词「专注」 · 2 条）\n/);
+  assert.match(copied, /陪我专注 25 分钟 【已隐藏】/);
+  assert.match(copied, /冲呀！先专注 25 分钟，我来站岗。/);
+  assert.doesNotMatch(copied, /碰杯喝水|chatSecret888|\/Users\/private/);
+
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll(
+    "html, body, [role=search], [role=search] div, button",
+  )].every((el) => el.scrollWidth <= el.clientWidth + 1)));
+  if (process.env.AERI_P49B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p49b-chat-copy-day.png" });
+  }
+
+  // Switching speaker filter resets copied state immediately.
+  await search.getByRole("group", { name: "按发言方筛选" }).getByRole("button", { name: "伙伴", exact: true }).click();
+  assert.equal(await copyBtn.getAttribute("data-copied"), "false");
+  assert.match(await copyBtn.textContent(), /复制结果/);
+
+  // 314px dark mode layout + copied contrast >= 4.5:1.
+  await p.setViewportSize({ width: 314, height: 560 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await copyBtn.click();
+  await p.waitForFunction(() => document.querySelector('[aria-label="复制筛选结果"]')?.getAttribute("data-copied") === "true");
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll(
+    "html, body, [role=search], [role=search] div, button",
+  )].every((el) => el.scrollWidth <= el.clientWidth + 1)));
+  const ratio = await copyBtn.evaluate((el) => {
+    const parse = (color) => (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const style = getComputedStyle(el);
+    const l1 = lum(parse(style.color));
+    const l2 = lum(parse(style.backgroundColor));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `expected >= 4.5 contrast, got ${ratio.toFixed(2)}`);
+  if (process.env.AERI_P49B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p49b-chat-copy-night-314.png" });
+  }
+});
+
 test("standalone chat opens anytime five-pet topics drawer and fits 314px dark mode", async (t) => {
   const now = Date.now();
   const p = await chatWindow(t, {

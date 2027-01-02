@@ -10,7 +10,8 @@ import { emitTo } from "@tauri-apps/api/event";
 import { chatMode, useChatStore } from "../../stores/useChatStore";
 import { activeTarget } from "../../systems/ai/connection";
 import {
-  type ChatRoleFilter, filterChatMessages, isChatSearchShortcut, lastUserMessage, normalizeQuery, splitHighlight,
+  type ChatRoleFilter, filterChatMessages, formatFilteredChatText, isChatSearchShortcut, lastUserMessage,
+  normalizeQuery, splitHighlight,
 } from "../../systems/ai/chatSearch";
 import { chatStarters, formatChatMarkdown, isExportableMessage } from "../../systems/ai/offlineChat";
 import { useProfileStore } from "../../stores/useProfileStore";
@@ -24,6 +25,44 @@ import s from "./Chat.module.css";
 
 const speakers = { all: "全部", user: "我", assistant: "伙伴" };
 const roles = Object.keys(speakers) as ChatRoleFilter[];
+
+function CopyFilteredChat({ disabled, getText }: { disabled: boolean; getText: () => string }) {
+  const [status, setStatus] = useState<"writing" | "copied" | "failed">();
+  const copied = status === "copied";
+
+  useEffect(() => {
+    if (status !== "copied" && status !== "failed") return;
+    const timer = window.setTimeout(() => setStatus(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    if (disabled) return;
+    setStatus("writing");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(getText());
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={s.copyFiltered}
+      aria-label="复制筛选结果"
+      title="复制筛选后的脱敏聊天片段"
+      data-copied={copied}
+      disabled={disabled || status === "writing"}
+      onClick={copy}
+    >
+      <Icon name={copied ? "check" : "copy"} size={12} />
+      {copied ? "已复制" : status === "failed" ? "无法复制" : "复制结果"}
+    </button>
+  );
+}
 
 function timeLabel(timestamp: number) {
   const date = new Date(timestamp);
@@ -349,9 +388,21 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
               ))}
             </div>
             {filtering && (
-              <button type="button" onClick={() => { clearFilters(); searchInput.current?.focus(); }}>
-                {roleFilter === "all" ? "清空搜索" : "清空筛选"}
-              </button>
+              <div className={s.filterActions}>
+                {visibleMessages.length > 0 && (
+                  <CopyFilteredChat
+                    key={`${petAvatar}|${roleFilter}|${activeQuery}|${visibleMessages.length}`}
+                    disabled={keyStatus === "loading" || keyStatus === "failed"}
+                    getText={() => formatFilteredChatText(
+                      { petName, userName, messages: visibleMessages, query, role: roleFilter },
+                      connection.config.apiKey,
+                    )}
+                  />
+                )}
+                <button type="button" onClick={() => { clearFilters(); searchInput.current?.focus(); }}>
+                  {roleFilter === "all" ? "清空搜索" : "清空筛选"}
+                </button>
+              </div>
             )}
           </div>
         </div>

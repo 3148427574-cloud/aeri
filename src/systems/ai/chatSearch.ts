@@ -1,4 +1,5 @@
 import type { ChatMessage } from "./chat";
+import { pad, redact } from "../markdown.ts";
 
 export type HighlightPart = { text: string; hit: boolean };
 export type ChatRoleFilter = "all" | "user" | "assistant";
@@ -61,4 +62,47 @@ export function lastUserMessage<T extends Pick<ChatMessage, "role" | "content">>
     }
   }
   return undefined;
+}
+
+const roleLabels: Record<ChatRoleFilter, string> = {
+  all: "全部发言",
+  user: "仅看我",
+  assistant: "仅看伙伴",
+};
+
+function cleanChatLine(value: string, key: string) {
+  const withoutPaths = value.replace(/(^|\s)\S*[\\/].*/g, "$1【已隐藏】");
+  const clean = redact(withoutPaths, key).replace(/\s+/g, " ").trim();
+  return redact(clean, key);
+}
+
+export function formatFilteredChatText(
+  { petName, userName, messages, query = "", role = "all" }: {
+    petName: string;
+    userName: string;
+    messages: readonly Pick<ChatMessage, "role" | "content" | "timestamp">[];
+    query?: string;
+    role?: ChatRoleFilter;
+  },
+  runtimeKey = "",
+): string {
+  const key = runtimeKey.trim();
+  const pet = cleanChatLine(petName, key) || "Aeri";
+  const user = cleanChatLine(userName, key) || "我";
+  const cleanQuery = cleanChatLine(query, key);
+  const tags = [roleLabels[role] ?? roleLabels.all];
+  if (cleanQuery) tags.push(`关键词「${cleanQuery}」`);
+  const lines = [`${pet} 聊天筛选结果（${tags.join(" · ")} · ${messages.length} 条）`];
+  if (!messages.length) {
+    lines.push("当前筛选下没有匹配的聊天记录。");
+    return lines.join("\n");
+  }
+  for (const msg of messages) {
+    const at = new Date(msg.timestamp ?? NaN);
+    const stamp = Number.isFinite(at.getTime()) ? `[${pad(at.getHours())}:${pad(at.getMinutes())}] ` : "";
+    const speaker = msg.role === "user" ? user : pet;
+    const body = cleanChatLine(msg.content, key) || "（空白消息）";
+    lines.push(`${stamp}${speaker}：${body}`);
+  }
+  return lines.join("\n");
 }

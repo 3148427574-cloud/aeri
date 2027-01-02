@@ -53,11 +53,15 @@
 }
 .chat .searchBar input { padding: 4px 6px; font-size: 12px; }
 .searchBar button { padding: 3px; flex-shrink: 0; }
-.filters { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; }
+.filters { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
 .speakers { display: flex; padding: 2px; border-radius: 99px; background: white; }
 .speakers button { padding: 3px 12px; border-radius: 99px; line-height: 16px; }
 .chat .speakers button[aria-pressed=true] { background: var(--ink); color: white; font-weight: 600; }
-.filters > button { font-size: 11px; padding-inline: 6px; }
+.filterActions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.filterActions > button { font-size: 11px; padding: 3px 6px; }
+.copyFiltered { transition: none; }
+.chat button.copyFiltered[data-copied=true],
+.chat button.copyFiltered[data-copied=true]:hover { color: #15664b; background: #e6f7f0; }
 .searchCount {
   font-size: 11px; color: var(--ink); background: var(--tint);
   padding: 1px 7px; border-radius: 99px; font-variant-numeric: tabular-nums; flex-shrink: 0;
@@ -124,6 +128,8 @@
 :root[data-night=true] .message[data-mine=true] mark { background: #ffe48f; color: #2b2004; }
 :root[data-night=true] .chat .copyBtn { color: #a7aac6; }
 :root[data-night=true] .chat .copyBtn[data-copied=true] { color: #6ae2b6; background: #1c3d38; }
+:root[data-night=true] .chat button.copyFiltered[data-copied=true],
+:root[data-night=true] .chat button.copyFiltered[data-copied=true]:hover { color: #8ce4c4; background: #1a3b34; }
 :root[data-night=true] .topicDrawer { background: #1e2033; border-color: #ffffff14; }
 :root[data-night=true] .topicDrawer button { background: #30324b; border-color: #ffffff26; color: #e5dfff; }
 :root[data-night=true] .chat .toBottom { background: #2b2e47; border-color: #ffffff26; color: #e5dfff; }
