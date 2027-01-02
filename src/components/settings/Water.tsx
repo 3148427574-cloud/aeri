@@ -6,7 +6,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useWaterStore } from "../../stores/useWaterStore";
 import { companion } from "../../systems/companion/growth";
 import {
-  goals, hydrationSummary, hydrationTip, intervals, stretchIntervals, todayKey, week, type Journal,
+  formatHydrationWeekReport, goals, hydrationSummary, hydrationTip, intervals, stretchIntervals, todayKey, week, type Journal,
 } from "../../systems/water/journal";
 import {
   applyWaterPreset, detectWaterPreset, snapshotWaterPreset, waterPresets,
@@ -59,12 +59,43 @@ function Glass({ cups, goal }: { cups: number; goal: number }) {
 function Week({ journal }: { journal: Journal }) {
   const { day, dailyGoal, history, reached } = journal;
   const { weekTotal, weekAverage, reachedDays, streak } = hydrationSummary(journal);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyReport() {
+    if (!weekTotal) return;
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatHydrationWeekReport(journal));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
     <section className={w.week} aria-label="近 7 天饮水打卡">
       <div className={w.caption}>
         <h2>近 7 天打卡</h2>
         {streak >= 2 && <span className={w.streak}>连击 {streak} 天</span>}
         <span className={w.summary}>本周 {weekTotal} 杯 · 日均 {weekAverage.toFixed(1)} · 达标 {reachedDays} 天</span>
+        {weekTotal > 0 && (
+          <button
+            type="button"
+            className={w.copyWeek}
+            aria-label="复制近 7 天饮水周报"
+            data-copied={copied}
+            onClick={copyReport}
+          >
+            <Icon name={copied ? "check" : "copy"} size={13} />
+            <span role="status">{copied ? "已复制" : "复制周报"}</span>
+          </button>
+        )}
       </div>
       <ol>
         {week(day).map((key) => {

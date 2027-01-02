@@ -6,7 +6,7 @@ import { exportBackup, parseBackup, restoreBackup } from "../../src/systems/rele
 import { evaluateDistance, evaluateVibrationWithCup } from "../../src/systems/water/engine.ts";
 import { applyWaterPreset, detectWaterPreset, snapshotWaterPreset } from "../../src/systems/water/presets.ts";
 import {
-  allowHealth, checkIn, hydrationSummary, hydrationTip, reminders, rollJournal, undoDrink, validJournal,
+  allowHealth, checkIn, formatHydrationWeekReport, hydrationSummary, hydrationTip, reminders, rollJournal, undoDrink, validJournal,
   waterDefaults, waterKey, waterPreferences, week,
 } from "../../src/systems/water/journal.ts";
 
@@ -62,6 +62,30 @@ test("seven-day totals include empty days and keep yesterday's streak until midn
   for (let d = 33; d <= 37; d++) j = drink(j, 8, at(d));
   assert.deepEqual(hydrationSummary(j), { weekTotal: 56, weekAverage: 8, reachedDays: 7, streak: 7 });
   assert.equal(hydrationSummary(rollJournal(j, at(38))).streak, 6);
+});
+
+test("formatHydrationWeekReport builds a three-line offline summary for empty and active weeks", () => {
+  const empty = rollJournal(undefined, at(31));
+  assert.deepEqual(formatHydrationWeekReport(empty).split("\n"), [
+    "Aeri 近 7 天饮水打卡（2026-12-31）",
+    "近 7 天暂无饮水记录，每日目标 8 杯。",
+    "今日 0/8 杯 · 伸懒腰 0 次",
+  ]);
+
+  let j = drink(rollJournal(undefined, at(30)), 8, at(30));
+  j = checkIn(drink(j, 8, at(31)), "stretch", at(31));
+  assert.deepEqual(formatHydrationWeekReport(j).split("\n"), [
+    "Aeri 近 7 天饮水打卡（2026-12-31）",
+    "本周 16 杯 · 日均 2.3 杯 · 达标 2 天 · 连击 2 天",
+    "今日 8/8 杯（已达标） · 伸懒腰 1 次",
+  ]);
+
+  const partial = drink(rollJournal(undefined, at(31)), 3, at(31));
+  assert.deepEqual(formatHydrationWeekReport(partial).split("\n"), [
+    "Aeri 近 7 天饮水打卡（2026-12-31）",
+    "本周 3 杯 · 日均 0.4 杯 · 达标 0 天",
+    "今日 3/8 杯 · 伸懒腰 0 次",
+  ]);
 });
 
 test("undo never borrows from yesterday or drops below zero", () => {

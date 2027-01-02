@@ -189,6 +189,18 @@ export function hydrationTip(pet: Pet | undefined, cups: number, goal: number, s
   return cups >= goal / 2 ? lines.halfway : lines.sipping;
 }
 
+export function formatHydrationWeekReport(journal: Journal): string {
+  const { weekTotal, weekAverage, reachedDays, streak } = hydrationSummary(journal);
+  const todayCups = journal.history[journal.day] ?? 0;
+  const todayGoal = journal.reached[journal.day] ?? journal.dailyGoal;
+  const title = `Aeri 近 7 天饮水打卡（${journal.day}）`;
+  const summaryLine = weekTotal === 0
+    ? `近 7 天暂无饮水记录，每日目标 ${journal.dailyGoal} 杯。`
+    : `本周 ${weekTotal} 杯 · 日均 ${weekAverage.toFixed(1)} 杯 · 达标 ${reachedDays} 天${streak >= 2 ? ` · 连击 ${streak} 天` : ""}`;
+  const todayLine = `今日 ${todayCups}/${todayGoal} 杯${journal.reached[journal.day] ? "（已达标）" : ""} · 伸懒腰 ${journal.stretchToday} 次`;
+  return [title, summaryLine, todayLine].join("\n");
+}
+
 export function allowHealth(state: PetState, focus: boolean, chat: boolean, occupied: boolean) {
   return state === "IDLE" && !focus && !chat && !occupied;
 }

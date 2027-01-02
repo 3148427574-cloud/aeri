@@ -5605,3 +5605,43 @@ test("hardware comfort summary shows desk takeaway and copies a three-line snaps
   await p.getByRole("button", { name: "退出示例" }).click();
   assert.equal(await copyBtn.count(), 0);
 });
+
+test("water week copies a three-line offline hydration report and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#water");
+  const week = p.locator("section[aria-label='近 7 天饮水打卡']");
+  await week.waitFor();
+  const copyBtn = week.getByRole("button", { name: "复制近 7 天饮水周报" });
+  assert.equal(await copyBtn.count(), 0);
+
+  await p.evaluate(() => {
+    window.__copiedWater = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedWater.push(text); } },
+    });
+  });
+
+  await p.getByRole("button", { name: "喝了一杯" }).click();
+  await p.getByRole("button", { name: "伸个懒腰" }).click();
+  await copyBtn.waitFor();
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const copied = await p.evaluate(() => window.__copiedWater[0]);
+  assert.match(copied, /^Aeri 近 7 天饮水打卡（\d{4}-\d{2}-\d{2}）\n本周 1 杯 · 日均 0\.1 杯 · 达标 0 天\n今日 1\/8 杯 · 伸懒腰 1 次$/);
+  if (process.env.AERI_P31C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31c-water-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P31C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p31c-water-night-390.png" });
+  }
+});
