@@ -64,7 +64,17 @@
 .searchEmpty button {
   background: var(--tint); color: var(--ink); padding: 4px 12px; border-radius: 99px; font-size: 12px;
 }
+.feedWrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; }
+.chat .toBottom {
+  position: absolute; right: 12px; bottom: 10px; z-index: 2;
+  padding: 4px 11px; border-radius: 99px;
+  background: white; color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: 0 3px 10px #1f22421f;
+  font-size: 11.5px; font-weight: 560;
+}
+.chat .toBottom:hover { background: var(--tint); }
 .feed time, .empty { display: block; text-align: center; font-size: 11px; color: #797c95; padding: 3px 0; }
 .message { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0; }
 .message p { background: white; border-radius: 3px 13px 13px; padding: 8px 11px; margin: 0; box-shadow: 0 1px 4px #2327430a; line-height: 1.6; overflow-wrap: anywhere; max-width: 72%; user-select: text; -webkit-user-select: text; white-space: pre-wrap; }
@@ -113,6 +123,8 @@
 :root[data-night=true] .chat .copyBtn[data-copied=true] { color: #6ae2b6; background: #1c3d38; }
 :root[data-night=true] .topicDrawer { background: #1e2033; border-color: #ffffff14; }
 :root[data-night=true] .topicDrawer button { background: #30324b; border-color: #ffffff26; color: #e5dfff; }
+:root[data-night=true] .chat .toBottom { background: #2b2e47; border-color: #ffffff26; color: #e5dfff; }
+:root[data-night=true] .chat .toBottom:hover { background: #393955; }
 
 .chat[data-compact=false] header { padding-block: 6px; }
 .greeting { text-wrap: balance; }

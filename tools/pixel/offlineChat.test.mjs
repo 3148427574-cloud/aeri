@@ -5,7 +5,7 @@ import {
   chatStarters, formatChatMarkdown, generateOfflineReply, isOfflineChatMode,
 } from "../../src/systems/ai/offlineChat.ts";
 import {
-  filterChatMessages, normalizeQuery, splitHighlight,
+  filterChatMessages, lastUserMessage, normalizeQuery, splitHighlight,
 } from "../../src/systems/ai/chatSearch.ts";
 
 test("only cloud without a nonblank key uses offline chat", () => {
@@ -136,4 +136,19 @@ test("splitHighlight segments multiple case-insensitive hits safely without raw 
   ]);
   assert.deepEqual(splitHighlight("纯文本", "   "), [{ text: "纯文本", hit: false }]);
   assert.deepEqual(splitHighlight("", "aeri"), []);
+});
+
+test("lastUserMessage returns the latest non-empty user prompt and ignores assistant replies", () => {
+  assert.equal(lastUserMessage([]), undefined);
+  assert.equal(lastUserMessage([{ role: "assistant", content: "早安" }]), undefined);
+  assert.equal(
+    lastUserMessage([
+      { role: "user", content: "第一条问题" },
+      { role: "assistant", content: "收到啦" },
+      { role: "user", content: "第二条问题" },
+      { role: "assistant", content: "好的" },
+      { role: "user", content: "   " },
+    ]),
+    "第二条问题",
+  );
 });

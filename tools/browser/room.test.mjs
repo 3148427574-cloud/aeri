@@ -5816,3 +5816,45 @@ test("quick jump switches directly to another pixel pet via search and omits the
   await dialog.waitFor({ state: "hidden" });
   await p.getByText("小边牧的小屋").waitFor();
 });
+
+test("standalone chat recalls the last user message on ArrowUp and jumps back to latest when scrolled up", async (t) => {
+  const now = Date.now();
+  const seedMessages = Array.from({ length: 14 }, (_, i) => ({
+    id: "m" + i,
+    avatar: "puppy",
+    role: i % 2 === 0 ? "user" : "assistant",
+    content: i === 12 ? "帮我记住晚饭后去公园散步" : `第 ${i + 1} 条陪伴对话记录，一起慢慢聊天吧！`,
+    timestamp: now - (20 - i) * 60000,
+  }));
+  const p = await chatWindow(t, {
+    aeri_chat_store: JSON.stringify({ state: { messages: seedMessages }, version: 0 }),
+  });
+  await p.setViewportSize({ width: 400, height: 520 });
+  const log = p.getByRole("log");
+  await log.waitFor();
+  const input = p.getByLabel("输入消息");
+  await input.focus();
+  await p.keyboard.press("ArrowUp");
+  assert.equal(await input.inputValue(), "帮我记住晚饭后去公园散步");
+
+  const toBottom = p.getByRole("button", { name: "回到最新消息" });
+  assert.equal(await toBottom.count(), 0);
+  await log.evaluate((el) => { el.scrollTop = 0; });
+  await toBottom.waitFor();
+  if (process.env.AERI_P35B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35b-chat-day.png" });
+  }
+  await toBottom.click();
+  await toBottom.waitFor({ state: "detached" });
+
+  await p.evaluate(() => localStorage.setItem("aeri_preferences", JSON.stringify({ state: { night: true }, version: 0 })));
+  await p.reload();
+  await p.locator("html[data-night=true]").waitFor();
+  await p.setViewportSize({ width: 314, height: 420 });
+  await log.evaluate((el) => { el.scrollTop = 0; });
+  await toBottom.waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P35B_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p35b-chat-night-314.png" });
+  }
+});

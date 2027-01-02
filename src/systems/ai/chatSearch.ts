@@ -36,3 +36,14 @@ export function splitHighlight(content: string, query: string): HighlightPart[] 
   }
   return parts;
 }
+
+export function lastUserMessage<T extends Pick<ChatMessage, "role" | "content">>(
+  messages: readonly T[],
+): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "user" && messages[i].content.trim()) {
+      return messages[i].content;
+    }
+  }
+  return undefined;
+}

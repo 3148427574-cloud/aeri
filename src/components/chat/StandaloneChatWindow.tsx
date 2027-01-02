@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { chatMode, useChatStore } from "../../stores/useChatStore";
 import { activeTarget } from "../../systems/ai/connection";
-import { filterChatMessages, normalizeQuery, splitHighlight } from "../../systems/ai/chatSearch";
+import { filterChatMessages, lastUserMessage, normalizeQuery, splitHighlight } from "../../systems/ai/chatSearch";
 import { chatStarters, formatChatMarkdown, isExportableMessage } from "../../systems/ai/offlineChat";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useAudioStore } from "../../stores/useAudioStore";
@@ -65,6 +65,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   const [query, setQuery] = useState("");
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string>();
+  const [atBottom, setAtBottom] = useState(true);
   const feed = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -80,6 +81,7 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
     setQuery("");
     setTopicsOpen(false);
     setCopiedId(undefined);
+    setAtBottom(true);
   }, [petAvatar]);
 
   useEffect(() => {
@@ -101,8 +103,24 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!activeQuery && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+    if (!activeQuery && feed.current) {
+      feed.current.scrollTop = feed.current.scrollHeight;
+      setAtBottom(true);
+    }
   }, [messages, currentReply, activeQuery]);
+
+  function syncBottom() {
+    const el = feed.current;
+    if (!el) return;
+    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight <= 40);
+  }
+
+  function jumpToLatest() {
+    const el = feed.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    setAtBottom(true);
+  }
 
   useEffect(() => {
     if (compact) return;
@@ -309,7 +327,8 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           </button>
         </div>
       )}
-      <div className={s.feed} ref={feed} role="log">
+      <div className={s.feedWrap}>
+        <div className={s.feed} ref={feed} role="log" onScroll={syncBottom}>
         {visibleMessages.map((msg, i) => {
           const mine = msg.role === "user";
           const showTime =
@@ -412,6 +431,17 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
             <Icon name="right" size={13} />
           </button>
         )}
+        </div>
+        {!compact && !activeQuery && messages.length > 0 && !atBottom && (
+          <button
+            type="button"
+            className={s.toBottom}
+            aria-label="回到最新消息"
+            onClick={jumpToLatest}
+          >
+            回到底部 ↓
+          </button>
+        )}
       </div>
       {!compact && topicsOpen && messages.length > 0 && (
         <div className={s.topicDrawer} role="group" aria-label="快捷话题">
@@ -436,7 +466,17 @@ export default function StandaloneChatWindow({ compact = false }: { compact?: bo
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
+            if (e.nativeEvent.isComposing) {
+              if (e.key === "Enter") e.preventDefault();
+              return;
+            }
+            if (e.key === "ArrowUp" && !text && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              const prev = lastUserMessage(messages);
+              if (prev) {
+                e.preventDefault();
+                setText(prev);
+              }
+            }
           }}
         />
         <button disabled={!text.trim() || isStreaming || blocked}>发送</button>
