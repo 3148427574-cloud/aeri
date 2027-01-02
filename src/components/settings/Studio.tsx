@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { desktop } from "../../tauri/windows";
 import { isQuickJumpShortcut, pageTitles } from "../../systems/release/quickJump";
 import { pageKeys, shortcutPage } from "../../systems/release/shortcuts";
+import { useAudioStore } from "../../stores/useAudioStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { ProfileImage } from "./Controls";
@@ -48,6 +49,13 @@ export default function Studio() {
   const night = useSettingsStore((st) => st.night);
   const indoors = useSettingsStore((st) => st.indoors);
   const updateSettings = useSettingsStore((st) => st.update);
+  const sfxEnabled = useAudioStore((a) => a.sfxEnabled);
+  const ttsEnabled = useAudioStore((a) => a.ttsEnabled);
+  const ambientMode = useAudioStore((a) => a.ambientMode);
+  const setSfxEnabled = useAudioStore((a) => a.setSfxEnabled);
+  const setTtsEnabled = useAudioStore((a) => a.setTtsEnabled);
+  const setAmbientMode = useAudioStore((a) => a.setAmbientMode);
+  const allMuted = !sfxEnabled && !ttsEnabled && ambientMode === "off";
   const title = pageTitles[page];
   const View = pages[page];
 
@@ -170,6 +178,7 @@ export default function Studio() {
           currentPet={petAvatar}
           night={night}
           indoors={indoors}
+          muted={allMuted}
           onClose={() => setJumpOpen(false)}
           onJump={(target) => {
             setJumpOpen(false);
@@ -183,6 +192,18 @@ export default function Studio() {
           }}
           onToggleIndoors={() => {
             updateSettings({ indoors: !indoors });
+            setJumpOpen(false);
+            setOpen(false);
+          }}
+          onToggleMute={() => {
+            if (allMuted) {
+              setSfxEnabled(true);
+              setTtsEnabled(true);
+            } else {
+              setSfxEnabled(false);
+              setTtsEnabled(false);
+              setAmbientMode("off");
+            }
             setJumpOpen(false);
             setOpen(false);
           }}

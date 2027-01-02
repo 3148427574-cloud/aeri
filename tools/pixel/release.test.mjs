@@ -23,6 +23,7 @@ import {
   isQuickJumpShortcut,
   quickJumpActions,
   quickJumpEntries,
+  quickJumpMuteAction,
   quickJumpPetActions,
   quickJumpSceneAction,
   searchQuickJump,
@@ -128,6 +129,16 @@ test("quick jump search items include instant theme toggle without altering empt
   assert.equal(roomHit[0].action, "toggle-indoors");
   assert.equal(roomHit[0].title, "切换到室内场景");
   assert.equal(searchQuickJumpItems("小屋", false, "puppy", true).length, 4);
+  assert.equal(quickJumpMuteAction(false).title, "一键全部静音");
+  assert.equal(quickJumpMuteAction(true).title, "恢复轻柔音效");
+  const muteHit = searchQuickJumpItems("全部静音", false, "puppy", true, false);
+  assert.equal(muteHit[0].action, "toggle-mute");
+  assert.equal(muteHit[0].title, "一键全部静音");
+  const unmuteHit = searchQuickJumpItems("取消静音", false, "puppy", true, true);
+  assert.equal(unmuteHit[0].action, "toggle-mute");
+  assert.equal(unmuteHit[0].title, "恢复轻柔音效");
+  assert.equal(searchQuickJumpItems("小屋", false, "puppy", true, false).length, 4);
+  assert.deepEqual(searchQuickJumpItems("声音", false, "puppy", true, false).map((i) => i.title), ["一键声音情景", "语音设置"]);
 });
 
 test("local night starts at 19:00 and ends at 06:00", () => {

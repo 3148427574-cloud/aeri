@@ -11,10 +11,12 @@ type Props = {
   currentPet: string;
   night: boolean;
   indoors: boolean;
+  muted: boolean;
   onClose: () => void;
   onJump: (page: PageKey) => void;
   onToggleNight: () => void;
   onToggleIndoors: () => void;
+  onToggleMute: () => void;
   onSwitchPet: (pet: Pet) => void;
 };
 
@@ -23,10 +25,12 @@ export default function QuickJump({
   currentPet,
   night,
   indoors,
+  muted,
   onClose,
   onJump,
   onToggleNight,
   onToggleIndoors,
+  onToggleMute,
   onSwitchPet,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -34,7 +38,7 @@ export default function QuickJump({
   const selected = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const results = searchQuickJumpItems(query, night, currentPet, indoors);
+  const results = searchQuickJumpItems(query, night, currentPet, indoors, muted);
 
   useLayoutEffect(() => {
     const panel = dialog.current!;
@@ -55,6 +59,7 @@ export default function QuickJump({
     if ("action" in item) {
       if (item.action === "toggle-night") onToggleNight();
       else if (item.action === "toggle-indoors") onToggleIndoors();
+      else if (item.action === "toggle-mute") onToggleMute();
       else onSwitchPet(item.pet);
       return;
     }

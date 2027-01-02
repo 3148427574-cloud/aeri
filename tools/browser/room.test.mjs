@@ -6174,3 +6174,46 @@ test("decor shop and wardrobe filter to affordable unowned items and recover cle
   await workshop.getByRole("button", { name: "查看全部" }).click();
   await workshop.getByRole("button", { name: /已拥有/ }).first().waitFor();
 });
+
+test("quick jump mutes all audio and restores gentle sound directly via search", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#sound");
+  const dialog = p.getByRole("dialog", { name: "快速跳转" });
+  const input = dialog.getByLabel("搜索设置项");
+
+  await p.keyboard.press("Meta+k");
+  await input.waitFor();
+  await input.fill("全部静音");
+  const muteOption = dialog.getByRole("option", { name: /一键全部静音/ });
+  await muteOption.waitFor();
+  if (process.env.AERI_P39C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39c-quickjump-mute-day.png" });
+  }
+  await p.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+
+  const silentPreset = p.getByRole("button", { name: /夜间免打扰/ });
+  assert.equal(await silentPreset.getAttribute("aria-pressed"), "true");
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.keyboard.press("Control+k");
+  await input.waitFor();
+  await input.fill("取消静音");
+  const unmuteOption = dialog.getByRole("option", { name: /恢复轻柔音效/ });
+  await unmuteOption.waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P39C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p39c-quickjump-mute-night-390.png" });
+  }
+  await unmuteOption.click();
+  await dialog.waitFor({ state: "hidden" });
+
+  const cozyPreset = p.getByRole("button", { name: /温柔陪伴/ });
+  assert.equal(await cozyPreset.getAttribute("aria-pressed"), "true");
+});

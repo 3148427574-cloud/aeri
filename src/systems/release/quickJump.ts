@@ -77,6 +77,13 @@ export type QuickJumpAction =
       keywords: string;
     }
   | {
+      action: "toggle-mute";
+      icon: "sound";
+      title: string;
+      section: string;
+      keywords: string;
+    }
+  | {
       action: "switch-pet";
       pet: Pet;
       icon: "paw";
@@ -117,6 +124,16 @@ export function quickJumpSceneAction(indoors: boolean): QuickJumpAction {
   };
 }
 
+export function quickJumpMuteAction(muted: boolean): QuickJumpAction {
+  return {
+    action: "toggle-mute",
+    icon: "sound",
+    title: muted ? "恢复轻柔音效" : "一键全部静音",
+    section: "快捷操作",
+    keywords: "静音 全部静音 取消静音 免打扰 恢复音效 消音 mute unmute silent quiet",
+  };
+}
+
 export function quickJumpPetActions(currentPet?: string): QuickJumpAction[] {
   return pets
     .filter((pet) => pet !== currentPet)
@@ -151,6 +168,7 @@ export function searchQuickJumpItems(
   night: boolean,
   currentPet?: string,
   indoors?: boolean,
+  muted?: boolean,
 ): QuickJumpResult[] {
   const text = query.trim().toLowerCase();
   if (!text) return quickJumpEntries.filter((item) => item.primary);
@@ -159,6 +177,7 @@ export function searchQuickJumpItems(
   const pool: QuickJumpResult[] = [
     ...quickJumpActions(night),
     ...(typeof indoors === "boolean" ? [quickJumpSceneAction(indoors)] : []),
+    ...(typeof muted === "boolean" ? [quickJumpMuteAction(muted)] : []),
     ...quickJumpPetActions(currentPet),
     ...quickJumpEntries,
   ];
