@@ -5649,3 +5649,39 @@ test("water week copies a three-line offline hydration report and fits 390px nig
     await p.screenshot({ animations: "disabled", path: "tmp/p31c-water-night-390.png" });
   }
 });
+
+test("family passport copies a four-line text summary offline and fits 390px night mode", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#user");
+  await p.getByRole("heading", { name: "五宠陪伴总览" }).waitFor();
+  await p.evaluate(() => {
+    window.__copiedPassport = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedPassport.push(text); } },
+    });
+  });
+
+  const copyBtn = p.getByRole("button", { name: "复制五宠陪伴档案" });
+  await copyBtn.click();
+  await copyBtn.getByText("已复制", { exact: true }).waitFor();
+  const text = await p.evaluate(() => window.__copiedPassport[0]);
+  assert.equal(text.split("\n").length, 4);
+  assert.match(text, /^Aeri 五宠陪伴档案\n成长点 \d+ · 专注 \d+ 分钟 · 纪念物 \d+\/15 · 暖星 \d+\n陪伴里程碑：\d+\/5 已达成\n五宠：小边牧/);
+  if (process.env.AERI_P33A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33a-passport-day.png" });
+  }
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  await p.getByRole("heading", { name: "五宠陪伴总览" }).scrollIntoViewIfNeeded();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P33A_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p33a-passport-night-390.png" });
+  }
+});

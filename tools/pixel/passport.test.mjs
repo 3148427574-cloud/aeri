@@ -7,7 +7,7 @@ import { keepsakes } from "../../src/systems/companion/wishes.ts";
 import { emptyDiary } from "../../src/systems/companion/presence.ts";
 import {
   birthdayGreeting, buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
-  cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
+  formatFamilyPassportText, cleanPassportOwner, daysUntilBirthday, isBirthday, isBirthdayToday,
   passportCardSpec, passportFilename, readCelebratedYear,
 } from "../../src/systems/companion/passport.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
@@ -102,6 +102,14 @@ test("passport totals count distinct keepsakes but earn every copy, including fo
   const full = buildFamilyPassport({ ...input, activeAvatar: "custom" });
   assert.equal(full.totals.totalKeepsakes, 15);
   assert.ok(full.members.every((m) => !m.active && m.keepsakesCount === 3));
+  const summaryText = formatFamilyPassportText(full);
+  assert.deepEqual(summaryText.split("\n"), [
+    "Aeri 五宠陪伴档案",
+    `成长点 ${full.totals.totalPoints} · 专注 ${full.totals.totalFocusMinutes} 分钟 · 纪念物 15/15 · 暖星 ${full.totals.availableStars}`,
+    `陪伴里程碑：${buildFamilyMilestones(full.totals).unlockedCount}/5 已达成`,
+    "五宠：" + full.members.map((m) => `${m.species}(${m.stageLabel}·${m.keepsakesCount}/3)`).join(" / "),
+  ]);
+  assert.doesNotMatch(summaryText, /\/Users\/|birthday|apiKey/i);
 });
 
 test("family milestones unlock independently at their thresholds and keep actual totals", () => {

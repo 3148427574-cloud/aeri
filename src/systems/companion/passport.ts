@@ -149,3 +149,15 @@ export function filterKeepsakeAlbum(groups: ReturnType<typeof buildKeepsakeAlbum
     .map((group) => ({ ...group, items: group.items.filter((item) => item.unlocked === (filter === "collected")) }))
     .filter((group) => group.items.length > 0);
 }
+
+export function formatFamilyPassportText(passport: ReturnType<typeof buildFamilyPassport>): string {
+  const { members, totals } = passport;
+  const { unlockedCount, totalCount } = buildFamilyMilestones(totals);
+  const roster = members.map((m) => `${m.species}(${m.stageLabel}·${m.keepsakesCount}/3)`).join(" / ");
+  return [
+    "Aeri 五宠陪伴档案",
+    `成长点 ${totals.totalPoints} · 专注 ${totals.totalFocusMinutes} 分钟 · 纪念物 ${totals.totalKeepsakes}/${members.length * 3} · 暖星 ${totals.availableStars}`,
+    `陪伴里程碑：${unlockedCount}/${totalCount} 已达成`,
+    `五宠：${roster}`,
+  ].join("\n");
+}

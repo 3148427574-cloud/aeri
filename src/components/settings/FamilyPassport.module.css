@@ -43,6 +43,22 @@ div:has(> .picker) { border-top: 1px solid var(--line); }
   gap: 8px;
   flex-wrap: wrap;
 }
+.passportTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.passport .copyPassport[data-copied=true] {
+  color: #157756;
+  background: #e4f7ef;
+  border-color: transparent;
+}
+:root[data-night=true] .passport .copyPassport[data-copied=true] {
+  color: #7ee3bf;
+  background: #1a3b37;
+}
 .savedHint {
   font-size: 12px;
   color: #157756;

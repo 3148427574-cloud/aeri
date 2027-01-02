@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDecorStore, useFamilyJournals } from "../../stores/useDecorStore";
 import { useProfileStore } from "../../stores/useProfileStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { accessories } from "../../systems/companion/accessories";
 import {
-  buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum, type KeepsakeFilter,
+  buildFamilyMilestones, buildFamilyPassport, buildKeepsakeAlbum, filterKeepsakeAlbum,
+  formatFamilyPassportText, type KeepsakeFilter,
 } from "../../systems/companion/passport";
 import { keepsakes } from "../../systems/companion/wishes";
 import { avatars } from "../pet/avatars";
@@ -19,6 +20,7 @@ const albumTitle = "全员像素纪念物图鉴";
 
 export default function FamilyPassport() {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const { petAvatar, updateProfile } = useProfileStore();
   const decor = useDecorStore((state) => state.data);
@@ -27,6 +29,23 @@ export default function FamilyPassport() {
   const { members, totals } = passport;
   const collected = totals.totalKeepsakes;
   const total = members.length * 3;
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyPassport() {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatFamilyPassportText(passport));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   function toggleAlbum() {
     setOpen(!open);
     if (!open) requestAnimationFrame(() => {
@@ -38,7 +57,19 @@ export default function FamilyPassport() {
     <section className={s.passport} aria-label="五宠陪伴总览">
       <div className={studio.sectionHead}>
         <h2>五宠陪伴总览</h2>
-        <FamilyPortrait data={passport} />
+        <div className={s.passportTools}>
+          <button
+            type="button"
+            className={studio.secondary + " " + s.copyPassport}
+            aria-label="复制五宠陪伴档案"
+            data-copied={copied}
+            onClick={copyPassport}
+          >
+            <Icon name={copied ? "check" : "copy"} size={15} />
+            <span role="status">{copied ? "已复制" : "复制档案"}</span>
+          </button>
+          <FamilyPortrait data={passport} />
+        </div>
       </div>
       <dl className={s.totals}>
         <div><dt>累计成长点</dt><dd>{totals.totalPoints}</dd></div>
