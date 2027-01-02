@@ -6296,3 +6296,39 @@ test("profile offers one-click canonical pet name fill and accessible preset ava
     await p.screenshot({ animations: "disabled", path: "tmp/p41b-profile-name-night-390.png" });
   }
 });
+
+test("voice page shows live audio summary, updates on presets and copies profile offline", async (t) => {
+  const { p } = await studio(t);
+  await p.setViewportSize({ width: 1080, height: 860 });
+  await p.goto(origin + "/#sound");
+  await p.evaluate(() => {
+    window.__copiedAudio = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.__copiedAudio.push(text); } },
+    });
+  });
+
+  await p.getByText(/当前：音效 35% · 环境 关闭 · 朗读/).waitFor();
+  const copyBtn = p.getByRole("button", { name: "复制当前声音配置" });
+  await copyBtn.click();
+  await copyBtn.getByText("已复制").waitFor();
+  assert.match(await p.evaluate(() => window.__copiedAudio[0]), /^Aeri 声音配置（温柔陪伴）：音效 35% · 环境 关闭 · 朗读 /);
+  if (process.env.AERI_P41C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41c-voice-summary-day.png" });
+  }
+
+  await p.getByRole("button", { name: "专注沉浸" }).click();
+  await p.getByText(/当前：音效 关闭 · 环境 跟随季节\(.+\) 28%（仅专注） · 朗读 关闭/).waitFor();
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(async () => {
+    const { useSettingsStore } = await import("/src/stores/useSettingsStore.ts");
+    useSettingsStore.getState().update({ night: true });
+  });
+  await p.locator("html[data-night=true]").waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (process.env.AERI_P41C_SHOTS === "1") {
+    await p.screenshot({ animations: "disabled", path: "tmp/p41c-voice-summary-night-390.png" });
+  }
+});

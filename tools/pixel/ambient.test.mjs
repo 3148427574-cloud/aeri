@@ -5,7 +5,7 @@ import {
 } from "../../src/systems/audio/ambient.ts";
 import {
   activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, capturePcVoice,
-  isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine,
+  formatAudioProfileText, formatAudioSummary, isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine,
 } from "../../src/systems/audio/presets.ts";
 import { backupVersions, exportBackup, parseBackup, restoreBackup } from "../../src/systems/release/backup.ts";
 import { appVersion } from "../../src/systems/release/version.ts";
@@ -52,6 +52,19 @@ test("audio preset detection respects inclusive volume bounds and ignores inacti
   for (const ambientVolume of [.264, .296]) assert.equal(activeAudioPreset({ ...focus, ambientVolume }), null);
   assert.equal(activeAudioPreset({ ...focus, ambientFocusOnly: false }), null);
   assert.equal(activeAudioPreset({ ...focus, ...patches.silent, ambientVolume: 1 }), "silent");
+});
+
+test("formatAudioSummary and formatAudioProfileText describe presets and custom setups offline", () => {
+  const cozyState = { ...patches.cozy, ambientVolume: 0.35, outputChannel: "hardware" };
+  assert.equal(formatAudioSummary(cozyState, "冬日壁炉"), "音效 35% · 环境 关闭 · 朗读 硬件模块");
+  assert.equal(formatAudioProfileText(cozyState, "冬日壁炉"), "Aeri 声音配置（温柔陪伴）：音效 35% · 环境 关闭 · 朗读 硬件模块");
+
+  const focusState = { ...patches.focus, sfxVolume: 0.35, outputChannel: "pc" };
+  assert.equal(formatAudioSummary(focusState, "春日微风"), "音效 关闭 · 环境 跟随季节(春日微风) 28%（仅专注） · 朗读 关闭");
+  assert.equal(formatAudioProfileText(focusState, "春日微风"), "Aeri 声音配置（专注沉浸）：音效 关闭 · 环境 跟随季节(春日微风) 28%（仅专注） · 朗读 关闭");
+
+  const customState = { ...customAudio, ttsEnabled: true, outputChannel: "pc" };
+  assert.equal(formatAudioProfileText(customState, "夏雨"), "Aeri 声音配置（自定义）：音效 67% · 环境 窗外细雨 51% · 朗读 电脑扬声器");
 });
 
 test("pc voice defaults detect custom sliders, capture four fields and format pet preview lines", () => {

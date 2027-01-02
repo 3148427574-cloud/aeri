@@ -1,7 +1,8 @@
 import { ambientLabels, type AmbientMode } from "../../systems/audio/ambient";
 import {
   activeAudioPreset, audioPresets, buildPresetPatch, captureAudioSnapshot, capturePcVoice,
-  isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine, type AudioSnapshot, type PcVoiceSettings,
+  formatAudioProfileText, formatAudioSummary, isPcVoiceDefault, pcVoiceDefaults, voicePreviewLine,
+  type AudioSnapshot, type PcVoiceSettings,
 } from "../../systems/audio/presets";
 import { companion } from "../../systems/companion/growth";
 import { requestAmbientPreview } from "../../tauri/companion";
@@ -28,11 +29,28 @@ export default function Voice() {
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState<Notice>();
   const [voiceUndo, setVoiceUndo] = useState<{ snapshot: PcVoiceSettings; expires: number }>();
+  const [copiedAudio, setCopiedAudio] = useState(false);
   const pet = useProfileStore((p) => companion(p.petAvatar));
   const petName = useProfileStore((p) => p.petName);
   const previewText = voicePreviewLine(pet, petName);
   const active = activeAudioPreset(audio);
   const pcDefault = isPcVoiceDefault(audio);
+  const audioSummary = formatAudioSummary(audio, seasonal);
+  useEffect(() => {
+    if (!copiedAudio) return;
+    const timer = window.setTimeout(() => setCopiedAudio(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedAudio]);
+
+  async function copyAudioProfile() {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(formatAudioProfileText(audio, seasonal));
+      setCopiedAudio(true);
+    } catch {
+      setCopiedAudio(false);
+    }
+  }
   useEffect(() => {
     if (!notice) return;
     const clear = () => setNotice(undefined);
@@ -143,6 +161,19 @@ export default function Voice() {
               <small id={`preset-${preset.id}`}>{preset.description}</small>
             </button>
           ))}
+        </div>
+        <div className={s.audioSummary}>
+          <span>当前：{audioSummary}</span>
+          <button
+            type="button"
+            className={s.copyAudio}
+            aria-label="复制当前声音配置"
+            data-copied={copiedAudio}
+            onClick={copyAudioProfile}
+          >
+            <Icon name={copiedAudio ? "check" : "copy"} size={13} />
+            {copiedAudio ? "已复制" : "复制配置"}
+          </button>
         </div>
       </Group>
       <Group

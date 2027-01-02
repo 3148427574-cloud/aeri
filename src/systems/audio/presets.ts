@@ -1,5 +1,5 @@
 import type { Pet } from "../animation/animations";
-import type { AmbientPreferences } from "./ambient";
+import { ambientLabels, type AmbientPreferences } from "./ambient.ts";
 
 export type AudioSnapshot = AmbientPreferences & {
   sfxEnabled: boolean;
@@ -101,4 +101,33 @@ export function activeAudioPreset(state: AudioSnapshot): AudioPresetId | null {
   }
   if (sfxEnabled && ttsEnabled && ambientMode === "off" && near(sfxVolume, 0.35)) return "cozy";
   return null;
+}
+
+export function formatAudioSummary(
+  state: AudioSnapshot & { outputChannel: "pc" | "hardware" },
+  seasonal: string,
+): string {
+  const sfx = state.sfxEnabled && state.sfxVolume > 0
+    ? `音效 ${Math.round(Math.min(1, Math.max(0, state.sfxVolume)) * 100)}%`
+    : "音效 关闭";
+  const ambPct = Math.round(Math.min(1, Math.max(0, state.ambientVolume)) * 100);
+  const ambLabel = state.ambientMode === "auto"
+    ? `跟随季节(${seasonal})`
+    : ambientLabels[state.ambientMode];
+  const amb = state.ambientMode === "off" || ambPct === 0
+    ? "环境 关闭"
+    : `环境 ${ambLabel} ${ambPct}%${state.ambientFocusOnly ? "（仅专注）" : ""}`;
+  const tts = state.ttsEnabled
+    ? `朗读 ${state.outputChannel === "pc" ? "电脑扬声器" : "硬件模块"}`
+    : "朗读 关闭";
+  return `${sfx} · ${amb} · ${tts}`;
+}
+
+export function formatAudioProfileText(
+  state: AudioSnapshot & { outputChannel: "pc" | "hardware" },
+  seasonal: string,
+): string {
+  const id = activeAudioPreset(state);
+  const title = id ? audioPresets.find((p) => p.id === id)!.title : "自定义";
+  return `Aeri 声音配置（${title}）：${formatAudioSummary(state, seasonal)}`;
 }
